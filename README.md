@@ -47,8 +47,8 @@ GameHall 是一个面向好友局的实时多人棋盘游戏平台。输入昵�
 ### 界面与键盘操作
 
 - **多种屏幕适配**：桌面、窄屏桌面、平板和手机均可创建或加入好友房；入房后焦点回到房间标题，终局结果与棋盘同时可见。
-- **游戏发现**：大厅目录先集中展示八种本地单人模式，再列八款好友局；支持搜索、单人玩法、短局、策略、多人和收藏筛选。收藏只筛已有好友局收藏；“帮我选一款”从当前可见玩法中推荐并聚焦入口，不会自动进入练习或创建房间。卡片提供规则与大致时长，房间侧栏展示当前玩法规则。
-- **本地收藏**：保存在当前浏览器；存储不可用时仍可临时使用。动画遵从系统减少动态效果设置。
+- **游戏发现**：大厅以“单人游乐区”和“好友对局”分区，首屏可直接定位两种模式；八张单人卡用简短标题与独立图形区分玩法，保留真实续玩状态；好友卡保留人数、时长、规则与收藏；支持搜索、单人玩法、短局、策略、多人和收藏筛选。收藏只筛已有好友局收藏；“帮我选一款”从当前可见玩法中推荐并聚焦入口，不会自动进入练习或创建房间。房间侧栏展示当前玩法规则。
+- **本地收藏**：保存在当前浏览器；存储不可用时仍可临时使用。卡片采用轻量悬停反馈，文字不随指针倾斜；入场与游戏插画动画遵从系统减少动态效果设置。
 - **键盘可用**：规则弹窗支持键盘操作；落子后轮到自己时可继续操作棋盘，Tab 离开后不会抢回焦点。
 - **字体稳定加载**：界面使用同站 Noto Sans SC / Noto Serif SC 可变字体；现有界面文字由精简字库覆盖，其余常用汉字按需加载。字体下载期间先显示系统字体，不依赖外部字体样式请求。字库、许可和再生成方式见 [本地中文字体](docs/assets/local-fonts.md)。
 
@@ -320,6 +320,12 @@ pnpm --filter @gamehall/server test:integration -- board-games-lifecycle
 pnpm --filter @gamehall/web test -- DotsAndBoxesGame
 pnpm --filter @gamehall/web test -- solo-ai
 pnpm --filter @gamehall/web test -- dots-solo solo-progress SoloPracticePage DotsAndBoxesGame HomePage App.practice
+```
+
+**大厅界面与交互**
+
+```bash
+pnpm --filter @gamehall/web test -- HomePage App motion-primitives
 ```
 
 **连接恢复**

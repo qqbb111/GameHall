@@ -7,8 +7,6 @@ import {
   LockKeyhole,
   Search,
   Shuffle,
-  Timer,
-  Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,13 +21,12 @@ import { LIGHTS_OUT_ATTEMPT_KEY, LIGHTS_OUT_BEST_PREFIX, readLightsOutHomeAttemp
 import { readFavoriteGames, readRememberedNickname, rememberFavoriteGames } from './client-preferences';
 import type { GameHallClient } from './gamehall-client';
 import { games, type GameCardInfo } from './games';
-import { ClickSpark, Reveal, SpotlightSurface } from './motion-primitives';
+import { Reveal } from './motion-primitives';
 import { generateRandomNickname } from './random-nickname';
 import { parseRoomCodeInput, removeRoomQueryFromAddress } from './room-code';
 import { GemMark } from './GemMark';
 import './splendor.css';
 import './board-games.css';
-import './sokoban-practice.css';
 
 function GameGlyph({ kind }: { kind: GameCardInfo['icon'] }) {
   if (kind === 'connect-four') return <div className="home-four" aria-hidden="true">{[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0].map((value,index)=><i key={index} className={value ? 'coral' : 'gold'} />)}</div>;
@@ -103,35 +100,15 @@ function GameGlyph({ kind }: { kind: GameCardInfo['icon'] }) {
   return <span className="suit-glyph" aria-hidden="true">♣</span>;
 }
 
-const HERO_TITLE = '棋逢对手，刚好有空。';
-const HERO_TITLE_LINES = ['棋逢对手，', '刚好有空。'] as const;
-
-type HeroTitleStyle = CSSProperties & {
-  '--char-delay': string;
-  '--char-origin': string;
-};
-
-function CinematicHeroTitle() {
-  let characterIndex = 0;
-  const center = (HERO_TITLE.length - 1) / 2;
-
-  return (
-    <h1 className="cinematic-title" aria-label={HERO_TITLE} tabIndex={-1}>
-      {HERO_TITLE_LINES.map((line, lineIndex) => (
-        <span className={`hero-title-line${lineIndex === 1 ? ' is-gold' : ''}`} aria-hidden="true" key={line}>
-          {Array.from(line, (character) => {
-            const index = characterIndex++;
-            const distanceFromCenter = Math.abs(index - center);
-            const style: HeroTitleStyle = {
-              '--char-delay': `${80 + distanceFromCenter * 28}ms`,
-              '--char-origin': index < center ? '42px' : '-42px',
-            };
-            return <span className="hero-title-char" style={style} key={`${character}-${index}`}>{character}</span>;
-          })}
-        </span>
-      ))}
-    </h1>
-  );
+function SoloGlyph({ id }: { id: PracticeGameId }) {
+  if (id === 'twenty-four') return <strong className="solo-number">24</strong>;
+  return <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
+    {id === 'sokoban' ? <><rect x="7" y="7" width="34" height="34" rx="5" className="is-lit" /><path d="M12 12L36 36M36 12L12 36M12 12H36V36H12V12" className="crate-brace" /></> : id === 'lights-out' ? <>{[10, 24, 38].flatMap((y, row) => [10, 24, 38].map((x, col) => <rect key={`${x}-${y}`} x={x - 5} y={y - 5} width="10" height="10" rx="3" className={(row + col) % 2 ? 'is-lit' : ''} />))}</>
+      : id === 'dots-and-boxes' ? <><path d="M8 8H40V40H8V8M24 8V40M8 24H40" />{[8, 24, 40].flatMap((y) => [8, 24, 40].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.5" className="is-lit" />))}<rect x="10" y="10" width="12" height="12" className="is-lit" /></>
+      : id.startsWith('connect-four') ? <>{[10, 24, 38].flatMap((y, row) => [10, 24, 38].map((x, col) => <circle key={`${x}-${y}`} cx={x} cy={y} r="5" className={id === 'connect-four-puzzles' ? row === col ? 'is-lit' : '' : row + col > 1 ? 'is-lit' : ''} />))}</>
+      : id === 'reversi' ? <>{[14, 34].flatMap((y, row) => [14, 34].map((x, col) => <circle key={`${x}-${y}`} cx={x} cy={y} r="8" className={row === col ? 'is-lit' : ''} />))}</>
+      : <><path d="M8 8H40M8 24H40M8 40H40M8 8V40M24 8V40M40 8V40" /><circle cx="8" cy="8" r="5" className="is-lit" /><circle cx="24" cy="24" r="5" className="is-lit" /><circle cx="40" cy="40" r="5" className="is-lit" /></>}
+  </svg>;
 }
 
 function ConnectingNotice() {
@@ -159,15 +136,15 @@ type PracticeSummary = Record<SoloGameId, 'loading' | 'none' | 'active' | 'finis
 export type HomeCatalogState = { search: string; filter: 'all' | 'solo' | 'quick' | 'strategy' | 'party' | 'favorites' };
 
 const soloModes = [
-  { id: 'connect-four', title: '四子连线电脑练习', detail: '练落点与攻防', quick: true, strategy: true, keywords: '四子连线 电脑 AI' },
-  { id: 'reversi', title: '黑白棋电脑练习', detail: '争角与翻转', quick: true, strategy: true, keywords: '黑白棋 电脑 AI' },
-  { id: 'dots-and-boxes', title: '点格棋电脑练习', detail: '画边与封格', quick: true, strategy: true, keywords: '点格棋 电脑 AI' },
-  { id: 'gomoku', title: '五子棋电脑练习', detail: '连珠与防守', quick: true, strategy: true, keywords: '五子棋 电脑 AI' },
-  { id: 'connect-four-puzzles', title: '四子连线残局闯关', detail: '9 关定向练习', quick: false, strategy: true, keywords: '四子连线 残局 闯关' },
-  { id: 'twenty-four', title: '24 点单人练习', detail: '算式与限时挑战', quick: true, strategy: false, keywords: '24点 24 点 算式 练习' },
-  { id: 'sokoban', title: '推箱子十关解谜', detail: '绕行与顺序规划', quick: false, strategy: true, keywords: '推箱子 箱子 解谜 益智 sokoban' },
-  { id: 'lights-out', title: '连灯解谜十二关', detail: '翻转灯阵，直到全灭', quick: false, strategy: true, keywords: '连灯 解谜 翻灯 亮灯 lights out' },
-] as const satisfies ReadonlyArray<{ id: PracticeGameId; title: string; detail: string; quick: boolean; strategy: boolean; keywords: string }>;
+  { id: 'connect-four', title: '四子连线电脑练习', name: '四子连线', detail: '练落点与攻防', quick: true, strategy: true, keywords: '四子连线 电脑 AI' },
+  { id: 'reversi', title: '黑白棋电脑练习', name: '黑白棋', detail: '争角与翻转', quick: true, strategy: true, keywords: '黑白棋 电脑 AI' },
+  { id: 'dots-and-boxes', title: '点格棋电脑练习', name: '点格棋', detail: '画边与封格', quick: true, strategy: true, keywords: '点格棋 电脑 AI' },
+  { id: 'gomoku', title: '五子棋电脑练习', name: '五子棋', detail: '连珠与防守', quick: true, strategy: true, keywords: '五子棋 电脑 AI' },
+  { id: 'connect-four-puzzles', title: '四子连线残局闯关', name: '四子连线残局', detail: '9 关定向练习', quick: false, strategy: true, keywords: '四子连线 残局 闯关' },
+  { id: 'twenty-four', title: '24 点单人练习', name: '24 点', detail: '算式与限时挑战', quick: true, strategy: false, keywords: '24点 24 点 算式 练习' },
+  { id: 'sokoban', title: '推箱子十关解谜', name: '推箱子', detail: '绕行与顺序规划', quick: false, strategy: true, keywords: '推箱子 箱子 解谜 益智 sokoban' },
+  { id: 'lights-out', title: '连灯解谜十二关', name: '连灯解谜', detail: '翻转灯阵，直到全灭', quick: false, strategy: true, keywords: '连灯 解谜 翻灯 亮灯 lights out' },
+] as const satisfies ReadonlyArray<{ id: PracticeGameId; title: string; name: string; detail: string; quick: boolean; strategy: boolean; keywords: string }>;
 type CatalogSuggestion = { kind: 'friend'; id: GameId } | { kind: 'solo'; id: PracticeGameId };
 
 function draftPracticeSummary(gameId: SoloGameId): PracticeSummary[SoloGameId] {
@@ -220,7 +197,6 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
   const [suggestion, setSuggestion] = useState<CatalogSuggestion | null>(null);
   const identityPanel = useRef<HTMLDivElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
-  const catalogSection = useRef<HTMLElement>(null);
   const soloSection = useRef<HTMLElement>(null);
   const ruleDialog = useRef<HTMLDivElement>(null);
   const ruleTrigger = useRef<HTMLElement | null>(null);
@@ -236,7 +212,6 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
     const matchesSearch = `${mode.title} ${mode.detail} ${mode.keywords}`.toLocaleLowerCase('zh-CN').includes(search.trim().toLocaleLowerCase('zh-CN'));
     return matchesSearch && (filter === 'all' || filter === 'solo' || filter === 'quick' && mode.quick || filter === 'strategy' && mode.strategy);
   });
-  const visibleSokoban = visibleSoloModes.some((mode) => mode.id === 'sokoban');
   const suggestionVisible = suggestion?.kind === 'friend'
     ? visibleGames.some((game) => game.id === suggestion.id)
     : suggestion?.kind === 'solo' && visibleSoloModes.some((mode) => mode.id === suggestion.id);
@@ -424,7 +399,7 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
 
   function requestNickname() {
     setNicknameError('昵称请填写 1–16 个可显示字符');
-    identityPanel.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    identityPanel.current?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'center' });
     if (selectedRules) window.setTimeout(() => nicknameInput.current?.focus(), 0);
     else nicknameInput.current?.focus();
   }
@@ -434,8 +409,15 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
     setNicknameError(null);
   }
 
-  function scrollToCatalog() {
-    catalogSection.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function openFriendCatalog(event: MouseEvent<HTMLButtonElement>) {
+    const trigger = event.currentTarget;
+    setSearch(''); setFilter('all'); onCatalogChange?.({ search: '', filter: 'all' });
+    window.setTimeout(() => {
+      if (document.activeElement !== trigger && document.activeElement !== document.body) return;
+      const heading = document.getElementById('friend-hub-title');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    }, 0);
   }
 
   async function createRoom(gameId: GameId) {
@@ -463,6 +445,17 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
     setJoinPending(false);
   }
 
+  const sokobanProgress = [
+    sokobanAttempt.kind === 'saved' ? `本标签第 ${sokobanAttempt.levelNumber} 关 · ${sokobanAttempt.steps} 步 · ${sokobanAttempt.pushes} 次推箱` : sokobanAttempt.kind === 'fresh' ? '' : '本标签进度暂不可用',
+    sokobanBests.count === null ? '通关数暂不可读' : sokobanBests.count > 0 || sokobanAttempt.kind !== 'fresh' ? `已通关 ${sokobanBests.count} / 10 关` : '',
+    sokobanBests.count !== null && sokobanBests.unavailable ? '更新暂不可用' : '',
+  ].filter(Boolean).join(' · ');
+  const lightsProgress = [
+    lightsAttempt.kind === 'saved' ? `本标签第 ${lightsAttempt.levelNumber} 关 · ${lightsAttempt.moves} 次点击` : lightsAttempt.kind === 'fresh' ? '' : '本标签进度暂不可用',
+    lightsBests.count === null ? '通关数暂不可读' : lightsBests.count > 0 || lightsAttempt.kind !== 'fresh' ? `已通关 ${lightsBests.count} / 12 关` : '',
+    lightsBests.count !== null && lightsBests.unavailable ? '更新暂不可用' : '',
+  ].filter(Boolean).join(' · ');
+
   return (
     <div className="site-shell">
       <div className="ambient-backdrop" aria-hidden="true">
@@ -481,28 +474,19 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
       <main id="top">
         <section className="hero">
           <div className="hero-copy">
-            <Reveal className="hero-kicker" delayMs={0} distance={12}>
-              <div className="eyebrow">今晚，和朋友开一局</div>
-            </Reveal>
-            <CinematicHeroTitle />
-            <Reveal delayMs={80} distance={12}>
-              <p className="hero-description">选一款游戏，创建私人房间，再邀请好友入席。</p>
-            </Reveal>
-            <Reveal delayMs={120} distance={12}>
-              <div className="trust-row">
-                <span><Users size={16} /> 2–4 人好友房</span>
-                <span><Timer size={16} /> 断线 60 秒重连</span>
-                <span><LockKeyhole size={16} /> 无充值与现金筹码</span>
+            <Reveal distance={12}>
+              <h1 className="lobby-title" tabIndex={-1}>游戏大厅</h1>
+              <div className="hero-actions">
+                <button className="hero-solo-link" type="button" onClick={openSoloCatalog}>单人先玩一局 <ArrowRight size={16} /></button>
+                <button className="hero-catalog-link" type="button" onClick={openFriendCatalog}>和好友开一局 <ArrowRight size={16} /></button>
               </div>
             </Reveal>
-            <button className="hero-catalog-link" type="button" onClick={scrollToCatalog}>看看有什么游戏 <ArrowRight size={16} /></button>
-            <button className="hero-solo-link" type="button" onClick={openSoloCatalog}>单人先玩一局 <ArrowRight size={16} /></button>
           </div>
 
           <Reveal className="hero-editorial-reveal" delayMs={60} distance={16}>
             <div className="hero-editorial">
               <div className="identity-panel" ref={identityPanel}>
-                <div className="identity-heading"><span>YOUR NAME</span><h2>先留下称呼</h2><p>选好游戏后，用这个名字创建房间。</p></div>
+                <h2 className="identity-title">好友房</h2>
                 <label className="field-label" htmlFor="nickname">你的昵称</label>
                 <div className="nickname-row">
                   <button className="nickname-random" type="button" onClick={randomizeNickname} aria-label="随机昵称" title="换一个雅致昵称">
@@ -513,9 +497,9 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
                 {nicknameError && <p className="identity-error" id="nickname-error" role="alert">{nicknameError}</p>}
               </div>
               <form className="invite-strip" aria-label="加入好友房" onSubmit={(event) => { event.preventDefault(); void joinRoom(); }}>
-                <div className="invite-copy"><DoorOpen size={19} /><span><strong>已有房间？</strong><small>输入邀请码，直接加入好友</small></span></div>
+                <label className="invite-copy" htmlFor="room-code"><DoorOpen size={19} /><strong>房间邀请码</strong></label>
                 <div className="invite-entry">
-                  <input aria-label="六位房间邀请码" aria-description="也可以粘贴完整邀请链接" className="code-input" value={roomCode} onChange={(event) => { setRoomCode(parseRoomCodeInput(event.target.value)); setJoinError(null); }} placeholder="房间码或邀请链接" autoCapitalize="characters" spellCheck={false} />
+                  <input id="room-code" aria-label="六位房间邀请码" aria-description="也可以粘贴完整邀请链接" className="code-input" value={roomCode} onChange={(event) => { setRoomCode(parseRoomCodeInput(event.target.value)); setJoinError(null); }} placeholder="房间码或邀请链接" autoCapitalize="characters" spellCheck={false} />
                   <button className="secondary-button" type="submit" disabled={joinPending || pendingGameId !== null || client.connection !== 'online'}>{joinPending ? '正在入席' : '加入房间'}<ArrowRight size={17} /></button>
                 </div>
                 {joinError && <p className="invite-error" role="alert">{joinError}</p>}
@@ -524,13 +508,8 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
           </Reveal>
         </section>
 
-        <section className="catalog" aria-labelledby="catalog-title" ref={catalogSection}>
-          <Reveal distance={12}>
-            <div className="section-heading">
-              <div><span>FEATURED TABLES</span><h2 id="catalog-title">今晚玩什么？</h2></div>
-              <p>八张桌已经亮灯。选一局，把邀请码发给好友。</p>
-            </div>
-          </Reveal>
+        <section className="catalog" aria-labelledby="catalog-title">
+          <h2 id="catalog-title" className="sr-only">选择游戏</h2>
 
           {client.connection === 'connecting' && <ConnectingNotice />}
           {client.connection === 'offline' && (
@@ -557,30 +536,30 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
 
           {createError && <p className="catalog-error" role="alert">{createError}</p>}
           {visibleSoloModes.length > 0 && <section ref={soloSection} className="solo-hub" aria-labelledby="solo-hub-title">
-            <div className="solo-hub-heading"><span>SOLO CORNER · 随时开玩</span><h3 id="solo-hub-title" tabIndex={-1}>一个人，也能好好玩一局</h3><p>八种已开放的本地练习与解谜。无需昵称或实时连接，选择后才进入。</p></div>
-            {visibleSokoban && <div className={`sokoban-discovery${suggestion?.kind === 'solo' && suggestion.id === 'sokoban' ? ' is-suggested' : ''}`}>
-              <div className="sokoban-discovery-mark" aria-hidden="true"><i /><i /><i /></div>
-              <div><span>本地单人解谜 · 不开好友房</span><h4>推箱子 · 十关挑战</h4><p>从一只箱子练到三只箱子，绕行、换位，亲手安排每一步。</p><p className="sokoban-discovery-progress">{sokobanAttempt.kind === 'saved' ? `本标签第 ${sokobanAttempt.levelNumber} 关 · ${sokobanAttempt.steps} 步 · ${sokobanAttempt.pushes} 次推箱` : sokobanAttempt.kind === 'fresh' ? '从第一关开始' : '本标签进度暂不可用'} · {sokobanBests.count === null ? '通关数暂不可读' : `已通关 ${sokobanBests.count} / 10 关`}{sokobanBests.count !== null && sokobanBests.unavailable ? ' · 更新暂不可用' : ''}</p></div>
-              <button type="button" data-practice-game="sokoban" data-practice-origin="hub:sokoban" onClick={() => onPractice?.('sokoban', 'hub:sokoban')}>{sokobanAttempt.kind === 'saved' ? sokobanAttempt.solved ? `查看第 ${sokobanAttempt.levelNumber} 关结果` : `继续第 ${sokobanAttempt.levelNumber} 关` : '进入推箱子'} <ArrowRight size={17} /></button>
-            </div>}
-            <div className="solo-mode-grid">{visibleSoloModes.filter((mode) => mode.id !== 'sokoban').map((mode, index) => <article className={`solo-mode-card${suggestion?.kind === 'solo' && suggestion.id === mode.id ? ' is-suggested' : ''}`} key={mode.id}>
-              <div className="solo-mode-icon" aria-hidden="true">{mode.id === 'twenty-four' ? <Dices size={24} /> : mode.id === 'connect-four-puzzles' ? <Shuffle size={24} /> : <CircleDot size={24} />}</div>
-              <div><small>0{index + 1} · {mode.id === 'twenty-four' ? '数字挑战' : mode.id === 'connect-four-puzzles' || mode.id === 'lights-out' ? '关卡解谜' : '电脑对练'}</small><h4>{mode.title}</h4><p>{mode.detail}</p><span className="solo-mode-progress">{mode.id === 'twenty-four' ? twentyFourSave === 'finished' ? '查看上组结果' : twentyFourSave === 'active' ? '继续上组练习' : '随时开始' : mode.id === 'connect-four-puzzles' ? '9 关可自由选' : mode.id === 'lights-out' ? `${lightsAttempt.kind === 'saved' ? `本标签第 ${lightsAttempt.levelNumber} 关 · ${lightsAttempt.moves} 次点击` : lightsAttempt.kind === 'fresh' ? '从第一关开始' : '本标签进度暂不可用'} · ${lightsBests.count === null ? '通关数暂不可读' : `已通关 ${lightsBests.count} / 12 关`}${lightsBests.count !== null && lightsBests.unavailable ? ' · 更新暂不可用' : ''}` : practiceSaves[mode.id] === 'loading' ? '进度读取中' : practiceSaves[mode.id] === 'finished' ? '可查看上局' : practiceSaves[mode.id] === 'active' ? '可继续上局' : '准备好就开局'}</span></div>
-              <button type="button" data-practice-game={mode.id} data-practice-origin={`hub:${mode.id}`} onClick={() => onPractice?.(mode.id, `hub:${mode.id}`)} aria-label={`进入${mode.title}`}>进入练习 <ArrowRight size={15} /></button>
-            </article>)}</div>
+            <div className="solo-hub-heading"><h3 id="solo-hub-title" tabIndex={-1}>单人游乐区</h3></div>
+            <div className="solo-mode-grid">{visibleSoloModes.map((mode) => {
+              const buttonLabel = mode.id === 'sokoban' ? sokobanAttempt.kind === 'saved' ? sokobanAttempt.solved ? `查看第 ${sokobanAttempt.levelNumber} 关结果` : `继续第 ${sokobanAttempt.levelNumber} 关` : '进入推箱子'
+                : mode.id === 'twenty-four' ? twentyFourButtonLabel(twentyFourSave)
+                : mode.id === 'connect-four-puzzles' || mode.id === 'lights-out' ? '开始闯关' : practiceButtonLabel(practiceSaves[mode.id]);
+              const progress = mode.id === 'sokoban' ? sokobanProgress : mode.id === 'lights-out' ? lightsProgress
+                : mode.id !== 'twenty-four' && mode.id !== 'connect-four-puzzles' && practiceSaves[mode.id] === 'loading' ? '进度读取中' : '';
+              return <article className={`solo-mode-card${suggestion?.kind === 'solo' && suggestion.id === mode.id ? ' is-suggested' : ''}`} key={mode.id}>
+                <div className={`solo-mode-icon solo-icon-${mode.id}`} aria-hidden="true"><SoloGlyph id={mode.id} /></div>
+                <div><h4>{mode.name}</h4>{progress && <span className="solo-mode-progress">{progress}</span>}</div>
+                <button type="button" data-practice-game={mode.id} data-practice-origin={`hub:${mode.id}`} onClick={() => onPractice?.(mode.id, `hub:${mode.id}`)} aria-label={mode.id === 'sokoban' ? buttonLabel : `进入${mode.title}`}>{buttonLabel === '和电脑练习' ? '电脑练习' : buttonLabel} <ArrowRight size={15} /></button>
+              </article>;
+            })}</div>
           </section>}
+          <section hidden={!visibleGames.length} className="friend-hub" aria-labelledby="friend-hub-title"><h3 id="friend-hub-title" tabIndex={-1}>好友对局</h3>
           <div className="featured-grid">
             {visibleGames.map((game, index) => (
               <Reveal className="game-card-reveal" delayMs={Math.min(index * 35, 140)} distance={0} key={game.id}>
-                <ClickSpark className="featured-spark">
-                  <SpotlightSurface className="game-card-surface" color="rgba(240, 206, 139, 0.28)" tilt>
+                <div className="game-card-surface">
                     <article className={`game-card featured-card ${suggestion?.kind === 'friend' && suggestion.id === game.id ? 'is-suggested' : ''}`} id={`game-${game.id}`}>
-                      <div className="game-number">0{index + 1}</div>
                       <div className={`game-art accent-${game.accent}`}><span className="game-art-orbit" aria-hidden="true" /><GameGlyph kind={game.icon} /></div>
                     <div className="game-info">
-                      <div className="status-line"><span className="status-live">{game.players} · {durationLabel(game)}</span>{game.newGame && <span className="game-new">新玩法</span>}</div>
-                      <h3>{game.name}</h3><p>{game.subtitle}</p>
-                      <span className="game-difficulty">上手：{game.difficulty}</span>
+                      <div className="status-line"><span className="status-live">{game.players} · {durationLabel(game)}</span></div>
+                      <h4>{game.name}</h4>
                     </div>
                     <div className="card-utilities">
                       <button type="button" onClick={(event) => { ruleTrigger.current = event.currentTarget; setSelectedRules(game); }} aria-label={`查看${game.name}玩法规则`}>玩法规则</button>
@@ -597,17 +576,16 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
                       <span>{pendingGameId === game.id ? '正在创建' : '创建房间'}</span><ArrowRight size={18} />
                     </button>}
                   </article>
-                  </SpotlightSurface>
-                </ClickSpark>
+                </div>
               </Reveal>
             ))}
           </div>
+          </section>
           {!visibleGames.length && !visibleSoloModes.length && <div className="catalog-empty"><p>没有符合条件的游戏。</p>{search && <button type="button" onClick={() => updateSearch('')}>清空搜索</button>}{filter !== 'all' && <button type="button" onClick={() => updateFilter('all')}>查看全部</button>}</div>}
 
           <Reveal className="coming-reveal" delayMs={80} distance={12}>
             <details className="coming-details">
               <summary>更多玩法正在准备 · {comingGames.length} 款</summary>
-            <div className="coming-heading"><div><span>COMING SOON</span><h3>新玩法即将入席</h3></div><p>规则确认后逐一开放</p></div>
             <div className="coming-grid">
               {comingGames.map((game) => (
                 <article className="coming-card" key={game.id}>
@@ -630,7 +608,7 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange }
           <button type="button" className="rules-create" disabled={pendingGameId !== null || client.connection !== 'online'} onClick={() => { const gameId = selectedRules.id as GameId; restoreRuleFocus.current = false; setSelectedRules(null); void createRoom(gameId); }}>创建{selectedRules.name}房间</button>
         </div>
       </div>, document.body)}
-      <footer><span>GameHall</span><p>好友相聚，胜负有度。本站仅提供纯娱乐对局。</p></footer>
+      <footer><span>GameHall</span><p>仅供娱乐</p></footer>
     </div>
   );
 }

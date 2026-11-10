@@ -87,7 +87,7 @@ describe('HomePage', () => {
     render(<HomePage client={clientStub({ connection: 'offline' })} onPractice={onPractice} />);
     const entry = screen.getByRole('button', { name: '进入推箱子' });
     expect(entry).toBeEnabled();
-    expect(screen.getByText(/从第一关开始 · 已通关 0 \/ 10 关/)).toBeInTheDocument();
+    expect(screen.queryByText(/从第一关开始|已通关 0 \/ 10 关/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('搜索游戏名称或玩法'), { target: { value: '推箱子' } });
     expect(screen.getByRole('button', { name: '进入推箱子' })).toBeInTheDocument();
     expect(screen.queryByText('没有符合条件的游戏。')).not.toBeInTheDocument();
@@ -108,7 +108,7 @@ describe('HomePage', () => {
     fireEvent.click(screen.getByRole('button', { name: '单人先玩一局' }));
     expect(screen.getByRole('button', { name: '单人玩法' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: '创建五子棋房间' })).not.toBeInTheDocument();
-    const hub = screen.getByRole('region', { name: '一个人，也能好好玩一局' });
+    const hub = screen.getByRole('region', { name: '单人游乐区' });
     expect(container.querySelector('.solo-hub')!.compareDocumentPosition(container.querySelector('.featured-grid')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const name of ['四子连线电脑练习', '黑白棋电脑练习', '点格棋电脑练习', '五子棋电脑练习', '四子连线残局闯关', '24 点单人练习', '连灯解谜十二关']) {
       fireEvent.click(within(hub).getByRole('button', { name: `进入${name}` }));
@@ -223,7 +223,7 @@ describe('HomePage', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
     fireEvent.click(screen.getByRole('button', { name: '帮我选一款' }));
     expect(screen.getByRole('button', { name: '进入推箱子' })).toHaveFocus();
-    expect(document.querySelector('.sokoban-discovery')).toHaveClass('is-suggested');
+    expect(screen.getByRole('button', { name: '进入推箱子' }).closest('.solo-mode-card')).toHaveClass('is-suggested');
     expect(scroll).toHaveBeenLastCalledWith({ behavior: 'instant', block: 'center' });
     expect(client.createRoom).not.toHaveBeenCalled();
     scroll.mockRestore();
@@ -237,7 +237,7 @@ describe('HomePage', () => {
       const cta = screen.getByRole('button', { name: '单人先玩一局' });
       cta.focus();
       fireEvent.click(cta);
-      await waitFor(() => expect(screen.getByRole('heading', { name: '一个人，也能好好玩一局' })).toHaveFocus());
+      await waitFor(() => expect(screen.getByRole('heading', { name: '单人游乐区' })).toHaveFocus());
       expect(scroll).toHaveBeenCalledWith({ behavior: 'instant', block: 'start' });
       expect(screen.getByRole('button', { name: '单人玩法' })).toHaveAttribute('aria-pressed', 'true');
       cta.focus();
@@ -399,7 +399,7 @@ describe('HomePage', () => {
     expect(screen.queryByText('PRIVATE GAME SALON · 2026')).not.toBeInTheDocument();
     expect(container.querySelector('.game-marquee')).not.toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    expect(screen.getByText('新玩法即将入席')).toBeInTheDocument();
+    expect(screen.getByText('更多玩法正在准备 · 5 款')).toBeInTheDocument();
     expect(container.querySelector('.editorial-path')).not.toBeInTheDocument();
     expect(container.querySelector('.editorial-numbers')).not.toBeInTheDocument();
     expect(container.querySelector('.editorial-horizon')).not.toBeInTheDocument();
@@ -408,16 +408,34 @@ describe('HomePage', () => {
     expect(screen.queryByRole('list', { name: '开桌流程' })).not.toBeInTheDocument();
   });
 
-  it('电影级标题保持完整可访问名称，视觉字符不会被重复朗读', () => {
+  it('大厅用清楚的模式分区与精简标题保留可访问入口', () => {
     const { container } = render(<HomePage client={clientStub()} />);
-    const heading = screen.getByRole('heading', { level: 1, name: '棋逢对手，刚好有空。' });
-    expect(heading).toHaveClass('cinematic-title');
-    const characters = Array.from(container.querySelectorAll<HTMLElement>('.hero-title-char'));
-    expect(characters).toHaveLength(10);
-    expect(container.querySelectorAll('.hero-title-line[aria-hidden="true"]')).toHaveLength(2);
-    expect(characters[0]?.style.getPropertyValue('--char-delay')).toBe(characters[9]?.style.getPropertyValue('--char-delay'));
-    expect(characters[4]?.style.getPropertyValue('--char-delay')).toBe(characters[5]?.style.getPropertyValue('--char-delay'));
-    expect(Number.parseFloat(characters[4]?.style.getPropertyValue('--char-delay') ?? '')).toBeLessThan(Number.parseFloat(characters[0]?.style.getPropertyValue('--char-delay') ?? ''));
+    expect(screen.getByRole('heading', { level: 1, name: '游戏大厅' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('region', { name: '单人游乐区' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '好友对局' })).toBeInTheDocument();
+    expect(screen.getByLabelText('你的昵称')).toBeInTheDocument();
+    expect(screen.getByLabelText('六位房间邀请码')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '和好友开一局' })).toBeInTheDocument();
+    expect(container.querySelector('.hero-title-char')).not.toBeInTheDocument();
+    expect(container.querySelector('.game-number')).not.toBeInTheDocument();
+    expect(container.querySelector('.trust-row')).not.toBeInTheDocument();
+    expect(container.querySelector('.click-spark')).not.toBeInTheDocument();
+    const solo = screen.getByRole('region', { name: '单人游乐区' });
+    expect(within(solo).getAllByRole('button')).toHaveLength(8);
+    expect(within(solo).getByRole('button', { name: '进入五子棋电脑练习' })).toBeEnabled();
+    expect(within(solo).getByRole('button', { name: '进入连灯解谜十二关' })).toBeEnabled();
+  });
+
+  it('好友快捷入口清除单人筛选和搜索并聚焦好友对局标题', async () => {
+    const onCatalogChange = vi.fn();
+    render(<HomePage client={clientStub()} initialCatalog={{ search: '推箱子', filter: 'solo' }} onCatalogChange={onCatalogChange} />);
+    expect(screen.queryByRole('region', { name: '好友对局' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '和好友开一局' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '好友对局' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('textbox', { name: '搜索游戏' })).toHaveValue('');
+    expect(onCatalogChange).toHaveBeenLastCalledWith({ search: '', filter: 'all' });
+    expect(screen.getByRole('button', { name: '创建五子棋房间' })).toBeEnabled();
   });
 
   it('在线游戏渲染各自的玩法动效结构', () => {
@@ -458,8 +476,14 @@ describe('HomePage', () => {
     const reveals = container.querySelectorAll('.reveal');
     expect(reveals.length).toBeGreaterThan(0);
     expect(container.querySelectorAll('.reveal[data-reduced-motion="respect"]')).toHaveLength(reveals.length);
-    expect(container.querySelectorAll('.game-card-surface[data-reduced-motion="respect"]')).toHaveLength(8);
-    expect(container.querySelectorAll('.featured-spark[data-reduced-motion="respect"]')).toHaveLength(8);
+    const surfaces = container.querySelectorAll<HTMLElement>('.game-card-surface');
+    expect(surfaces).toHaveLength(8);
+    surfaces.forEach((surface) => {
+      fireEvent.pointerMove(surface, { clientX: 100, clientY: 80 });
+      expect(surface.style.getPropertyValue('--tilt-x')).toBe('');
+      expect(surface.style.getPropertyValue('--tilt-y')).toBe('');
+    });
+    expect(container.querySelector('.featured-spark')).not.toBeInTheDocument();
     expect(screen.getAllByText(/2–4 人 ·/)).toHaveLength(2);
   });
 
