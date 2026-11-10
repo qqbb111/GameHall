@@ -638,19 +638,21 @@ describe('HomePage', () => {
   });
 
   it('旧大厅在共享存档变化后更新摘要，损坏的旧缓存不能盖掉已迁移棋局', async () => {
-    render(<HomePage client={clientStub()} />);
-    expect(await screen.findByRole('button', { name: '和电脑练习四子连线' })).toBeInTheDocument();
+    const { container } = render(<HomePage client={clientStub()} />);
+    const connectFourCard = within(container.querySelector<HTMLElement>('#game-connect-four')!);
+    const reversiCard = within(container.querySelector<HTMLElement>('#game-reversi')!);
+    expect(await connectFourCard.findByRole('button', { name: '和电脑练习四子连线' })).toBeInTheDocument();
     await saveShared({ gameId: 'connect-four', state: createConnectFourState(0), history: [], difficulty: 'easy', starter: 'human' });
-    expect(await screen.findByRole('button', { name: '继续练习四子连线' })).toBeInTheDocument();
+    expect(await connectFourCard.findByRole('button', { name: '继续练习四子连线' })).toBeInTheDocument();
     window.localStorage.setItem(soloProgressKey('connect-four'), '{broken');
     fireEvent.focus(window);
-    expect(await screen.findByRole('button', { name: '继续练习四子连线' })).toBeInTheDocument();
+    expect(await connectFourCard.findByRole('button', { name: '继续练习四子连线' })).toBeInTheDocument();
 
     await saveShared({ gameId: 'reversi', state: createReversiState(0), history: [], difficulty: 'easy', starter: 'human' });
     fireEvent(document, new Event('visibilitychange'));
-    expect(await screen.findByRole('button', { name: '继续练习黑白棋' })).toBeInTheDocument();
+    expect(await reversiCard.findByRole('button', { name: '继续练习黑白棋' })).toBeInTheDocument();
     fireEvent(window, new StorageEvent('storage', { key: 'unrelated-preference' }));
-    expect(screen.getByRole('button', { name: '继续练习黑白棋' })).toBeInTheDocument();
+    expect(reversiCard.getByRole('button', { name: '继续练习黑白棋' })).toBeInTheDocument();
   });
 
   it('昵称区域只负责取名，不再包含创建、加入或在线徽标', () => {
