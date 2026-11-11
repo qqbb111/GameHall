@@ -796,7 +796,7 @@ describe('local computer practice', () => {
     const adopt = screen.getByRole('button', { name: '接着已保存的练习' });
     adopt.focus();
     fireEvent.click(adopt);
-    const headerExit = document.querySelector<HTMLButtonElement>('.solo-header .solo-back')!;
+    const headerExit = screen.getByRole('button', { name: '返回大厅' });
     headerExit.focus();
     await act(async () => { release(latest); await delayed; });
     await waitFor(() => expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument());
@@ -818,7 +818,7 @@ describe('local computer practice', () => {
     adopt.focus();
     fireEvent.click(adopt);
     expect(adopt).toBeDisabled();
-    const headerExit = document.querySelector<HTMLButtonElement>('.solo-header .solo-back')!;
+    const headerExit = screen.getByRole('button', { name: '返回大厅' });
     if (moved) headerExit.focus();
     await act(async () => { release({ read: { kind: 'unavailable' }, token: null }); await delayed; });
     expect(screen.getByText('共享进度暂不可读取，请稍后重试。')).toBeInTheDocument();
@@ -1153,7 +1153,7 @@ describe('local computer practice', () => {
     retry.focus();
     fireEvent.click(retry);
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
-    const headerExit = document.querySelector<HTMLButtonElement>('.solo-header .solo-back')!;
+    const headerExit = screen.getByRole('button', { name: '返回大厅' });
     if (choice === 'other-focus') headerExit.focus();
     else fireEvent.pointerDown(document.body);
     await act(async () => { release(); });

@@ -150,14 +150,14 @@ describe('HomePage', () => {
     const search = screen.getByPlaceholderText('搜索游戏名称或玩法');
     fireEvent.change(search, { target: { value: '连灯' } });
     fireEvent.click(screen.getByRole('button', { name: '策略棋盘' }));
-    expect(screen.getByRole('button', { name: '进入连灯解谜十二关' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '继续第 1 关 · 连灯解谜十二关' })).toBeInTheDocument();
     expect(screen.getByText(/本标签第 1 关 · 1 次点击 · 已通关 1 \/ 12 关/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /创建.*房间/ })).not.toBeInTheDocument();
     expect(writes).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '帮我选一款' }));
-    expect(screen.getByRole('button', { name: '进入连灯解谜十二关' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '继续第 1 关 · 连灯解谜十二关' })).toHaveFocus();
     expect(onPractice).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '进入连灯解谜十二关' }));
+    fireEvent.click(screen.getByRole('button', { name: '继续第 1 关 · 连灯解谜十二关' }));
     expect(onPractice).toHaveBeenCalledWith('lights-out', 'hub:lights-out');
     expect(client.createRoom).not.toHaveBeenCalled();
     mounted.unmount();
@@ -367,29 +367,19 @@ describe('HomePage', () => {
     expect(writes).not.toHaveBeenCalled();
   });
 
-  it('五款已确认游戏均可进入，开发中卡片不可点击', () => {
-    const { container } = render(<HomePage client={clientStub()} />);
+  it('八款好友游戏均可进入，尚未开放的玩法只展示名称和状态', () => {
+    render(<HomePage client={clientStub()} />);
     fireEvent.click(screen.getByText('更多玩法正在准备 · 5 款'));
-    expect(screen.getByRole('button', { name: '围棋尚未开放' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '关牌尚未开放' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '炸金花尚未开放' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '罗松尚未开放' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '牛牛尚未开放' })).toBeDisabled();
-    expect(screen.getAllByText('开发中')).toHaveLength(5);
-    expect(container.querySelector('.mini-quoridor')).toBeInTheDocument();
-    for (const name of ['璀璨宝石', '五子棋', '路墙棋', '24 点速度对决', '德州扑克']) expect(screen.getByRole('button', { name: `创建${name}房间` })).toBeEnabled();
-  });
-
-  it('24 点四张六点牌有完整花色、六个牌面点数和双角标', () => {
-    const { container } = render(<HomePage client={clientStub()} />);
-    const cards = [...container.querySelectorAll('.calculation-card')];
-    expect(cards.map(card => card.getAttribute('data-suit'))).toEqual(['♠', '♥', '♣', '♦']);
-    cards.forEach((card, index) => {
-      expect(card).toHaveClass(index % 2 ? 'is-red' : 'is-black');
-      expect(card.querySelectorAll('.mini-card-pips > span')).toHaveLength(6);
-      expect(card.querySelectorAll('.mini-card-corner')).toHaveLength(2);
-    });
-    expect(container.querySelector('.calculation-result')?.parentElement).toHaveClass('effect-twenty-four');
+    for (const name of ['围棋', '关牌', '炸金花', '罗松', '牛牛']) {
+      const card = screen.getByRole('heading', { name }).closest('article')!;
+      expect(within(card).getByText('尚未开放')).toBeVisible();
+      expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+    }
+    const friendHub = screen.getByRole('region', { name: '好友对局' });
+    expect(within(friendHub).getAllByRole('button', { name: /^创建.*房间$/ })).toHaveLength(8);
+    for (const name of ['璀璨宝石', '五子棋', '四子连线', '黑白棋', '点格棋', '路墙棋', '24 点速度对决', '德州扑克']) {
+      expect(within(friendHub).getByRole('button', { name: `创建${name}房间` })).toBeEnabled();
+    }
   });
 
   it('不再展示首屏冗余装饰和重复的游戏单选', () => {
@@ -413,7 +403,7 @@ describe('HomePage', () => {
     expect(screen.getByRole('heading', { level: 1, name: '游戏大厅' })).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('region', { name: '单人游乐区' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '好友对局' })).toBeInTheDocument();
-    expect(screen.getByLabelText('你的昵称')).toBeInTheDocument();
+    expect(screen.queryByLabelText('你的昵称')).not.toBeInTheDocument();
     expect(screen.getByLabelText('六位房间邀请码')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '和好友开一局' })).toBeInTheDocument();
     expect(container.querySelector('.hero-title-char')).not.toBeInTheDocument();
@@ -438,45 +428,29 @@ describe('HomePage', () => {
     expect(screen.getByRole('button', { name: '创建五子棋房间' })).toBeEnabled();
   });
 
-  it('在线游戏渲染各自的玩法动效结构', () => {
+  it('在线和单人共用代表性图形，保留棋子、宝石与花色的区别', () => {
     const { container } = render(<HomePage client={clientStub()} />);
-    expect(container.querySelector('.effect-gomoku')).toBeInTheDocument();
-    expect(container.querySelectorAll('.effect-gomoku .winning-stone')).toHaveLength(5);
-    expect(container.querySelector('.gomoku-grid')).toHaveAttribute('viewBox', '0 0 89 89');
-    expect(container.querySelectorAll('.gomoku-grid path')).toHaveLength(5);
-    expect(container.querySelector('.splendor-gem-aura')).toBeInTheDocument();
-    expect(container.querySelector('.splendor-home-gems')).toHaveAttribute('data-motion', 'hover-replay');
-    const gemShimmers = [...container.querySelectorAll('[data-gem-shimmer="clipped"]')];
-    expect(gemShimmers).toHaveLength(3);
-    expect(gemShimmers.every((shimmer) => shimmer.closest('svg'))).toBe(true);
-    expect(container.querySelectorAll('.splendor-gem-dust i')).toHaveLength(6);
-    expect(container.querySelector('.effect-gomoku .gomoku-win-guide')).toBeInTheDocument();
-    expect(container.querySelector('.effect-quoridor .quoridor-wall')).toBeInTheDocument();
-    expect(container.querySelectorAll('.effect-quoridor .quoridor-route')).toHaveLength(3);
-    expect(container.querySelector('.effect-twenty-four .calculation-ring')).toBeInTheDocument();
-    expect(container.querySelectorAll('.effect-twenty-four .calculation-card')).toHaveLength(4);
-    expect(container.querySelector('.effect-twenty-four .calculation-result')).toHaveTextContent('24');
-    expect(container.querySelector('.effect-poker .mini-poker-table')).toBeInTheDocument();
-    expect(container.querySelector('.effect-poker')).toHaveAttribute('data-motion', 'hover-replay');
-    expect(container.querySelector('.effect-poker')).toHaveAttribute('data-community-cards', '5');
-    expect(container.querySelector('.effect-poker .mini-poker-table-line')).toBeInTheDocument();
-    expect(container.querySelector('.effect-poker .mini-poker-community')).toBeInTheDocument();
-    expect(container.querySelectorAll('.effect-poker .mini-poker-hole')).toHaveLength(2);
-    expect([...container.querySelectorAll('.effect-poker .mini-poker-board')].map((card) => card.textContent)).toEqual(['4♥', '2♣', 'Q♠', 'J♠', '10♠']);
-    expect(container.querySelectorAll('.effect-poker .mini-poker-board.is-royal-card')).toHaveLength(3);
-    expect(container.querySelectorAll('.effect-poker .mini-chip')).toHaveLength(3);
-    expect(container.querySelectorAll('.effect-poker .mini-poker-win-burst i')).toHaveLength(8);
-    expect(container.querySelector('.effect-poker .mini-poker-win')).toHaveTextContent('皇家同花顺');
-    expect(container.querySelectorAll('.featured-card[data-opening-motion="rotate"]')).toHaveLength(0);
-    [...container.querySelectorAll<HTMLElement>('.game-card-reveal')].forEach((card) => expect(card.style.getPropertyValue('--reveal-distance')).toBe('0px'));
+    const friend = (game: string) => container.querySelector(`#game-${game} .game-artwork`)!;
+    const solo = (game: string) => container.querySelector(`.solo-mode-card [data-artwork="${game}"]`)!;
+    for (const game of ['gomoku', 'connect-four', 'reversi', 'dots-and-boxes', 'twenty-four']) {
+      expect(friend(game)).toHaveAttribute('aria-hidden', 'true');
+      expect(friend(game).querySelector('svg')).toHaveAttribute('viewBox', '0 0 100 100');
+      expect(solo(game).innerHTML).toBe(friend(game).innerHTML);
+    }
+    expect(friend('gomoku').querySelectorAll('.art-ink')).toHaveLength(5);
+    expect(friend('quoridor').querySelector('.art-wall')).toBeInTheDocument();
+    expect(friend('reversi').querySelectorAll('.art-ivory')).toHaveLength(2);
+    expect(friend('splendor').querySelectorAll('.gem-mark')).toHaveLength(3);
+    expect(friend('twenty-four')).toHaveTextContent('24');
+    expect([...friend('texas-holdem').querySelectorAll('text')].map((card) => card.textContent)).toEqual(['♥', '♠']);
+    expect(friend('texas-holdem').querySelector('.art-red-suit')).toHaveTextContent('♥');
+    expect(container.querySelector('[data-motion="hover-replay"]')).not.toBeInTheDocument();
   });
 
-  it('首页显现和游戏卡遵从系统减少动画设置', () => {
+  it('首页目录立即可见，好友卡不再绑定鼠标倾斜或粒子', () => {
     const { container } = render(<HomePage client={clientStub()} />);
-    const reveals = container.querySelectorAll('.reveal');
-    expect(reveals.length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('.reveal[data-reduced-motion="respect"]')).toHaveLength(reveals.length);
-    const surfaces = container.querySelectorAll<HTMLElement>('.game-card-surface');
+    expect(container.querySelector('.reveal')).not.toBeInTheDocument();
+    const surfaces = container.querySelectorAll<HTMLElement>('.game-card');
     expect(surfaces).toHaveLength(8);
     surfaces.forEach((surface) => {
       fireEvent.pointerMove(surface, { clientX: 100, clientY: 80 });
@@ -557,7 +531,7 @@ describe('HomePage', () => {
     const dialog = screen.getByRole('dialog', { name: '璀璨宝石' });
     const close = screen.getByRole('button', { name: '关闭玩法规则' });
     expect(dialog.closest('[inert]')).toBeNull();
-    expect(dialog.closest('.rules-backdrop')?.parentElement).toBe(document.body);
+    expect(dialog.closest('.ui-backdrop')?.parentElement).toBe(document.body);
     expect(document.querySelector('.site-shell')).toHaveAttribute('inert');
     expect(dialog).toHaveTextContent('15 分');
     expect(close).toHaveFocus();
@@ -655,78 +629,96 @@ describe('HomePage', () => {
     expect(reversiCard.getByRole('button', { name: '继续练习黑白棋' })).toBeInTheDocument();
   });
 
-  it('昵称区域只负责取名，不再包含创建、加入或在线徽标', () => {
-    render(<HomePage client={clientStub()} />);
-    const panel = screen.getByLabelText('你的昵称').closest('.identity-panel');
-    expect(panel).toBeInTheDocument();
-    expect(panel).not.toHaveTextContent('加入房间');
-    expect(panel).not.toHaveTextContent('服务在线');
-    expect(panel?.querySelector('button[aria-label^="创建"]')).not.toBeInTheDocument();
+  it('昵称仅在好友确认窗口出现，Escape 取消并聚焦原卡片', () => {
+    const client = clientStub();
+    render(<HomePage client={client} />);
+    expect(screen.queryByLabelText('你的昵称')).not.toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: '创建路墙棋房间' });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: '创建路墙棋房间' });
+    expect(within(dialog).getByLabelText('你的昵称')).toHaveFocus();
+    expect(dialog).not.toHaveTextContent('加入房间');
+    expect(client.createRoom).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
-  it('点击游戏卡会使用昵称直接创建对应房间', async () => {
+  it('在游戏卡确认窗口提交昵称后创建对应房间', async () => {
     const createRoom = vi.fn().mockResolvedValue({ ok: true });
-    render(<HomePage client={clientStub({ createRoom })} />);
-    fireEvent.change(screen.getByLabelText('你的昵称'), { target: { value: '木纹棋手' } });
-    fireEvent.click(screen.getByRole('button', { name: '创建路墙棋房间' }));
+    const onFriendEntry = vi.fn();
+    render(<HomePage client={clientStub({ createRoom })} onFriendEntry={onFriendEntry} />);
+    const trigger = screen.getByRole('button', { name: '创建路墙棋房间' });
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('type', 'button');
+    fireEvent.click(trigger);
+    const dialog = within(screen.getByRole('dialog', { name: '创建路墙棋房间' }));
+    fireEvent.change(dialog.getByLabelText('你的昵称'), { target: { value: '木纹棋手' } });
+    expect(createRoom).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: '创建房间' }));
     await waitFor(() => expect(createRoom).toHaveBeenCalledWith('木纹棋手', 'quoridor'));
-  });
-
-  it('游戏卡使用可聚焦的原生按钮直接开房', async () => {
-    const createRoom = vi.fn().mockResolvedValue({ ok: true });
-    render(<HomePage client={clientStub({ createRoom })} />);
-    const nickname = screen.getByLabelText('你的昵称');
-    fireEvent.change(nickname, { target: { value: '键盘棋手' } });
-    const quoridor = screen.getByRole('button', { name: '创建路墙棋房间' });
-    quoridor.focus();
-    expect(quoridor).toHaveFocus();
-    expect(quoridor).toHaveAttribute('type', 'button');
-    fireEvent.click(quoridor);
-    await waitFor(() => expect(createRoom).toHaveBeenCalledWith('键盘棋手', 'quoridor'));
+    expect(onFriendEntry).toHaveBeenCalledWith('create:quoridor');
   });
 
   it('昵称为空时不会创建房间，并返回聚焦昵称输入', () => {
     const createRoom = vi.fn().mockResolvedValue({ ok: true });
     render(<HomePage client={clientStub({ createRoom })} />);
-    const nickname = screen.getByLabelText('你的昵称');
     fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: '创建房间' }));
     expect(createRoom).not.toHaveBeenCalled();
-    expect(nickname).toHaveFocus();
-    expect(screen.getByRole('alert')).toHaveTextContent('1–16 个可显示字符');
+    expect(dialog.getByLabelText('你的昵称')).toHaveFocus();
+    expect(dialog.getByRole('alert')).toHaveTextContent('1–16 个可显示字符');
   });
 
-  it('规则窗口创建时空昵称回到输入，超长昵称阻止请求，复合 emoji 按单字计数', async () => {
+  it('规则窗口可进入建房确认，超长昵称阻止请求，复合 emoji 按单字计数', async () => {
     const client = clientStub();
     render(<HomePage client={client} />);
     fireEvent.click(screen.getByRole('button', { name: '查看五子棋玩法规则' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '创建五子棋房间' }));
-    await waitFor(() => expect(screen.getByLabelText('你的昵称')).toHaveFocus());
+    const dialog = within(screen.getByRole('dialog', { name: '创建五子棋房间' }));
+    const nickname = dialog.getByLabelText('你的昵称');
+    expect(nickname).toHaveFocus();
     expect(client.createRoom).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('你的昵称'), { target: { value: '棋'.repeat(17) } });
-    fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
-    expect(screen.getByLabelText('你的昵称')).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(nickname, { target: { value: '棋'.repeat(17) } });
+    fireEvent.click(dialog.getByRole('button', { name: '创建房间' }));
+    expect(nickname).toHaveAttribute('aria-invalid', 'true');
     expect(client.createRoom).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('你的昵称'), { target: { value: '👨‍👩‍👧‍👦'.repeat(16) } });
-    fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
-    await waitFor(() => expect(client.createRoom).toHaveBeenCalledTimes(1));
+    fireEvent.change(nickname, { target: { value: '👨‍👩‍👧‍👦'.repeat(16) } });
+    fireEvent.click(dialog.getByRole('button', { name: '创建房间' }));
+    await waitFor(() => expect(client.createRoom).toHaveBeenCalledWith('👨‍👩‍👧‍👦'.repeat(16), 'gomoku'));
   });
 
-  it('创建过程中禁用全部开房入口，避免重复创建', async () => {
+  it('创建过程中禁用全部好友入口，等待期间提交与 Escape 不会重复请求或关闭', async () => {
     let finish!: (value: { ok: true }) => void;
     const createRoom = vi.fn().mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     render(<HomePage client={clientStub({ createRoom })} />);
-    fireEvent.change(screen.getByLabelText('你的昵称'), { target: { value: '稳坐棋手' } });
+    const another = screen.getByRole('button', { name: '创建路墙棋房间' });
+    const join = screen.getByRole('button', { name: '加入房间' });
     fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '创建路墙棋房间' })).toBeDisabled());
-    fireEvent.click(screen.getByRole('button', { name: '创建路墙棋房间' }));
+    const modal = screen.getByRole('dialog');
+    const dialog = within(modal);
+    const nickname = dialog.getByLabelText('你的昵称');
+    fireEvent.change(nickname, { target: { value: '稳坐棋手' } });
+    fireEvent.click(dialog.getByRole('button', { name: '创建房间' }));
+    expect(another).toBeDisabled();
+    expect(join).toBeDisabled();
+    expect(dialog.getByRole('button', { name: '正在创建' })).toBeDisabled();
+    fireEvent.submit(nickname.closest('form')!);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(modal).toBeInTheDocument();
     expect(createRoom).toHaveBeenCalledTimes(1);
-    finish({ ok: true });
-    await waitFor(() => expect(screen.getByRole('button', { name: '创建路墙棋房间' })).not.toBeDisabled());
+    await act(async () => finish({ ok: true }));
+    expect(another).toBeEnabled();
+    expect(join).toBeEnabled();
+    expect(modal).not.toBeInTheDocument();
   });
 
   it('随机昵称按钮生成雅致昵称并允许继续手动编辑', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     render(<HomePage client={clientStub()} />);
+    fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
     const nickname = screen.getByLabelText('你的昵称');
     fireEvent.click(screen.getByRole('button', { name: '随机昵称' }));
     expect(nickname).toHaveValue('竹影棋客');
@@ -765,28 +757,46 @@ describe('HomePage', () => {
   it('会预填上一次成功使用的昵称', () => {
     window.localStorage.setItem(NICKNAME_STORAGE_KEY, '常胜棋手');
     render(<HomePage client={clientStub()} />);
+    fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
     expect(screen.getByLabelText('你的昵称')).toHaveValue('常胜棋手');
   });
 
-  it('邀请码回车只加入房间，不会创建新房间', async () => {
+  it('邀请码回车进入加入确认，提交昵称后只加入房间', async () => {
     const createRoom = vi.fn().mockResolvedValue({ ok: true });
     const joinRoom = vi.fn().mockResolvedValue({ ok: true });
     render(<HomePage client={clientStub({ createRoom, joinRoom })} />);
-    fireEvent.change(screen.getByLabelText('你的昵称'), { target: { value: '来客' } });
     const code = screen.getByLabelText('六位房间邀请码');
     fireEvent.change(code, { target: { value: 'ABC234' } });
     fireEvent.submit(code.closest('form')!);
+    const dialog = within(screen.getByRole('dialog', { name: '加入好友房' }));
+    expect(dialog.getByText('ABC234')).toBeVisible();
+    const nickname = dialog.getByLabelText('你的昵称');
+    expect(nickname).toHaveFocus();
+    expect(joinRoom).not.toHaveBeenCalled();
+    fireEvent.change(nickname, { target: { value: '来客' } });
+    fireEvent.submit(nickname.closest('form')!);
     await waitFor(() => expect(joinRoom).toHaveBeenCalledWith('来客', 'ABC234'));
     expect(joinRoom).toHaveBeenCalledTimes(1);
     expect(createRoom).not.toHaveBeenCalled();
   });
 
-  it('展示加入房间失败的服务端错误', async () => {
+  it('不完整的邀请码在大厅拦截，入房失败留在确认窗口并可返回原入口', async () => {
     const joinRoom = vi.fn().mockResolvedValue({ ok: false, error: { message: '邀请码不存在' } });
     render(<HomePage client={clientStub({ joinRoom })} />);
-    fireEvent.change(screen.getByLabelText('你的昵称'), { target: { value: '来客' } });
-    fireEvent.change(screen.getByLabelText('六位房间邀请码'), { target: { value: 'ABC234' } });
-    fireEvent.click(screen.getByRole('button', { name: '加入房间' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('邀请码不存在');
+    const code = screen.getByLabelText('六位房间邀请码');
+    const entry = screen.getByRole('button', { name: '加入房间' });
+    fireEvent.click(entry);
+    expect(code).toHaveFocus();
+    expect(code).toHaveAttribute('aria-invalid', 'true');
+    expect(joinRoom).not.toHaveBeenCalled();
+    fireEvent.change(code, { target: { value: 'ABC234' } });
+    fireEvent.click(entry);
+    const dialog = within(screen.getByRole('dialog', { name: '加入好友房' }));
+    fireEvent.change(dialog.getByLabelText('你的昵称'), { target: { value: '来客' } });
+    fireEvent.click(dialog.getByRole('button', { name: '加入房间' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('邀请码不存在');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(entry).toHaveFocus();
+    expect(code).toHaveValue('ABC234');
   });
 });

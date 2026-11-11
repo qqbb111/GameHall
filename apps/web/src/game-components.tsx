@@ -310,7 +310,7 @@ export function QuoridorGame({ state, mySeat, active, onAction, availability, ac
           ))}
         </div>
       </div>
-      <p className="board-hint">每回合移动一步或放一面墙；任何墙都不能堵死双方的全部路径。</p>
+      <details className="board-help"><summary>操作说明</summary><p>每回合移动一步或放一面墙；任何墙都不能堵死双方的全部路径。</p></details>
     </section>
   );
 }
@@ -548,7 +548,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
       {showSettlement && settlement && (
         <section className="poker-settlement" aria-label={`第 ${settlement.handNumber} 手结算`}>
           <div className="poker-settlement-heading">
-            <div><span>HAND {String(settlement.handNumber).padStart(2, '0')}</span><h3>{settlement.reason === 'fold' ? `${pokerSeatName(settlement.winners[0]!, mySeat, members)} 收下底池` : `${settlement.winners.map((seat) => pokerSeatName(seat, mySeat, members)).join('、')} 摊牌获胜`}</h3></div>
+            <div><span>第 {settlement.handNumber} 手结算</span><h3>{settlement.reason === 'fold' ? `${pokerSeatName(settlement.winners[0]!, mySeat, members)} 收下底池` : `${settlement.winners.map((seat) => pokerSeatName(seat, mySeat, members)).join('、')} 摊牌获胜`}</h3></div>
             <strong>{settlement.payouts.map((payout) => `${pokerSeatName(payout.seat, mySeat, members)} +${payout.amount}`).join(' · ')}</strong>
           </div>
           {settlement.reason === 'fold' ? <p className="poker-fold-result">其他玩家均已弃牌，未弃牌玩家直接获得底池；未摊牌的手牌继续保密。</p> : (

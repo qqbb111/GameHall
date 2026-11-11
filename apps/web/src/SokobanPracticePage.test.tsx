@@ -137,13 +137,13 @@ describe('推箱子单人界面', () => {
   it('空局可直接选到后段关卡，选中关卡留在轨道视野内', () => {
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect');
     rect.mockImplementation(function (this: Element) {
-      if (this.classList.contains('sokoban-level-track')) return { left: 0, right: 160, top: 0, bottom: 100, width: 160, height: 100 } as DOMRect;
+      if (this.classList.contains('practice-level-track')) return { left: 0, right: 160, top: 0, bottom: 100, width: 160, height: 100 } as DOMRect;
       if (this.getAttribute('aria-current') === 'step') return { left: 300, right: 440, top: 150, bottom: 200, width: 140, height: 50 } as DOMRect;
       return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
     });
     render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
     choose(10);
-    const track = document.querySelector('.sokoban-level-track')!;
+    const track = document.querySelector('.practice-level-track')!;
     expect(track.scrollLeft).toBeGreaterThan(0);
     expect(track.scrollTop).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: '最后一圈' })).toHaveFocus();

@@ -1,3 +1,4 @@
+import { PracticeHeader } from './PracticeHeader';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyConnectFourAction, type ConnectFourState } from '@gamehall/game-core';
 import type { GameActionCommand } from '@gamehall/protocol';
@@ -184,37 +185,34 @@ export function ConnectFourPuzzlePage({ recoveredRoom, onExit }: { recoveredRoom
         ? `先让对手的每种应手都留下你的一步胜着；可从${columnName(hintColumns[0]!)}开始。`
         : `找出投下就能连四的一列；可试试${columnName(hintColumns[0]!)}。`;
 
-  return <main className="puzzle-shell">
-    <header className="puzzle-header">
-      <div><span className="puzzle-eyebrow">本地战术练习 · 无需昵称</span><h1 tabIndex={-1}>四子连线 · 残局闯关</h1><p>看清棋形，自己完成关键落子。</p></div>
-      <button type="button" onClick={onExit}>{recoveredRoom ? '返回好友房' : '返回大厅'}</button>
-    </header>
-    {recoveredRoom && <p className="puzzle-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
-    {attemptNotice && <p className="puzzle-notice is-warning" role="status">{attemptNotice}</p>}
-    {completionReadWarning && <p className="puzzle-notice is-warning" role="status">{completionReadWarning}</p>}
-    {completionWriteWarning && <p className="puzzle-notice is-warning" role="status">{completionWriteWarning}</p>}
-    <div className="puzzle-layout">
-      <nav className="puzzle-list" aria-label="残局关卡选择">
-        <div className="puzzle-list-summary"><strong>已通关 {completedCount}/{connectFourPuzzles.length}</strong><span>独立完成 {independentCount} 关 · 参考完成 {completedCount - independentCount} 关</span>{completedCount === connectFourPuzzles.length && <span>全部通关，可选任一关重新挑战。</span>}</div>
-        <div ref={puzzleTrack} className="puzzle-list-track">
-          {connectFourPuzzles.map((entry, entryIndex) => <button key={entry.id} type="button" aria-current={entry.id === puzzle.id ? 'step' : undefined} onClick={() => selectPuzzle(entry.id)}>
+  return <main className="practice-shell">
+    <PracticeHeader title="四子连线 · 残局闯关" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
+    {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
+    {attemptNotice && <p className="practice-notice is-warning" role="status">{attemptNotice}</p>}
+    {completionReadWarning && <p className="practice-notice is-warning" role="status">{completionReadWarning}</p>}
+    {completionWriteWarning && <p className="practice-notice is-warning" role="status">{completionWriteWarning}</p>}
+    <div className="practice-layout">
+      <nav className="practice-levels" aria-label="残局关卡选择">
+        <div className="practice-level-summary puzzle-list-summary"><strong>已通关 {completedCount}/{connectFourPuzzles.length}</strong><span>独立完成 {independentCount} 关 · 参考完成 {completedCount - independentCount} 关</span>{completedCount === connectFourPuzzles.length && <span>全部通关，可选任一关重新挑战。</span>}</div>
+        <div ref={puzzleTrack} className="practice-level-track puzzle-list-track">
+          {connectFourPuzzles.map((entry, entryIndex) => <button className="ui-button" key={entry.id} type="button" aria-current={entry.id === puzzle.id ? 'step' : undefined} onClick={() => selectPuzzle(entry.id)}>
             <span>第 {entryIndex + 1} 关 · {kindLabel[entry.kind]}</span><strong>{entry.title}</strong><small>{completions[entry.id] === 'independent' ? '独立完成' : completions[entry.id] === 'reference' ? '参考完成' : '待挑战'}</small>
           </button>)}
         </div>
       </nav>
-      <div className="puzzle-main">
-        <section className="puzzle-intro" aria-label="本关目标">
-          <div><span className="puzzle-eyebrow">第 {index + 1} / {connectFourPuzzles.length} 关 · {kindLabel[puzzle.kind]}</span><h2 ref={goalHeading} tabIndex={-1}>{puzzle.title}</h2></div>
+      <div className="practice-level-main">
+        <section className="practice-panel puzzle-intro" aria-label="本关目标">
+          <div><span className="practice-eyebrow">第 {index + 1} / {connectFourPuzzles.length} 关 · {kindLabel[puzzle.kind]}</span><h2 ref={goalHeading} tabIndex={-1}>{puzzle.title}</h2></div>
           <p>{goalLabel[puzzle.kind]}</p>
           <p className="puzzle-colors"><span>你 · {color}</span><span>对手 · {opponentColor}</span></p>
           {isFinalStep && <p className="puzzle-phase" role="status">你先投了{columnName(attempt.moves[0]!)}，对手应在{columnName(attempt.moves[1]!)}。现在轮到你完成第二步。</p>}
           {attempt.completed && <div className="puzzle-result" role="status"><strong>{attempt.hintUsed ? '本次参考完成' : '本次独立完成'}</strong><p>{completionExplanation(puzzle, attempt, board)}</p></div>}
           {feedback && !attempt.completed && <p className="puzzle-feedback is-wrong" role="alert">{feedback}</p>}
           {attempt.hintShown && !attempt.completed && <p className="puzzle-hint" role="status">提示：{hintText} 棋盘已标出参考列；由你决定是否落子。</p>}
-          <div className="puzzle-controls">
-            {!attempt.completed && <button type="button" onClick={showHint}>{attempt.hintShown ? '收起提示' : '提示思路'}</button>}
-            <button type="button" onClick={retryPuzzle}>重试本关</button>
-            {attempt.completed && <button ref={nextButton} type="button" className="is-primary" onClick={() => selectPuzzle(connectFourPuzzles[index + 1]?.id ?? connectFourPuzzles[0]!.id)}>{index === connectFourPuzzles.length - 1 ? '从第一关再练' : '下一关'}</button>}
+          <div className="practice-actions">
+            {!attempt.completed && <button className="ui-button" type="button" onClick={showHint}>{attempt.hintShown ? '收起提示' : '提示思路'}</button>}
+            <button className="ui-button" type="button" onClick={retryPuzzle}>重试本关</button>
+            {attempt.completed && <button ref={nextButton} type="button" className="ui-button is-primary" onClick={() => selectPuzzle(connectFourPuzzles[index + 1]?.id ?? connectFourPuzzles[0]!.id)}>{index === connectFourPuzzles.length - 1 ? '从第一关再练' : '下一关'}</button>}
           </div>
         </section>
         <ConnectFourGame state={board} mySeat={0} active={!attempt.completed} opponentLabel="对手" hintColumn={hintColumn} statusLabel={attempt.completed ? '本关完成' : isFinalStep ? '轮到你完成第二步' : undefined} onAction={handleAction} />

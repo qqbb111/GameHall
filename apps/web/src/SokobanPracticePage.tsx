@@ -1,3 +1,4 @@
+import { PracticeHeader } from './PracticeHeader';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { hasSokobanCornerTrap, isSokobanSolved, MAX_SOKOBAN_HISTORY, moveSokoban, replaySokobanHistory, sokobanLevels, type SokobanDirection, type SokobanLevel } from '@gamehall/game-core';
@@ -266,25 +267,22 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
 
   const boardStyle = { '--sokoban-columns': level.width } as CSSProperties;
   return <>
-    <main ref={shellRef} className="sokoban-shell">
-      <header className="sokoban-header">
-        <div><span className="sokoban-eyebrow">本地单人解谜 · 无需昵称</span><h1 tabIndex={-1}>推箱子 · 十关挑战</h1><p>绕到箱子后面，把每一只都送回目标。</p></div>
-        <button type="button" onClick={onExit}>{recoveredRoom ? '返回好友房' : '返回大厅'}</button>
-      </header>
-      {recoveredRoom && <p className="sokoban-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
-      {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="sokoban-storage-notice" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button type="button" onClick={retrySave}>重试保存</button></div>}
-      <div className="sokoban-layout">
-        <nav className="sokoban-levels" aria-label="推箱子关卡选择">
-          <div><strong>十关路线</strong><span>从一只箱子到三只箱子，慢慢学会绕行。</span></div>
-          <div ref={levelTrackRef} className="sokoban-level-track">
-            {sokobanLevels.map((entry, index) => <button key={entry.id} type="button" aria-current={entry.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: entry.id })}>
+    <main ref={shellRef} className="practice-shell">
+      <PracticeHeader title="推箱子 · 十关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
+      {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
+      {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
+      <div className="practice-layout">
+        <nav className="practice-levels" aria-label="推箱子关卡选择">
+          <div className="practice-level-summary"><strong>关卡 · 10 关</strong></div>
+          <div ref={levelTrackRef} className="practice-level-track">
+            {sokobanLevels.map((entry, index) => <button className="ui-button" key={entry.id} type="button" aria-current={entry.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: entry.id })}>
               <small>第 {index + 1} 关 · {entry.initial.boxes.length} 箱</small><strong>{entry.title}</strong>{bests[entry.id] && <span>已通关</span>}{entry.id === level.id && solved && <span>本次已完成</span>}
             </button>)}
           </div>
         </nav>
-        <section className="sokoban-main" aria-labelledby="sokoban-level-title">
-          <div className="sokoban-intro"><span className="sokoban-eyebrow">第 {levelIndex + 1} / {sokobanLevels.length} 关</span><h2 ref={headingRef} id="sokoban-level-title" tabIndex={-1}>{level.title}</h2><p>{level.description}</p></div>
-          <div className="sokoban-toolbar"><span>步数 <strong>{state.steps}</strong></span><span>推箱 <strong>{state.pushes}</strong></span><span>到位 <strong>{state.boxes.filter((box) => level.goals.has(box)).length}/{level.goals.size}</strong></span></div>
+        <section className="practice-panel practice-level-main" aria-labelledby="sokoban-level-title">
+          <div className="practice-intro"><span className="practice-eyebrow">第 {levelIndex + 1} / {sokobanLevels.length} 关</span><h2 ref={headingRef} id="sokoban-level-title" tabIndex={-1}>{level.title}</h2><p>{level.description}</p></div>
+          <div className="practice-stats"><span>步数 <strong>{state.steps}</strong></span><span>推箱 <strong>{state.pushes}</strong></span><span>到位 <strong>{state.boxes.filter((box) => level.goals.has(box)).length}/{level.goals.size}</strong></span></div>
           {best && <p className="sokoban-best">本关最佳：{best.steps} 步 · {best.pushes} 次推箱</p>}
           {solved && <div className="sokoban-result" role="status"><strong>{levelIndex === sokobanLevels.length - 1 && allLevelsCompleted ? '十关都已通关！' : '本关完成！'}</strong><span>你走了 {state.steps} 步、推动 {state.pushes} 次。{levelIndex === sokobanLevels.length - 1 ? '可以重试挑战，或从第一关再练。' : '可以重试挑战，也可以手动进入下一关。'}</span></div>}
           {cornerTrap && <p className="sokoban-corner" role="status">有箱子卡在非目标墙角。可以悔棋，重新安排推送顺序。</p>}
@@ -307,18 +305,19 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
           </div>
           <div className="sokoban-control-row">
             <div className="sokoban-pad" role="group" aria-label="方向控制区" onKeyDown={onMoveKey}>
-              {directions.map(({ move: direction, label, arrow }) => <button key={direction} className={`direction-${direction.toLowerCase()}`} type="button" aria-label={label} onClick={() => move(direction)} disabled={solved}>{arrow}</button>)}
+              {directions.map(({ move: direction, label, arrow }) => <button key={direction} className={`ui-button direction-${direction.toLowerCase()}`} type="button" aria-label={label} onClick={() => move(direction)} disabled={solved}>{arrow}</button>)}
             </div>
-            <div className="sokoban-actions"><p>聚焦棋盘或方向按钮后，可用方向键 / WASD 移动。箱子只能推，不能拉。</p><div><button type="button" onClick={undo} disabled={!attempt.history}>悔棋</button><button type="button" onClick={() => requestChange({ kind: 'retry' })}>重试本关</button>{solved && <button className="is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: sokobanLevels[levelIndex + 1]?.id ?? sokobanLevels[0]!.id })}>{levelIndex === sokobanLevels.length - 1 ? '从第一关再练' : '下一关'}</button>}</div></div>
+            <div className="practice-actions sokoban-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history}>悔棋</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重试本关</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: sokobanLevels[levelIndex + 1]?.id ?? sokobanLevels[0]!.id })}>{levelIndex === sokobanLevels.length - 1 ? '从第一关再练' : '下一关'}</button>}</div>
           </div>
+          <details className="practice-help"><summary>玩法规则</summary><p>把箱子推到目标格。聚焦棋盘或方向按钮后，可用方向键 / WASD 移动。</p></details>
         </section>
       </div>
     </main>
-    {pendingChange && createPortal(<div className="sokoban-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingChange(null); }}>
-      <div ref={dialogRef} className="sokoban-confirm" role="alertdialog" aria-modal="true" aria-labelledby="sokoban-confirm-title" aria-describedby="sokoban-confirm-description">
+    {pendingChange && createPortal(<div className="ui-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingChange(null); }}>
+      <div ref={dialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="sokoban-confirm-title" aria-describedby="sokoban-confirm-description">
         <h2 id="sokoban-confirm-title">{pendingChange.kind === 'retry' ? '重试这一关？' : '切换关卡？'}</h2>
         <p id="sokoban-confirm-description">本次已走的 {state.steps} 步会清空。你可以先悔棋，再决定下一步。</p>
-        <div><button ref={cancelRef} type="button" onClick={() => setPendingChange(null)}>继续当前尝试</button><button className="is-primary" type="button" onClick={confirmChange}>清空并继续</button></div>
+        <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRef} type="button" onClick={() => setPendingChange(null)}>继续当前尝试</button><button className="ui-button is-danger" type="button" onClick={confirmChange}>清空并继续</button></div>
       </div>
     </div>, document.body)}
   </>;

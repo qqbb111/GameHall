@@ -261,7 +261,7 @@ describe('RoomPage result copy', () => {
     const rendered = render(<RoomPage client={client} />);
     expect(rendered.container.querySelectorAll('.waiting-seats .player-card')).toHaveLength(4);
     expect(screen.queryByRole('button', { name: '我准备好了' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('房主 · 等待开局')).toHaveLength(2);
+    expect(screen.getAllByText('房主 · 等待开局')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
     await waitFor(() => expect(client.startRoom).toHaveBeenCalledTimes(1));
     client.room = { ...client.room!, status: 'finished' };
@@ -344,7 +344,7 @@ describe('RoomPage result copy', () => {
     ['twenty-four', '24点速度对决'],
   ] as const)('%s 终局结算与棋盘同在舞台内', (gameId, surfaceLabel) => {
     const rendered = render(<RoomPage client={finishedClient(gameId)} />);
-    const resultPanel = screen.getByText('GAME COMPLETE').closest('[role="status"]');
+    const resultPanel = screen.getByRole('heading', { name: resultMessage(gameId, finishedClient(gameId).game!.view, 0)! }).closest('[role="status"]');
     const stage = resultPanel?.closest('.game-stage');
     expect(stage).toHaveClass('has-result');
     expect(stage).toContainElement(screen.getByLabelText(surfaceLabel));
@@ -379,6 +379,28 @@ describe('RoomPage result copy', () => {
     expect(interval.mock.calls.some(([, delay]) => delay === 200 || delay === 1_000)).toBe(false);
     expect(screen.getByText('五子棋怎么玩')).toBeInTheDocument();
     expect(screen.getByText(/先将五枚己方棋子/)).toBeInTheDocument();
+  });
+
+  it('成员加入时保持原等待区，手机默认折叠消息和规则', () => {
+    vi.stubGlobal('innerWidth', 390);
+    try {
+      const client = finishedClient('gomoku');
+      const [host, guest] = client.room!.members;
+      client.room = { ...client.room!, status: 'waiting', members: [{ ...host!, ready: false }] };
+      client.game = null;
+      const { rerender } = render(<RoomPage client={client} />);
+      const waiting = screen.getByRole('region', { name: '把邀请链接发给好友' });
+      const messages = screen.getByText('房间消息').closest('details');
+      const rules = screen.getByText('五子棋怎么玩').closest('details');
+      expect(messages).not.toHaveAttribute('open');
+      expect(rules).not.toHaveAttribute('open');
+      client.room = { ...client.room, members: [{ ...host!, ready: false }, { ...guest!, ready: false }] };
+      rerender(<RoomPage client={client} />);
+      expect(screen.getByRole('region', { name: '两位玩家已经到齐' })).toBe(waiting);
+      expect(screen.getByRole('button', { name: '我准备好了' })).toBeEnabled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('德州扑克多人等待区提示由房主开局', () => {

@@ -1,17 +1,14 @@
 .reveal {
   opacity: 0;
   transform: translate3d(0, var(--reveal-distance, 24px), 0);
-  filter: blur(8px);
   transition:
-    opacity .72s cubic-bezier(.22, 1, .36, 1) var(--reveal-delay, 0ms),
-    transform .82s cubic-bezier(.22, 1, .36, 1) var(--reveal-delay, 0ms),
-    filter .72s ease var(--reveal-delay, 0ms);
+    opacity var(--motion-fast) var(--motion-ease) var(--reveal-delay, 0ms),
+    transform var(--motion-step) var(--motion-ease) var(--reveal-delay, 0ms);
 }
 
 .reveal.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0);
-  filter: blur(0);
 }
 
 .spotlight-surface {

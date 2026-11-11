@@ -174,7 +174,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
       <h4>你的保留牌 <small>{me.reservedCount}/3 · 仅自己可见</small></h4><div className="splendor-reserved">{reserved.map(cardButton)}{!reserved.length && <p>保留一张明牌或盲抽顶牌，若供应尚有黄金即可获得一枚。</p>}</div>
     </section>
 
-    {(selected || blindTier) && <div className="splendor-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !pending) { setSelected(null); setBlindTier(null); } }}><section className="splendor-card-detail" role="dialog" aria-modal="true" aria-label="卡牌操作面板" ref={dialog} tabIndex={-1} onKeyDown={dialogKeys}>
+    {(selected || blindTier) && <div className="ui-backdrop splendor-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !pending) { setSelected(null); setBlindTier(null); } }}><section className="ui-dialog splendor-card-detail" role="dialog" aria-modal="true" aria-label="卡牌操作面板" ref={dialog} tabIndex={-1} onKeyDown={dialogKeys}>
       <div className="splendor-tool-heading"><span className="splendor-eyebrow">商会 · 卡牌交易</span><button type="button" disabled={pending} onClick={() => { setSelected(null); setBlindTier(null); }}>关闭卡牌详情</button></div>
       {selected ? <><div className="splendor-detail-preview"><div className={`splendor-card card-${selected.bonus}`}><CardFace card={selected} /></div><div><h3>{gemNames[selected.bonus]}{['', '矿场', '工坊', '宫殿'][selected.tier]}</h3><p>{selected.points} 声望分 · 永久{gemNames[selected.bonus]}折扣 +1</p><small>{selected.id} · {isReserved ? '你的保留牌' : `${selected.tier} 阶市场`}</small></div></div>
       <p>折扣后需支付 {required} 枚。下方选择普通宝石数量，剩余费用使用黄金。</p>

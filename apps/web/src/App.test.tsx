@@ -7,12 +7,13 @@ import { useState } from 'react';
 const mocks = vi.hoisted(() => ({ useClient: vi.fn(), hidePractice: false, hideHub: false, hideCard: false }));
 
 vi.mock('./gamehall-client', () => ({ useGameHallClient: mocks.useClient }));
-vi.mock('./HomePage', () => ({ HomePage: ({ onPractice, initialCatalog, onCatalogChange }: { onPractice: (game: 'connect-four' | 'sokoban' | 'lights-out', origin: string) => void; initialCatalog: { search: string; filter: 'all' | 'strategy' }; onCatalogChange: (state: { search: string; filter: 'all' | 'strategy' }) => void }) => {
+vi.mock('./HomePage', () => ({ HomePage: ({ onPractice, initialCatalog, onCatalogChange, onFriendEntry }: { onPractice: (game: 'connect-four' | 'sokoban' | 'lights-out', origin: string) => void; initialCatalog: { search: string; filter: 'all' | 'strategy' }; onCatalogChange: (state: { search: string; filter: 'all' | 'strategy' }) => void; onFriendEntry: (origin: string) => void }) => {
   const [search, setSearch] = useState(initialCatalog.search);
   const [filter, setFilter] = useState(initialCatalog.filter);
   return <main><h1 tabIndex={-1}>home</h1>
     <input placeholder="搜索游戏名称或玩法" value={search} onChange={(event) => { setSearch(event.target.value); onCatalogChange({ search: event.target.value, filter }); }} />
     <button aria-pressed={filter === 'strategy'} onClick={() => { setFilter('strategy'); onCatalogChange({ search, filter: 'strategy' }); }}>策略棋盘</button>
+    <button data-friend-origin="create:gomoku" onClick={() => onFriendEntry('create:gomoku')}>创建五子棋房间</button>
     {!mocks.hidePractice && !mocks.hideHub && <button data-practice-game="connect-four" data-practice-origin="hub:connect-four" onClick={() => onPractice('connect-four', 'hub:connect-four')}>hub practice</button>}
     {!mocks.hidePractice && !mocks.hideCard && <button data-practice-game="connect-four" data-practice-origin="card:connect-four" onClick={() => onPractice('connect-four', 'card:connect-four')}>practice</button>}
     {!mocks.hidePractice && (filter === 'all' || filter === 'strategy') && (search === '' || search === '推箱子') && <button data-practice-game="sokoban" data-practice-origin="hub:sokoban" onClick={() => onPractice('sokoban', 'hub:sokoban')}>进入推箱子</button>}
@@ -248,5 +249,39 @@ describe('App nickname persistence', () => {
     scrollTo.mockClear();
     rerender(<App />);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('从练习返回可见的原入口时恢复实际滚动位置', () => {
+    const scrollTo = vi.fn();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 220, bottom: 264, height: 44 } as DOMRect);
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 638);
+    mocks.useClient.mockReturnValue({ room: null } as GameHallClient);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'practice' }));
+    vi.stubGlobal('scrollY', 0);
+    act(() => { window.history.replaceState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 638, behavior: 'instant' });
+    expect(screen.getByRole('button', { name: 'practice' })).toHaveFocus();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('从大厅入口进入好友房再离开时恢复滚动、目录和原入口焦点', () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 842);
+    mocks.useClient.mockReturnValue({ room: null } as GameHallClient);
+    const { rerender } = render(<App />);
+    fireEvent.change(screen.getByPlaceholderText('搜索游戏名称或玩法'), { target: { value: '五子棋' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
+    mocks.useClient.mockReturnValue({ room: { roomId: 'one', members: [], mySeat: 0 } } as unknown as GameHallClient);
+    rerender(<App />);
+    vi.stubGlobal('scrollY', 0);
+    mocks.useClient.mockReturnValue({ room: null } as GameHallClient);
+    rerender(<App />);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 842, behavior: 'instant' });
+    expect(screen.getByPlaceholderText('搜索游戏名称或玩法')).toHaveValue('五子棋');
+    expect(screen.getByRole('button', { name: '创建五子棋房间' })).toHaveFocus();
   });
 });

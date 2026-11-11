@@ -1,3 +1,4 @@
+import { PracticeHeader } from './PracticeHeader';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { clickLightsOut, lightsOutLevels, MAX_LIGHTS_OUT_HISTORY, replayLightsOutHistory, solveLightsOut } from '@gamehall/game-core';
@@ -236,15 +237,15 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
   }
 
   return <>
-    <main ref={shellRef} className="lights-shell">
-      <header className="lights-header"><div><span>本地单人解谜 · 无需昵称</span><h1 tabIndex={-1}>连灯解谜 · 十二关挑战</h1><p>每次翻转一盏灯，也会翻动紧邻的上下左右。让整盘灯都熄灭。</p></div><button type="button" onClick={onExit}>{recoveredRoom ? '返回好友房' : '返回大厅'}</button></header>
-      {recoveredRoom && <p className="lights-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
-      {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="lights-storage" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button type="button" onClick={retrySave}>重试保存</button></div>}
-      <div className="lights-layout">
-        <nav className="lights-levels" aria-label="连灯解谜关卡选择"><div><strong>十二关灯路</strong><p>从 3 × 3 走到 5 × 5，找出熄灯顺序。</p></div><div ref={trackRef} className="lights-level-track">{lightsOutLevels.map((item, index) => <button key={item.id} type="button" aria-current={item.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: item.id })}><small>第 {index + 1} 关 · {item.size} × {item.size}</small><strong>{levelTitles[index]}</strong>{bests[item.id] && <span>已通关</span>}</button>)}</div></nav>
-        <section className="lights-main" aria-labelledby="lights-level-title">
-          <div className="lights-intro"><span>第 {levelIndex + 1} / 12 关</span><h2 ref={headingRef} id="lights-level-title" tabIndex={-1}>{levelTitles[levelIndex]} · 第 {levelIndex + 1} 关</h2><p>灯亮时有星芒，熄灭时留下细圆点；提示只标下一格，由你亲手翻动。</p></div>
-          <div className="lights-stats"><span>亮灯 <strong>{remaining}</strong></span><span>点击 <strong>{attempt.history.length}</strong></span><span>本关最佳 <strong>{best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</strong></span></div>
+    <main ref={shellRef} className="practice-shell">
+      <PracticeHeader title="连灯解谜 · 十二关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
+      {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
+      {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
+      <div className="practice-layout">
+        <nav className="practice-levels" aria-label="连灯解谜关卡选择"><div className="practice-level-summary"><strong>关卡 · 12 关</strong></div><div ref={trackRef} className="practice-level-track">{lightsOutLevels.map((item, index) => <button className="ui-button" key={item.id} type="button" aria-current={item.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: item.id })}><small>第 {index + 1} 关 · {item.size} × {item.size}</small><strong>{levelTitles[index]}</strong>{bests[item.id] && <span>已通关</span>}</button>)}</div></nav>
+        <section className="practice-panel practice-level-main" aria-labelledby="lights-level-title">
+          <div className="practice-intro"><span className="practice-eyebrow">第 {levelIndex + 1} / 12 关</span><h2 ref={headingRef} id="lights-level-title" tabIndex={-1}>{levelTitles[levelIndex]} · 第 {levelIndex + 1} 关</h2></div>
+          <div className="practice-stats"><span>亮灯 <strong>{remaining}</strong></span><span>点击 <strong>{attempt.history.length}</strong></span><span>本关最佳 <strong>{best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</strong></span></div>
           {solved && <p className="lights-result" role="status"><strong>{levelIndex === 11 && allCompleted ? '十二关都已通关！' : '本关灯光已熄灭！'}</strong><span>你点击了 {attempt.history.length} 次。{levelIndex === 11 ? '可以重试挑战，或从第一关再玩。' : '可手动选择下一关，也可以重试。'}</span></p>}
           {feedback && <p className="lights-feedback" role="status">{feedback}</p>}
           <div className="lights-board-wrap"><div className="lights-board" role="grid" style={{ '--lights-size': level.size } as CSSProperties} aria-label={`第 ${levelIndex + 1} 关灯阵，亮灯 ${remaining} 盏，点击 ${attempt.history.length} 次`}>
@@ -254,11 +255,12 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
               return <button key={index} ref={(node) => { cellsRef.current[index] = node; }} role="gridcell" type="button" className={`lights-cell${lit ? ' is-lit' : ''}${hintCell === index ? ' is-hint' : ''}`} tabIndex={selectedCell === index ? 0 : -1} aria-label={`${positionLabel(index, level.size)}，${lit ? '亮灯' : '熄灭'}，点击翻转`} onFocus={() => setSelectedCell(index)} onKeyDown={(event) => onCellKey(event, index)} onClick={() => flip(index)}><span aria-hidden="true">{lit ? '*' : '·'}</span></button>;
             })}</div>)}
           </div></div>
-          <p className="lights-key-help">点击灯格，或用方向键选格、Enter / 空格翻转；Tab 可离开棋盘。</p>
-          <div className="lights-actions"><button type="button" onClick={undo} disabled={!attempt.history.length}>撤销一步</button><button type="button" onClick={hint} disabled={solved}>提示一步</button><button type="button" onClick={() => requestChange({ kind: 'retry' })}>重新开始</button>{solved && <button className="is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: lightsOutLevels[levelIndex + 1]?.id ?? lightsOutLevels[0]!.id })}>{levelIndex === 11 ? '从第一关再玩' : '下一关'}</button>}</div>
+
+          <div className="practice-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history.length}>撤销一步</button><button className="ui-button" type="button" onClick={hint} disabled={solved}>提示一步</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重新开始</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: lightsOutLevels[levelIndex + 1]?.id ?? lightsOutLevels[0]!.id })}>{levelIndex === 11 ? '从第一关再玩' : '下一关'}</button>}</div>
+          <details className="practice-help"><summary>玩法规则</summary><p>点击灯格会翻转自身和相邻的上下左右。让所有灯都熄灭。也可以用方向键选格、Enter / 空格翻转。</p></details>
         </section>
       </div>
     </main>
-    {pendingChange && createPortal(<div className="lights-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingChange(null); }}><div ref={dialogRef} className="lights-confirm" role="alertdialog" aria-modal="true" aria-labelledby="lights-confirm-title" aria-describedby="lights-confirm-description"><h2 id="lights-confirm-title">{pendingChange.kind === 'retry' ? '重新开始本关？' : '切换关卡？'}</h2><p id="lights-confirm-description">本次 {attempt.history.length} 次点击会清空，已通关的最好成绩仍会保留。</p><div><button ref={cancelRef} type="button" onClick={() => setPendingChange(null)}>继续当前尝试</button><button type="button" className="is-primary" onClick={() => { restoreOrigin.current = false; change(pendingChange); setPendingChange(null); }}>清空并继续</button></div></div></div>, document.body)}
+    {pendingChange && createPortal(<div className="ui-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingChange(null); }}><div ref={dialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="lights-confirm-title" aria-describedby="lights-confirm-description"><h2 id="lights-confirm-title">{pendingChange.kind === 'retry' ? '重新开始本关？' : '切换关卡？'}</h2><p id="lights-confirm-description">本次 {attempt.history.length} 次点击会清空，已通关的最好成绩仍会保留。</p><div className="ui-dialog-actions"><button className="ui-button" ref={cancelRef} type="button" onClick={() => setPendingChange(null)}>继续当前尝试</button><button type="button" className="ui-button is-danger" onClick={() => { restoreOrigin.current = false; change(pendingChange); setPendingChange(null); }}>清空并继续</button></div></div></div>, document.body)}
   </>;
 }

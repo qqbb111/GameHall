@@ -97,7 +97,7 @@ export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, i
     {showPanel && <div className="expression-panel">
       <label htmlFor={inputId}>输入算式</label>
       <div className="expression-row">
-        <input ref={inputRef} id={inputId} value={expression} maxLength={128} disabled={!canEdit}
+        <input className="ui-input" ref={inputRef} id={inputId} value={expression} maxLength={128} disabled={!canEdit}
           onSelect={(event) => { selection.current = { start: event.currentTarget.selectionStart ?? 0, end: event.currentTarget.selectionEnd ?? 0 }; }}
           onChange={(event) => {
             if (!canEdit) return;
@@ -127,14 +127,14 @@ export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, i
             }
             if (event.key === 'Enter' && submitEnabled) { event.preventDefault(); onSubmit(expression); }
           }} placeholder="例如：8/(3-8/3)" autoComplete="off" spellCheck={false} />
-        <button type="button" disabled={!submitEnabled} onClick={() => onSubmit(expression)}>提交答案</button>
+        <button className="ui-button is-primary" type="button" disabled={!submitEnabled} onClick={() => onSubmit(expression)}>提交答案</button>
       </div>
       <div className="math-pad" role="toolbar" aria-label="算式快捷键">
-        {['+', '−', '×', '÷', '(', ')'].map((operator) => <button type="button" key={operator} disabled={!canEdit} onPointerDown={(event) => event.preventDefault()} onClick={() => edit(operator === '−' ? '-' : operator === '×' ? '*' : operator === '÷' ? '/' : operator)}>{operator}</button>)}
-        <button type="button" disabled={!canEdit} onPointerDown={(event) => event.preventDefault()} onClick={() => edit('', true)}>退格</button>
-        <button type="button" disabled={!canEdit} onPointerDown={(event) => event.preventDefault()} onClick={() => { if (canEdit && !composing.current) replace('', 0); }}>清空</button>
-        <button type="button" disabled={!canEdit || !available.canUndo} onPointerDown={(event) => event.preventDefault()} onClick={() => restore(false)}>撤销</button>
-        <button type="button" disabled={!canEdit || !available.canRedo} onPointerDown={(event) => event.preventDefault()} onClick={() => restore(true)}>重做</button>
+        {['+', '−', '×', '÷', '(', ')'].map((operator) => <button className="ui-button" type="button" key={operator} disabled={!canEdit} onPointerDown={(event) => event.preventDefault()} onClick={() => edit(operator === '−' ? '-' : operator === '×' ? '*' : operator === '÷' ? '/' : operator)}>{operator}</button>)}
+        <button className="ui-button" type="button" disabled={!canEdit} onPointerDown={(event) => event.preventDefault()} onClick={() => edit('', true)}>退格</button>
+        <button className="ui-button" type="button" disabled={!canEdit} onPointerDown={(event) => event.preventDefault()} onClick={() => { if (canEdit && !composing.current) replace('', 0); }}>清空</button>
+        <button className="ui-button" type="button" disabled={!canEdit || !available.canUndo} onPointerDown={(event) => event.preventDefault()} onClick={() => restore(false)}>撤销</button>
+        <button className="ui-button" type="button" disabled={!canEdit || !available.canRedo} onPointerDown={(event) => event.preventDefault()} onClick={() => restore(true)}>重做</button>
       </div>
       <p className={`cooldown-note ${noteAlert ? 'visible' : ''}`} aria-live="polite">{note}</p>
     </div>}
