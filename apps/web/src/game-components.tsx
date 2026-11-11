@@ -556,7 +556,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           {showSettlement && <div className="poker-hand-tools">
             <button type="button" className="ui-button poker-settlement-toggle" aria-label="结算明细" aria-haspopup="dialog" popoverTarget={settlementId}><ClipboardList size={17} aria-hidden="true" /><span>结算明细</span></button>
             {state.phase === 'hand-complete' && (me?.availableActions.includes('readyNextHand')
-              ? <button type="button" className="ui-button poker-ready-hand" aria-label="准备下一手" aria-description={`下一手确认 ${readyCount}/${liveCount}`} disabled={!active} onClick={() => void onAction({ type: 'readyNextHand' })}>准备下一手 <small>{readyCount}/{liveCount}</small></button>
+              ? <button type="button" className="ui-button is-primary poker-ready-hand" aria-label="准备下一手" aria-description={`下一手确认 ${readyCount}/${liveCount}`} disabled={!active} onClick={() => void onAction({ type: 'readyNextHand' })}>准备下一手 <small>{readyCount}/{liveCount}</small></button>
               : <span className="poker-ready-count" role="status">{me?.readyForNextHand ? '已确认' : '下一手确认'} {readyCount}/{liveCount}</span>)}
           </div>}
         </div>
@@ -589,14 +589,16 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>}
         </section>
       )}
-      <div className="poker-community" aria-label={`公共牌，共 ${displayedCommunityCount} 张`}>
-        <div className="poker-deck" aria-hidden="true"><span className="poker-deck-card" /><small>牌堆</small></div>
-        {burning && <span className="poker-burn-card" aria-hidden="true"><i className="poker-card-back" /></span>}
-        {state.communityCards.slice(0, displayedCommunityCount).map((card) => <PokerCardView key={card.id} card={card} dealing={animatedCommunityCardIds.has(card.id)} highlighted={winningCardIds.has(card.id)} />)}
-        {Array.from({ length: 5 - displayedCommunityCount }, (_, index) => <PokerCardView key={`empty-${index}`} card={null} placeholder />)}
-      </div>
-      <div className={`poker-pot-tray ${payoutActive ? 'is-paying-out' : ''} ${showPotChips ? '' : 'is-settled'}`} aria-label={showPotChips ? `当前底池 ${state.pot}` : '底池筹码已结算'}>
-        {showPotChips && <PokerChipStack amount={state.pot} payingOut={payoutActive} />}
+      <div className="poker-felt">
+        <div className="poker-community" aria-label={`公共牌，共 ${displayedCommunityCount} 张`}>
+          <div className="poker-deck" aria-hidden="true"><span className="poker-deck-card" /><small>牌堆</small></div>
+          {burning && <span className="poker-burn-card" aria-hidden="true"><i className="poker-card-back" /></span>}
+          {state.communityCards.slice(0, displayedCommunityCount).map((card) => <PokerCardView key={card.id} card={card} dealing={animatedCommunityCardIds.has(card.id)} highlighted={winningCardIds.has(card.id)} />)}
+          {Array.from({ length: 5 - displayedCommunityCount }, (_, index) => <PokerCardView key={`empty-${index}`} card={null} placeholder />)}
+        </div>
+        <div className={`poker-pot-tray ${payoutActive ? 'is-paying-out' : ''} ${showPotChips ? '' : 'is-settled'}`} aria-label={showPotChips ? `当前底池 ${state.pot}` : '底池筹码已结算'}>
+          {showPotChips && <PokerChipStack amount={state.pot} payingOut={payoutActive} />}
+        </div>
       </div>
       <div className="poker-seats" aria-label="玩家座位">
         {state.players.map((player) => {
@@ -618,10 +620,12 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
       </div>
       {canAct && me && (
         <div className="poker-actions" role="toolbar" aria-label="德州扑克操作">
-          {me.availableActions.includes('fold') && <button type="button" className="is-muted" onClick={() => void onAction({ type: 'fold' })}>弃牌</button>}
-          {me.availableActions.includes('check') && <button type="button" onClick={() => void onAction({ type: 'check' })}>过牌</button>}
-          {me.availableActions.includes('call') && <button type="button" onClick={() => void onAction({ type: 'call' })}>跟注 {me.toCall}</button>}
-          {me.availableActions.includes('allIn') && <button type="button" className="is-danger" onClick={() => void onAction({ type: 'allIn' })}>All-in</button>}
+          <div className="ui-choice-grid poker-decisions">
+            {me.availableActions.includes('fold') && <button type="button" className="ui-button" onClick={() => void onAction({ type: 'fold' })}>弃牌</button>}
+            {me.availableActions.includes('check') && <button type="button" className="ui-button is-primary" onClick={() => void onAction({ type: 'check' })}>过牌</button>}
+            {me.availableActions.includes('call') && <button type="button" className="ui-button is-primary" onClick={() => void onAction({ type: 'call' })}>跟注 {me.toCall}</button>}
+            {me.availableActions.includes('allIn') && <button type="button" className="ui-button is-danger" onClick={() => void onAction({ type: 'allIn' })}>All-in</button>}
+          </div>
           {(me.availableActions.includes('bet') || me.availableActions.includes('raise')) && (
             <div className="poker-wager-control">
               <div className="poker-wager-summary" aria-live="polite"><span>本次投入 <b>{selectedAmount}</b></span><span>本轮下注至 <b>{selectedTarget}</b></span></div>
@@ -630,10 +634,10 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
               </div>
               <div className="poker-selected-stack" aria-label={`已选择 ${selectedAmount} 筹码`}>{selectedChips.slice(-9).map((value, index) => <Chip key={`${value}-${index}`} value={value} small />)}</div>
               <div className="poker-wager-buttons">
-                <button type="button" className="is-secondary" disabled={selectedChips.length === 0} onClick={() => setSelectedWager({ snapshotVersion, chips: selectedChips.slice(0, -1) })}>撤回一枚</button>
-                <button type="button" className="is-secondary" disabled={selectedChips.length === 0} onClick={() => setSelectedWager({ snapshotVersion, chips: [] })}>清空</button>
-                <button type="button" className="is-secondary" onClick={() => setSelectedWager({ snapshotVersion, chips: chipsFor(minimumAdditional) })}>最小{wagerType === 'bet' ? '下注' : '加注'}</button>
-                <button type="button" disabled={!wagerValid} onClick={submitWager}>{wagerType === 'bet' ? '推入下注' : '推入加注'} {selectedTarget}</button>
+                <button type="button" className="ui-button" disabled={selectedChips.length === 0} onClick={() => setSelectedWager({ snapshotVersion, chips: selectedChips.slice(0, -1) })}>撤回一枚</button>
+                <button type="button" className="ui-button" disabled={selectedChips.length === 0} onClick={() => setSelectedWager({ snapshotVersion, chips: [] })}>清空</button>
+                <button type="button" className="ui-button" onClick={() => setSelectedWager({ snapshotVersion, chips: chipsFor(minimumAdditional) })}>最小{wagerType === 'bet' ? '下注' : '加注'}</button>
+                <button type="button" className="ui-button is-primary" disabled={!wagerValid} onClick={submitWager}>{wagerType === 'bet' ? '推入下注' : '推入加注'} {selectedTarget}</button>
               </div>
               {!wagerValid && <small className="poker-wager-hint">至少再投入 {minimumAdditional}，最多 {maximumAdditional}</small>}
             </div>

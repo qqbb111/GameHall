@@ -36,8 +36,8 @@
 .solo-toolbar > span { color: var(--muted); }
 .solo-toolbar strong { color: var(--primary); }
 .solo-recovered { color: var(--primary); background: var(--surface-green); }
-.solo-error { border-color: #d9aa9d; color: var(--danger); background: var(--danger-soft); }
-.solo-save-note.is-warning, .solo-conflict { border-color: #d7be96; color: var(--warning); background: var(--warning-soft); }
+.solo-error { border-color: var(--danger-line); color: var(--danger); background: var(--danger-soft); }
+.solo-save-note.is-warning, .solo-conflict { border-color: var(--warning-line); color: var(--warning); background: var(--warning-soft); }
 .solo-hint-bar { justify-content: start; padding: 0; border: 0; background: transparent; }
 .solo-hint-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-green); }
 .solo-hint-result p { margin: 0; line-height: 1.5; }
@@ -51,7 +51,7 @@
 .solo-settings[open] { padding-bottom: var(--space-4); }
 .solo-settings summary { min-height: 44px; padding-block: 12px; font-size: .9rem; font-weight: 700; }
 .solo-settings[open] summary { margin-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
-.solo-conflict { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid #d7be96; border-radius: var(--radius-panel); }
+.solo-conflict { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--warning-line); border-radius: var(--radius-panel); }
 .solo-conflict p { margin: 5px 0; }
 .solo-conflict-compare { min-width: 0; }
 .solo-preview-accessible { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

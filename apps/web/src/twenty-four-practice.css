@@ -21,7 +21,7 @@
 .twenty-four-practice-hints > div:first-child { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .twenty-four-practice-hints ol { margin: var(--space-2) 0; padding-inline-start: 22px; }
 .twenty-four-practice-hints small { color: var(--muted); }
-.twenty-four-practice-error { margin: var(--space-3) 0; padding: 9px 12px; border: 1px solid #d9aa9d; border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); }
+.twenty-four-practice-error { margin: var(--space-3) 0; padding: 9px 12px; border: 1px solid var(--danger-line); border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); }
 .twenty-four-practice-result { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-green); }
 .twenty-four-practice-result h3 { margin: 0; font-size: 1.45rem; }
 .twenty-four-practice-result p { line-height: 1.6; }

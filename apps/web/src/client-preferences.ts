@@ -1,5 +1,24 @@
 const NICKNAME_STORAGE_KEY = 'gamehall:nickname:v1';
 const FAVORITES_STORAGE_KEY = 'gamehall:favorites:v1';
+const THEME_STORAGE_KEY = 'gamehall:theme:v1';
+
+export type Theme = 'paper' | 'classic';
+
+export function readTheme(): Theme {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'classic' ? 'classic' : 'paper';
+  } catch {
+    return 'paper';
+  }
+}
+
+export function rememberTheme(theme: Theme): void {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // The theme is still usable for this visit.
+  }
+}
 
 export function readRememberedNickname(): string {
   if (typeof window === 'undefined') return '';

@@ -11,6 +11,7 @@ import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 import { gameNames, games } from './games';
 import type { OnlineGameAvailability } from './online-game-heading';
+import { ThemeToggle } from './Theme';
 
 const quickMessages = ['👍', '👏', '😄', '🤔', '🔥', '🎉', '😮', '😭'] as const;
 
@@ -318,11 +319,12 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 <Flag size={18} /><span>认输</span>
               </button>
             )}
-            <button className="ui-button room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间">
+            <button className="ui-button room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间" title="离开房间">
               <DoorOpen size={18} /><span>离开房间</span>
             </button>
           </div>
         </div>
+        <ThemeToggle />
         <div className={`connection-badge is-${client.connection}`} aria-live="polite">
           {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
         </div>

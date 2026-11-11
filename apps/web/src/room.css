@@ -13,7 +13,7 @@
 .room-top-actions { display: flex; align-items: center; gap: var(--space-1); }
 .room-top-action { white-space: nowrap; }
 .room-top-action small { font-size: .76rem; font-variant-numeric: tabular-nums; }
-.room-top-action.is-ready { border-color: #b9c7b8; background: var(--surface-green); }
+.room-top-action.is-ready { border-color: var(--line-selected); background: var(--surface-green); }
 .room-top-action.is-resign { color: var(--danger); }
 .room-result-wait { white-space: nowrap; color: var(--muted); font-size: .78rem; }
 .connection-badge { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
@@ -60,7 +60,7 @@
   gap: var(--space-3);
   margin-bottom: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid #d7be96;
+  border: 1px solid var(--warning-line);
   border-radius: var(--radius-panel);
   color: var(--warning);
   background: var(--warning-soft);
@@ -96,7 +96,7 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
-.player-card.is-mine, .ready-button.is-ready { border-color: #b9c7b8; background: var(--surface-green); }
+.player-card.is-mine, .ready-button.is-ready { border-color: var(--line-selected); background: var(--surface-green); }
 .player-card.is-empty { border-style: dashed; background: transparent; }
 .player-card.is-offline { background: var(--surface-soft); }
 .player-avatar { display: grid; flex: none; width: 32px; height: 32px; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; color: var(--accent); background: var(--surface-soft); font-size: .88rem; font-weight: 700; }
@@ -134,7 +134,7 @@
 
 .game-stage { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .room-confirm-dialog .confirm-icon { display: grid; width: 40px; height: 40px; place-items: center; margin-bottom: var(--space-3); border-radius: var(--radius); color: var(--danger); background: var(--danger-soft); }
-.command-toast { position: fixed; z-index: 31; bottom: var(--space-4); left: 50%; display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100vw - 24px); padding: var(--space-2) var(--space-3); transform: translateX(-50%); border: 1px solid #d9aa9d; border-radius: var(--radius-panel); color: var(--danger); background: var(--danger-soft); box-shadow: var(--shadow-dialog); font-size: .85rem; }
+.command-toast { position: fixed; z-index: 31; bottom: var(--space-4); left: 50%; display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100vw - 24px); padding: var(--space-2) var(--space-3); transform: translateX(-50%); border: 1px solid var(--danger-line); border-radius: var(--radius-panel); color: var(--danger); background: var(--danger-soft); box-shadow: var(--shadow-dialog); font-size: .85rem; }
 .command-toast button { flex: none; }
 .message-toasts { position: fixed; z-index: 20; top: 74px; right: var(--page-gutter); display: grid; gap: 4px; pointer-events: none; }
 .message-toasts > div { display: grid; gap: 2px; max-width: 230px; padding: 8px 12px; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); background: var(--surface); box-shadow: var(--shadow-paper); font-size: .8rem; }
@@ -154,8 +154,8 @@
   .connection-badge svg { display: none; }
   .room-heading { gap: var(--space-2); }
   .room-shell:not(.room-status-waiting) .room-heading { min-height: 56px; }
-  .room-shell:not(.room-status-waiting) .room-leave { width: 44px; }
-  .room-shell:not(.room-status-waiting) .room-leave > span { display: none; }
+  .room-leave { width: 44px; }
+  .room-leave > span { display: none; }
   .room-status-waiting .room-heading { align-items: start; flex-direction: column; }
   .room-status-waiting .invite-code { width: 100%; justify-content: space-between; }
   .room-status-waiting .ready-button { width: 100%; }

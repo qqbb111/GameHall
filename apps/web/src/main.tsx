@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ThemeProvider } from './Theme';
 import './font-faces.css';
 import './styles.css';
 import './room.css';
@@ -16,6 +17,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ThemeProvider><App /></ThemeProvider>
   </StrictMode>,
 );

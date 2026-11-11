@@ -2,8 +2,8 @@
 .four-turn-badge { padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); font-weight: 700; font-variant-numeric: tabular-nums; }
 .four-columns,.four-board { width: min(100%, clamp(300px, calc(100dvh - 220px - var(--room-board-reserve, 0px)), 550px)); margin-inline: auto; display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: clamp(3px,1vw,8px); }
 .four-columns { margin-top: 4px; margin-bottom: 8px; }
-.four-columns button { min-width: 0; min-height: 44px; padding: 9px 0; border: 1px solid #c4ad80; border-radius: var(--radius); background: #f2e9d6; color: #253d37; font-weight: 800; cursor: pointer; transition: background var(--motion-fast); }
-.four-columns button:not(:disabled):is(:hover,:focus-visible) { background: #fff0c6; outline: 2px solid var(--accent); outline-offset: 2px; }
+.four-columns button { min-width: 0; min-height: 44px; padding: 9px 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-soft); color: var(--ink); font-weight: 800; cursor: pointer; transition: background var(--motion-fast); }
+.four-columns button:not(:disabled):is(:hover,:focus-visible) { background: var(--surface-green); outline: 2px solid var(--accent); outline-offset: 2px; }
 .four-columns button:disabled { opacity: .48; cursor: default; }
 .four-columns button span { display: inline-block; margin-left: 3px; }
 .four-board { aspect-ratio: 7/6; padding: clamp(6px,1.5vw,13px); border: 3px solid #d8ba75; border-radius: var(--radius-panel); background: linear-gradient(145deg,#39756f,#194e4c); box-shadow: inset 0 4px 14px #072e2f,0 4px 8px #061f2240; }

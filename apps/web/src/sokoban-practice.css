@@ -2,7 +2,7 @@
 .sokoban-practice .practice-level-track button span { grid-column: 2; }
 .sokoban-best { margin: 0 0 var(--space-2); color: var(--muted); font-size: .83rem; font-variant-numeric: tabular-nums; }
 .sokoban-result, .sokoban-corner, .sokoban-feedback { display: grid; gap: 3px; margin: 0 0 var(--space-3); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface-green); font-size: .86rem; line-height: 1.55; }
-.sokoban-corner { border-color: #d7be96; color: var(--warning); background: var(--warning-soft); }
+.sokoban-corner { border-color: var(--warning-line); color: var(--warning); background: var(--warning-soft); }
 .sokoban-board-wrap { container-type: inline-size; display: flex; justify-content: center; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
 .sokoban-board { --sokoban-cell: min(52px, calc((100cqw - 24px) / var(--sokoban-columns) - 2px)); --sokoban-gap: 2px; --sokoban-pitch: calc(var(--sokoban-cell) + var(--sokoban-gap)); position: relative; display: grid; gap: var(--sokoban-gap); width: max-content; padding: 5px; border: 5px solid #815b35; border-radius: 9px; background: #744b2e; box-shadow: 0 3px 0 #493521, 0 6px 10px #48341c3b; }
 .sokoban-row { display: grid; grid-template-columns: repeat(var(--sokoban-columns), var(--sokoban-cell)); gap: 2px; }

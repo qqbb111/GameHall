@@ -9,6 +9,6 @@
 .puzzle-colors { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .puzzle-colors span { padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); background: var(--surface-soft); font-size: .78rem; }
 .puzzle-phase, .puzzle-feedback, .puzzle-hint, .puzzle-result { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface-green); font-size: .86rem; }
-.puzzle-feedback.is-wrong { border-color: #d9aa9d; color: var(--danger); background: var(--danger-soft); }
+.puzzle-feedback.is-wrong { border-color: var(--danger-line); color: var(--danger); background: var(--danger-soft); }
 .puzzle-result { margin-top: var(--space-2); }
 .puzzle-result p { margin: 4px 0 0; line-height: 1.55; }

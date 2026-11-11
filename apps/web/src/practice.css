@@ -3,6 +3,7 @@
 .practice-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 .practice-header h1 { min-width: 0; margin: 0; font-size: clamp(1.25rem, 3vw, 1.9rem); line-height: 1.25; }
 .practice-back { flex: none; white-space: nowrap; }
+.practice-header-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); }
 .practice-eyebrow { color: var(--accent); font-size: .78rem; font-weight: 700; }
 .practice-panel { min-width: 0; padding: clamp(14px, 2.5vw, 24px); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-paper); }
 .practice-intro h2 { margin: var(--space-1) 0; font-size: clamp(1.18rem, 3vw, 1.6rem); }
@@ -23,7 +24,7 @@
 .practice-stats span { padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); background: var(--surface-soft); font-size: .81rem; }
 .practice-stats strong { color: var(--ink); }
 .practice-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface-green); font-size: .86rem; line-height: 1.55; }
-.practice-notice.is-warning { border-color: #d7be96; color: var(--warning); background: var(--warning-soft); }
+.practice-notice.is-warning { border-color: var(--warning-line); color: var(--warning); background: var(--warning-soft); }
 .practice-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .practice-help { margin-top: var(--space-3); border-top: 1px solid var(--line); color: var(--muted); font-size: .83rem; }
 .practice-help summary { min-height: 44px; padding-block: 12px; }

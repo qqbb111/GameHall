@@ -56,8 +56,10 @@
 .splendor-card-label { font-size: 10px; margin-top: 7px; color: var(--muted); }
 .splendor-surface .splendor-card.is-affordable { border-color: #78947b; }
 .splendor-card-empty { border: 1px dashed var(--line); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
-.splendor-tool-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.splendor-take-modes { --choice-min: 98px; width: min(100%, 218px); }
+.splendor-tool-heading { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
+.splendor-supply .splendor-tool-heading h3 { margin: 0; font-size: 1.05rem; }
+.splendor-take-modes { --choice-min: 98px; }
+.splendor-take-modes button { font-size: .875rem; font-weight: 650; }
 .splendor-supply, .splendor-personal, .splendor-required { padding: 10px; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .splendor-supply, .splendor-personal { background: var(--surface); }
 .splendor-personal summary { min-height: 44px; padding-block: 12px; font-size: .88rem; font-weight: 700; }
@@ -71,7 +73,7 @@
 .splendor-surface button[aria-pressed=true] { border-color: var(--primary); background: var(--surface-green); }
 .splendor-action-bar, .splendor-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 12px; }
 .splendor-action-bar > span { color: var(--muted); font-size: 12px; }
-.splendor-surface .splendor-confirm { background: var(--primary); color: var(--surface); border-color: var(--primary); font-weight: 700; }
+.splendor-surface .splendor-confirm { background: var(--primary); color: var(--on-primary); border-color: var(--primary); font-weight: 700; }
 .splendor-inventory { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .splendor-holding { min-width: 0; border: 1px solid var(--line); padding: 12px; border-radius: 10px; background: var(--surface-soft); }
 .splendor-surface .splendor-holding h4 { margin: 0 0 10px; color: var(--ink); font-size: 12px; font-weight: 500; }
@@ -92,7 +94,7 @@
 .splendor-count-inputs input { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 8px; }
 .splendor-surface :is(select,summary,section):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .splendor-surface .splendor-round { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-size: 11px; white-space: nowrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
-.splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: #d7be96; }
+.splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: var(--warning-line); }
 .splendor-standings { position: fixed; inset: 0; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: var(--space-4); overflow: auto; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-dialog); }
 .splendor-standings p { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
 .splendor-help { margin-top: 10px; color: var(--muted); font-size: 13px; }.splendor-help summary { cursor: pointer; color: var(--accent); }
@@ -120,8 +122,8 @@
   .splendor-player-heading { font-size: 12px; }.splendor-player-heading strong { font-size: 12px; }
   .splendor-bonus-row .gem-mark { width: 15px; height: 15px; }.splendor-bonus-row { margin-top: 3px; font-size: 11px; }
   .splendor-surface .surface-title { gap: 5px; }.splendor-surface .surface-title h2 { font-size: 20px; }.splendor-surface .splendor-round { padding: 7px; font-size: 10px; }
-  .splendor-supply, .splendor-personal, .splendor-required { padding: 12px; }.splendor-supply h3 { font-size: 15px; }.splendor-supply .splendor-tool-heading { margin-bottom: 12px; }
-  .splendor-supply .splendor-tool-heading button { font-size: 12px; }.splendor-inventory { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .splendor-supply, .splendor-personal, .splendor-required { padding: 12px; }
+  .splendor-inventory { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .splendor-action-bar { margin-top: 12px; }.splendor-action-bar > span { width: 100%; }.splendor-action-bar .splendor-confirm { width: 100%; min-height: 44px; }
   .splendor-detail-preview { gap: 15px; margin-top: 12px; }.splendor-detail-preview h3 { font-size: 20px; }.splendor-detail-preview > .splendor-card { width: 97px; }
   .splendor-detail-actions > button { width: 100%; min-height: 46px; }.splendor-card-detail > p { font-size: 12px; }

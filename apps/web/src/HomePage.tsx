@@ -23,6 +23,7 @@ import { connectFourPuzzles } from './connect-four-puzzles';
 import { readFavoriteGames, readRememberedNickname, rememberFavoriteGames } from './client-preferences';
 import type { GameHallClient } from './gamehall-client';
 import { games, type GameCardInfo } from './games';
+import { ThemeToggle } from './Theme';
 import { generateRandomNickname } from './random-nickname';
 import { parseRoomCodeInput, removeRoomQueryFromAddress } from './room-code';
 import { GameArtwork } from './GameArtwork';
@@ -439,6 +440,7 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange, 
             <span className="brand-mark" aria-hidden="true"><span /></span>
             <strong>GameHall</strong>
           </a>
+          <ThemeToggle showLabel />
         </header>
 
         <main id="top">
