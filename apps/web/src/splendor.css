@@ -1,5 +1,5 @@
 .splendor-surface { font-variant-numeric: tabular-nums; }
-.splendor-surface .surface-title { margin-bottom: 12px; }
+.splendor-surface .surface-title { margin-bottom: 6px; }
 .splendor-surface button, .splendor-surface select { min-height: 44px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 8px 10px; }
 .splendor-surface h3, .splendor-surface h4 { margin: 8px 0; }
 .splendor-surface small { color: var(--muted); font-weight: 400; }
@@ -12,11 +12,10 @@
 .splendor-player-heading { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .splendor-player-heading > span { overflow-wrap: anywhere; }
 .splendor-player summary strong { color: var(--accent); white-space: nowrap; }
-.splendor-player summary > small { display: block; margin-top: 4px; font-size: 11px; }
-.splendor-player summary > small > span { float: right; }
 .splendor-bonus-row, .splendor-holdings { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 5px; }
 .splendor-bonus-row { justify-content: space-between; gap: 3px; font-size: 12px; }
 .splendor-bonus-row > span { display: inline-flex; align-items: center; }
+.splendor-bonus-row .gem-mark { width: 17px; height: 17px; }
 .splendor-holdings, .splendor-player p { font-size: 12px; }
 .splendor-owned-cards { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; }
 .gem-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--gem-color); vertical-align: middle; }
@@ -25,23 +24,25 @@
 .splendor-table-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .splendor-play { display: grid; align-items: start; gap: var(--space-3); }
 .splendor-market-area, .splendor-tools { min-width: 0; }
-.splendor-table-heading h3 { font: 600 15px 'Noto Serif SC',serif; }
+.splendor-table-heading h3 { margin: 4px 0; font: 600 15px/1.4 'Noto Serif SC',serif; }
 .splendor-table-heading > span { color: var(--muted); font-size: 10px; }
 .splendor-nobles { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; }
-.splendor-surface .splendor-noble { min-width: 110px; flex: 1; display: grid; gap: 5px; background: var(--surface-soft); border-color: var(--line); }
+.splendor-surface .splendor-noble { min-width: 102px; flex: 1; display: grid; gap: 3px; padding: 5px; background: var(--surface-soft); border-color: var(--line); }
 .splendor-surface .splendor-noble:disabled { opacity: 1; cursor: default; }
 .splendor-surface .splendor-noble.is-eligible { border-color: var(--accent); }
 .splendor-surface .splendor-noble:not(:disabled) { box-shadow: 0 0 0 2px #d9ad6140; }
 .splendor-noble-heading { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--accent); }
-.splendor-noble-heading > span { display: grid; font-size: 9px; gap: 3px; text-align: left; }.splendor-noble-heading strong { font-size: 14px; }
-.splendor-seal { width: 33px; height: 33px; }
+.splendor-noble-heading > span { display: flex; align-items: baseline; gap: 4px; font-size: 10px; }.splendor-noble-heading strong { font-size: 13px; }
+.splendor-seal { width: 20px; height: 20px; flex: none; }
 .splendor-noble-cost { display: flex; justify-content: center; font-size: 13px; }
-.splendor-market { display: grid; grid-template-columns: 65px minmax(0,1fr); gap: 6px; margin: 6px 0; }
+.splendor-noble-cost .gem-mark { width: 17px; height: 17px; }
+.splendor-market { display: grid; grid-template-columns: 58px minmax(0,1fr); gap: 6px; margin: 4px 0; }
 .splendor-market-cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
 .splendor-surface .splendor-deck { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; background: var(--surface-green); border: 1px solid #b6c4b4; }
-.splendor-deck strong { color: var(--accent); font-size: 12px; letter-spacing: 2px; }.splendor-deck small { font-size: 10px; line-height: 1.8; }
+.splendor-deck strong { color: var(--accent); font-size: 13px; }.splendor-deck small { font-size: 11px; }
 .splendor-surface .splendor-card { min-width: 0; display: flex; flex-direction: column; text-align: left; position: relative; overflow: hidden; border-color: var(--line); background: var(--surface); padding: 10px; box-shadow: var(--shadow-paper); transition: border-color var(--motion-fast), background var(--motion-fast); }
 .splendor-market-cards .splendor-card { justify-content: space-between; min-height: 64px; padding: 5px; }
+.splendor-market-cards .splendor-card-top { line-height: 1.2; }
 .splendor-market-cards :is(.splendor-card-scene, .splendor-card-label) { display: none; }
 .splendor-surface button.splendor-card:hover { border-color: var(--accent); background: var(--surface-soft); }
 .splendor-surface .card-white { --card-accent: #8a9994; }.splendor-surface .card-blue { --card-accent: #507992; }.splendor-surface .card-green { --card-accent: #527d62; }.splendor-surface .card-red { --card-accent: #9a594e; }.splendor-surface .card-black { --card-accent: #756583; }
@@ -92,7 +93,7 @@
 .splendor-surface .splendor-round { color: var(--accent); font-size: 11px; white-space: nowrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: #d7be96; }
 .splendor-standings p { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
-.splendor-help { margin-top: 24px; color: var(--muted); font-size: 13px; }.splendor-help summary { cursor: pointer; color: var(--accent); }
+.splendor-help { margin-top: 10px; color: var(--muted); font-size: 13px; }.splendor-help summary { cursor: pointer; color: var(--accent); }
 @media (min-width: 960px) {
   .splendor-players { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .splendor-play { grid-template-columns: minmax(0, 1.4fr) minmax(230px, 1fr); }
@@ -114,7 +115,7 @@
   .splendor-card-cost { font-size: 11px; }.splendor-card-cost > span { padding: 1px 2px 1px 0; }.splendor-card-top { font-size: 18px; }
   .splendor-tool-heading > div { display: flex; gap: 6px; }.splendor-token-bank { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .splendor-count-inputs { grid-template-columns: repeat(2,minmax(0,1fr)); }.splendor-players { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
-  .splendor-player { padding: 6px; }.splendor-player-heading { font-size: 12px; }.splendor-player-heading strong { font-size: 12px; }.splendor-player summary > small { font-size: 10px; margin-top: 3px; }
+  .splendor-player-heading { font-size: 12px; }.splendor-player-heading strong { font-size: 12px; }
   .splendor-bonus-row .gem-mark { width: 15px; height: 15px; }.splendor-bonus-row { margin-top: 3px; font-size: 11px; }
   .splendor-surface .surface-title { gap: 5px; }.splendor-surface .surface-title h2 { font-size: 20px; }.splendor-surface .splendor-round { padding: 7px; font-size: 10px; }
   .splendor-supply, .splendor-personal, .splendor-required { padding: 12px; }.splendor-supply h3 { font-size: 15px; }.splendor-supply .splendor-tool-heading { margin-bottom: 12px; }

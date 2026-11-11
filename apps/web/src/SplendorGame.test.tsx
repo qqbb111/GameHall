@@ -110,6 +110,11 @@ describe('璀璨宝石操作', () => {
     setup(state, false);
     expect(screen.getByRole('heading', { name: '对局已暂停' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '确认拿取' })).toBeDisabled();
+    const opponent = screen.getByText('玩家 2').closest('details')!;
+    expect(opponent).not.toHaveAttribute('open');
+    fireEvent.click(opponent.querySelector('summary')!);
+    expect(opponent).toHaveAttribute('open');
+    expect(opponent).toHaveTextContent('保留 1/3');
     expect(screen.queryByRole('button', { name: new RegExp(secret.id) })).not.toBeInTheDocument();
   });
 });

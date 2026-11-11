@@ -110,15 +110,14 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
   }
 
   return <section className="game-surface splendor-surface" aria-label="璀璨宝石对局">
-    <div className="surface-title"><div><span>璀璨宝石 · 经典基础版 · {state.playerCount} 人</span>
-      <h2 aria-live="polite">{state.phase !== 'finished' && availability === undefined && !active ? '对局已暂停' : onlineGameHeading(state.phase === 'finished', '商会结算', availability, actionPending, state.turn === mySeat ? '轮到你行动' : `等待 ${name(state.turn)}`)}</h2></div>
+    <div className="surface-title">
+      <h2 aria-live="polite">{state.phase !== 'finished' && availability === undefined && !active ? '对局已暂停' : onlineGameHeading(state.phase === 'finished', '商会结算', availability, actionPending, state.turn === mySeat ? '轮到你行动' : `等待 ${name(state.turn)}`)}</h2>
       <span className={`splendor-round ${state.finalRound ? 'is-final' : ''}`}>{state.finalRound ? '最后一轮' : '目标 15 分'}</span></div>
 
     <div className="splendor-players">{state.players.map((player) => <details className={`splendor-player ${player.seat === state.turn ? 'is-current' : ''}`} key={player.seat}>
-      <summary><span className="splendor-player-heading"><span>{name(player.seat)}{player.seat === mySeat ? '（你）' : ''}</span><strong>{player.score} 分</strong></span>
-        <span className="splendor-bonus-row" aria-label="永久折扣">{gemColors.map((color) => <span key={color} title={`${gemNames[color]}永久折扣`}><GemMark color={color} /><span className="sr-only">{gemNames[color]}</span>{player.bonuses[color]}</span>)}</span>
-        <small>{player.seat === state.startingPlayer ? '首家 · ' : ''}宝石 {total(player.tokens)} · 保留 {player.reservedCount}/3 <span aria-hidden="true">⌄</span></small></summary>
-      <p>宝石 {total(player.tokens)}/10 · 发展卡 {player.purchased.length} · 保留 {player.reservedCount}/3 · 贵族 {player.nobles.length}</p>
+      <summary><span className="splendor-player-heading"><span>{name(player.seat)}{player.seat === mySeat ? '（你）' : ''}</span><strong>{player.score} 分 <span aria-hidden="true">⌄</span></strong></span>
+        <span className="splendor-bonus-row" aria-label="永久折扣">{gemColors.map((color) => <span key={color} title={`${gemNames[color]}永久折扣`}><GemMark color={color} /><span className="sr-only">{gemNames[color]}</span>{player.bonuses[color]}</span>)}</span></summary>
+      <p>{player.seat === state.startingPlayer ? '首家 · ' : ''}宝石 {total(player.tokens)}/10 · 发展卡 {player.purchased.length} · 保留 {player.reservedCount}/3 · 贵族 {player.nobles.length}</p>
       <div className="splendor-holdings">{tokenColors.map((color) => <span key={color}>{gemNames[color]} {player.tokens[color]}</span>)}</div>
       <div className="splendor-owned-cards">{player.purchased.map((card) => <span key={card.id}>{card.id} · {gemNames[card.bonus]} · {card.points}分</span>)}</div>
       {player.nobles.map((noble) => <span key={noble.id}>{noble.id} 贵族 · 3分 </span>)}
@@ -131,7 +130,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
     </section>}
     <div className="splendor-play">
     <div className="splendor-market-area">
-      <div className="splendor-table-heading"><h3>贵族来访</h3><span>永久奖励达标 · 每回合至多一位</span></div>
+        <div className="splendor-table-heading"><h3>贵族来访</h3></div>
       <div className="splendor-nobles" aria-label="公共贵族">{state.nobles.map((noble) => {
         const eligible = gemColors.every((color) => me.bonuses[color] >= noble.requirement[color]);
         return <button className={`splendor-noble ${eligible ? 'is-eligible' : ''}`} key={noble.id} type="button"
@@ -145,7 +144,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
       {([3, 2, 1] as const).map((tier) => <div className="splendor-market" key={tier} aria-label={`${tier} 阶市场`}>
         <button type="button" className={`splendor-deck tier-${tier}`} disabled={!canAct || me.reservedCount >= 3 || !state.deckCounts[tier]}
           onClick={() => setBlindTier(tier)} aria-label={`盲抽保留 ${tier} 阶顶牌，剩余 ${state.deckCounts[tier]} 张`}>
-          <strong>{'◆'.repeat(tier)}</strong><span>{tier} 阶</span><small>盲抽保留 · {state.deckCounts[tier]}</small>
+            <strong>{tier} 阶</strong><small>{state.deckCounts[tier]} 张</small>
         </button>
         <div className="splendor-market-cards">{state.market[tier].map(cardButton)}{Array.from({ length: 4 - state.market[tier].length }, (_, index) => <span className="splendor-card-empty" key={`empty-${index}`}>已售罄</span>)}</div>
       </div>)}
