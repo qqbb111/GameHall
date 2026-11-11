@@ -13,6 +13,11 @@ describe('璀璨宝石操作', () => {
     const state = createSplendorState({ playerCount: 2, startingPlayer: 0 });
     state.players[0]!.bonuses.white = 3; state.players[0]!.tokens.white = 2; state.players[0]!.tokens.gold = 1;
     setup(state);
+    const summary = screen.getByText('你的商会');
+    expect(summary).toHaveTextContent('3/10 枚宝石 · 0 分');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(summary.closest('details')).toHaveAttribute('open');
     const white = within(screen.getByRole('region', { name: '钻石持有数量' }));
     expect(white.getByText('永久').parentElement).toHaveTextContent('永久3');
     expect(white.getByText('临时').parentElement).toHaveTextContent('临时2');
@@ -20,7 +25,6 @@ describe('璀璨宝石操作', () => {
     expect(gold.getByText('永久').parentElement).toHaveTextContent('永久—');
     expect(gold.getByText('临时').parentElement).toHaveTextContent('临时1');
     expect(screen.getByRole('region', { name: '蓝宝石持有数量' })).toHaveTextContent('永久0临时0');
-    expect(screen.getByRole('heading', { name: '你的商会 3/10 枚宝石 · 0 分' })).toBeInTheDocument();
   });
   it('盲抽先打开确认面板，支持 Escape 关闭和焦点恢复', async () => {
     const { onAction } = setup();

@@ -1,4 +1,4 @@
-.room-shell { min-height: 100vh; }
+.room-shell { --room-board-reserve: 70px; min-height: 100dvh; }
 .room-topbar {
   display: flex;
   align-items: center;

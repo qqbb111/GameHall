@@ -220,6 +220,14 @@ describe('game components', () => {
     rerender(<TwentyFourGame state={view} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
     choose('提交答案');
     expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'submit', expression: '(8/(3-(8/3)))' });
+    choose('撤销一步');
+    expect(screen.getByRole('button', { name: '合并结果 1/3' })).toBeEnabled();
+    choose('撤销一步');
+    expect(screen.getByRole('button', { name: '合并结果 8/3' })).toBeEnabled();
+    choose('撤销一步');
+    expect(screen.getByRole('button', { name: '8♥，数值 8' })).toBeEnabled();
+    choose('3♥，数值 3'); choose('减'); choose('8♥，数值 8');
+    expect(screen.getByRole('button', { name: '合并结果 -5' })).toBeEnabled();
     choose('重置算式');
     expect(screen.getByRole('button', { name: '8♥，数值 8' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '提交答案' })).toBeDisabled();

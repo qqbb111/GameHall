@@ -136,14 +136,17 @@ describe('24 点单人流程', () => {
     expect(input).toHaveValue('1+1+1+1');
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     expect(screen.getByText('一种可行解法的步骤')).toBeInTheDocument();
-    fireEvent.change(input, { target: { value: pack[0]!.solution } });
+    const submitted = `(${pack[0]!.solution})`;
+    fireEvent.change(input, { target: { value: submitted } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByText('参考解出')).toBeInTheDocument();
+    expect(screen.getByText(`${submitted} = 24`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '下一题' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '下一题' }));
     expect(screen.getByText('第 2 / 10 题')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '查看完整答案' }));
     expect(screen.getByText('已查看答案')).toBeInTheDocument();
+    expect(screen.getByText(`${pack[1]!.solution} = 24`)).toBeInTheDocument();
     expect(screen.getByText('独立解出 0')).toBeInTheDocument();
   });
   it('十题逐题揭晓后结算，可再生成一组', async () => {

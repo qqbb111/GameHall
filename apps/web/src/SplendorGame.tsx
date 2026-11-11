@@ -36,7 +36,8 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
   const dialog = useRef<HTMLElement>(null);
   const forced = useRef<HTMLElement>(null);
   const supply = useRef<HTMLElement>(null);
-  const personal = useRef<HTMLElement>(null);
+  const personal = useRef<HTMLDetailsElement>(null);
+  const personalSummary = useRef<HTMLElement>(null);
   const [coloredPayment, setColoredPayment] = useState<TokenCounts>(emptyTokens);
   const [colors, setColors] = useState<GemColor[]>([]);
   const [takeMode, setTakeMode] = useState<'different' | 'same'>('different');
@@ -167,7 +168,8 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
           {!hasAction && <button type="button" disabled={!canAct} onClick={() => void send({ type: 'pass' })}>无合法行动，跳过</button>}</div>
       </section>
 
-      <section className="splendor-personal" aria-label="你的商会" ref={personal} tabIndex={-1}><h3>你的商会 <small>{total(me.tokens)}/10 枚宝石 · {me.score} 分</small></h3>
+      <details className="splendor-personal" ref={personal}>
+        <summary ref={personalSummary}>你的商会 <small>{total(me.tokens)}/10 枚宝石 · {me.score} 分</small></summary>
         <div className="splendor-inventory">{tokenColors.map((color) => <section className="splendor-holding" key={color} aria-label={`${gemNames[color]}持有数量`}>
           <h4>{gemNames[color]}</h4><div className="splendor-holding-pair">
             <div><span>永久</span><span className="splendor-holding-value"><GemMark color={color} /><b>{color === 'gold' ? '—' : me.bonuses[color]}</b></span></div>
@@ -176,7 +178,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
         </section>)}</div>
         <p className="splendor-inventory-help">永久用于每次购买折扣，临时支付后归还供应区。黄金没有永久奖励；十枚上限只统计临时宝石与黄金。</p>
         <h4>你的保留牌 <small>{me.reservedCount}/3 · 仅自己可见</small></h4><div className="splendor-reserved">{reserved.map(cardButton)}{!reserved.length && <p>保留一张明牌或盲抽顶牌，若供应尚有黄金即可获得一枚。</p>}</div>
-      </section>
+      </details>
     </div>
     </div>
 
@@ -201,6 +203,6 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
     </details>
     {state.phase !== 'finished' && <nav className="splendor-mobile-actions" aria-label="桌面快捷操作"><span>{availability === undefined && !active ? '对局暂停' : onlineGameHeading(false, '', availability, actionPending, state.turn === mySeat ? '轮到你' : '等待好友')}</span>
       <button type="button" onClick={() => { const target = state.phase === 'action' ? supply : forced; target.current?.focus({ preventScroll: true }); target.current?.scrollIntoView({ block: 'center', behavior: 'instant' }); }}>{state.phase === 'action' ? '拿取宝石' : '必选操作'}</button>
-      <button type="button" onClick={() => { personal.current?.focus({ preventScroll: true }); personal.current?.scrollIntoView({ block: 'center', behavior: 'instant' }); }}>我的商会</button></nav>}
+      <button type="button" onClick={() => { if (personal.current) personal.current.open = true; personalSummary.current?.focus({ preventScroll: true }); personal.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }}>我的商会</button></nav>}
   </section>;
 }

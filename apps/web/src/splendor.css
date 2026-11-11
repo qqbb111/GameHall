@@ -5,16 +5,16 @@
 .splendor-surface small { color: var(--muted); font-weight: 400; }
 .splendor-surface p { line-height: 1.7; }
 .splendor-players { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 8px 0 10px; align-items: start; }
-.splendor-player { padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.splendor-player { padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .splendor-player.is-current { border-color: #9cae9d; box-shadow: inset 3px 0 var(--primary); background: var(--surface-green); }
 .splendor-player summary { cursor: pointer; list-style: none; }
 .splendor-player summary::-webkit-details-marker { display: none; }
 .splendor-player-heading { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .splendor-player-heading > span { overflow-wrap: anywhere; }
 .splendor-player summary strong { color: var(--accent); white-space: nowrap; }
-.splendor-player summary > small { display: block; margin-top: 8px; font-size: 11px; }
+.splendor-player summary > small { display: block; margin-top: 4px; font-size: 11px; }
 .splendor-player summary > small > span { float: right; }
-.splendor-bonus-row, .splendor-holdings { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
+.splendor-bonus-row, .splendor-holdings { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 5px; }
 .splendor-bonus-row { justify-content: space-between; gap: 3px; font-size: 12px; }
 .splendor-bonus-row > span { display: inline-flex; align-items: center; }
 .splendor-holdings, .splendor-player p { font-size: 12px; }
@@ -41,7 +41,7 @@
 .splendor-surface .splendor-deck { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; background: var(--surface-green); border: 1px solid #b6c4b4; }
 .splendor-deck strong { color: var(--accent); font-size: 12px; letter-spacing: 2px; }.splendor-deck small { font-size: 10px; line-height: 1.8; }
 .splendor-surface .splendor-card { min-width: 0; display: flex; flex-direction: column; text-align: left; position: relative; overflow: hidden; border-color: var(--line); background: var(--surface); padding: 10px; box-shadow: var(--shadow-paper); transition: border-color var(--motion-fast), background var(--motion-fast); }
-.splendor-market-cards .splendor-card { justify-content: space-between; min-height: 66px; padding: 5px; }
+.splendor-market-cards .splendor-card { justify-content: space-between; min-height: 64px; padding: 5px; }
 .splendor-market-cards :is(.splendor-card-scene, .splendor-card-label) { display: none; }
 .splendor-surface button.splendor-card:hover { border-color: var(--accent); background: var(--surface-soft); }
 .splendor-surface .card-white { --card-accent: #8a9994; }.splendor-surface .card-blue { --card-accent: #507992; }.splendor-surface .card-green { --card-accent: #527d62; }.splendor-surface .card-red { --card-accent: #9a594e; }.splendor-surface .card-black { --card-accent: #756583; }
@@ -58,9 +58,11 @@
 .splendor-tool-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .splendor-supply, .splendor-personal, .splendor-required { padding: 10px; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .splendor-supply, .splendor-personal { background: var(--surface); }
+.splendor-personal summary { min-height: 44px; padding-block: 12px; font-size: .88rem; font-weight: 700; }
+.splendor-personal:not([open]) { padding-block: 0; }
 .splendor-token-bank { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; }
-.splendor-surface .splendor-token { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; background: var(--surface-green); padding: 12px 4px; }
-.splendor-token > .gem-mark { width: 30px; height: 30px; filter: drop-shadow(0 4px 3px #0007); }
+.splendor-surface .splendor-token { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; background: var(--surface-green); padding: 5px 4px; }
+.splendor-token > .gem-mark { width: 24px; height: 24px; filter: drop-shadow(0 4px 3px #0007); }
 .splendor-surface .splendor-token:disabled { opacity: 1; background: var(--surface-soft); border-color: var(--line); }
 .splendor-token:disabled > span:not(.gem-mark), .splendor-token:disabled > strong { color: var(--muted); }
 .splendor-token strong { color: var(--ink); font-size: 16px; }

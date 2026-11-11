@@ -439,6 +439,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
   const current = progress && progress.phase !== 'finished' ? progress.pack[progress.index] : null;
   const steps = current ? solutionSteps(current.solution) : [];
   const stats = progress ? answerSummary(progress) : null;
+  const answer = progress?.answers[progress.index];
   const canOperate = !!progress && running && !conflict && progress.phase !== 'finished';
   return <main className="practice-shell solo-shell twenty-four-practice">
     <PracticeHeader title="24 点 · 单人练习" onBack={exit} backLabel={recoveredRoom && booted ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
@@ -478,7 +479,12 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
           {progress.phase === 'playing' && <div className="twenty-four-practice-hints"><div><button className="ui-button" type="button" disabled={!canOperate || progress.hints >= 3} onClick={hint}>{progress.hints ? '再看一步' : '提示一步'}</button><button className="ui-button" type="button" disabled={!canOperate} onClick={reveal}>查看完整答案</button></div>
             {progress.hints > 0 && <div role="status"><strong>一种可行解法的步骤</strong><ol>{steps.slice(0, progress.hints).map((step, index) => <li key={index}>{step}</li>)}</ol><small>提示仅供参考，不会自动填写或提交。使用提示后答对计为“参考解出”。</small></div>}
           </div>}
-          {progress.phase === 'answered' && <div className="solution-card" role="status"><span>{progress.answers[progress.index]?.kind === 'independent' ? '独立解出' : progress.answers[progress.index]?.kind === 'assisted' ? '参考解出' : '已查看答案'}</span><strong>{current!.solution}</strong><p>这是一种可行算式。{progress.mode === 'challenge' ? '进入下一题前，计时仍在继续。' : '准备好后进入下一题。'}</p><button className="ui-button" ref={nextButton} type="button" disabled={!canOperate} onClick={next}>{progress.index === 9 ? '查看本组结果' : '下一题'}</button></div>}
+          {progress.phase === 'answered' && <div className="solution-card" role="status">
+            <span>{answer?.kind === 'independent' ? '独立解出' : answer?.kind === 'assisted' ? '参考解出' : '已查看答案'}</span>
+            <strong>{answer?.expression ?? current!.solution} = 24</strong>
+            {progress.mode === 'challenge' && running && <p>进入下一题前，计时仍在继续。</p>}
+            <button className="ui-button" ref={nextButton} type="button" disabled={!canOperate} onClick={next}>{progress.index === 9 ? '查看本组结果' : '下一题'}</button>
+          </div>}
         </section>
       }
       <div className="twenty-four-practice-tools">
