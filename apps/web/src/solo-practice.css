@@ -8,12 +8,13 @@
   box-shadow: var(--shadow-paper);
 }
 .solo-setup h2 { margin: 0 0 var(--space-4); font-size: 1.4rem; }
-.solo-setup fieldset, .solo-settings fieldset { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; border: 0; }
-.solo-setup legend, .solo-settings legend { margin-bottom: var(--space-2); font-size: .88rem; font-weight: 700; }
+.solo-setup fieldset, .solo-settings fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.solo-setup fieldset + fieldset, .solo-settings fieldset + fieldset { margin-top: var(--space-4); }
+.solo-setup legend, .solo-settings legend { padding: 0; margin-bottom: var(--space-2); font-size: .88rem; font-weight: 700; }
 .solo-setup label, .solo-settings label { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: .88rem; cursor: pointer; }
 .solo-setup label:has(input:checked), .solo-settings label:has(input:checked) { border-color: var(--primary); background: var(--surface-green); }
 .solo-setup input[type='radio'], .solo-settings input[type='radio'] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
-.solo-setup p, .solo-settings p { margin: var(--space-2) 0; color: var(--muted); font-size: .85rem; line-height: 1.55; }
+.solo-setup p, .solo-settings p { margin: var(--space-3) 0 0; color: var(--muted); font-size: .85rem; line-height: 1.55; }
 .solo-primary { margin-top: var(--space-3); }
 .solo-toolbar, .solo-hint-bar, .solo-recovered, .solo-error, .solo-save-note {
   display: flex;
@@ -43,10 +44,13 @@
 .solo-hint-result > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .solo-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
 .solo-match-controls { min-width: 0; }
-.solo-match-controls .solo-actions { margin-top: 0; }
+.solo-match-controls .solo-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
+.solo-match-controls .solo-actions > :nth-child(3) { grid-column: 1 / -1; }
 .solo-match-save { margin: var(--space-2) 0 0; }
-.solo-settings { padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.solo-settings { padding-inline: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.solo-settings[open] { padding-bottom: var(--space-4); }
 .solo-settings summary { min-height: 44px; padding-block: 12px; font-size: .9rem; font-weight: 700; }
+.solo-settings[open] summary { margin-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 .solo-conflict { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid #d7be96; border-radius: var(--radius-panel); }
 .solo-conflict p { margin: 5px 0; }
 .solo-conflict-compare { min-width: 0; }
@@ -90,4 +94,7 @@
   .solo-play > .reversi-surface { padding-inline: 5px; }
   .solo-play .reversi-board { padding: 4px; border-width: 5px; }
   .solo-play .reversi-surface > :not(.reversi-board) { margin-inline: 8px; }
+}
+@media (max-width: 360px) {
+  .solo-setup fieldset, .solo-settings fieldset { grid-template-columns: minmax(0, 1fr); }
 }

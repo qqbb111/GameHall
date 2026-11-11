@@ -109,9 +109,11 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
         <div className={`turn-stone ${state.turn === state.blackPlayer ? 'black' : 'white'}`} aria-label={state.turn === state.blackPlayer ? '当前黑方回合' : '当前白方回合'} />
       </div>
       <div className="gomoku-view-controls" role="group" aria-label="棋盘视图" aria-describedby="gomoku-view-tip">
-        <button type="button" aria-pressed={!zoomed} onClick={() => setZoomed(false)}>全盘</button>
-        <button type="button" aria-pressed={zoomed} onClick={() => showZoom(state.lastMove ? state.lastMove.row * GOMOKU_SIZE + state.lastMove.col : focusIndex)}>放大</button>
-        <button type="button" onClick={() => showZoom(state.lastMove ? state.lastMove.row * GOMOKU_SIZE + state.lastMove.col : 7 * GOMOKU_SIZE + 7)}>{state.lastMove ? '定位最近一步' : '定位棋盘中心'}</button>
+        <div className="ui-choice-grid">
+          <button className="ui-button" type="button" aria-pressed={!zoomed} onClick={() => setZoomed(false)}>全盘</button>
+          <button className="ui-button" type="button" aria-pressed={zoomed} onClick={() => showZoom(state.lastMove ? state.lastMove.row * GOMOKU_SIZE + state.lastMove.col : focusIndex)}>放大</button>
+        </div>
+        <button className="ui-button is-quiet" type="button" onClick={() => showZoom(state.lastMove ? state.lastMove.row * GOMOKU_SIZE + state.lastMove.col : 7 * GOMOKU_SIZE + 7)}>{state.lastMove ? '定位最近一步' : '定位棋盘中心'}</button>
       </div>
       <p id="gomoku-view-tip" className="sr-only">全盘可看完整局面；放大后可在棋盘内滑动查看。</p>
       <div ref={scrollRef} onScrollCapture={() => { if (gesture.current) { gesture.current.moved = true; suppressPointerClick.current = true; } }} className={`board-scroll ${zoomed ? 'is-zoomed' : ''}`} aria-label={zoomed ? '放大的五子棋棋盘，可横向和纵向滚动' : '完整五子棋棋盘'}>
@@ -253,10 +255,10 @@ export function QuoridorGame({ state, mySeat, active, onAction, availability, ac
         <div><span>目标：抵达棋盘{goal}</span><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : '等待对手行动')}</h2></div>
         <div className="wall-counts"><b>你 {state.wallsRemaining[mySeat]}</b><span>墙</span><b>对手 {state.wallsRemaining[mySeat === 0 ? 1 : 0]}</b></div>
       </div>
-      <div className="quoridor-tools" role="toolbar" aria-label="行动方式">
-        <button type="button" className={mode === 'move' ? 'active' : ''} onClick={() => setMode('move')}>移动棋子</button>
-        <button type="button" className={mode === 'H' ? 'active' : ''} disabled={state.wallsRemaining[mySeat] === 0} onClick={() => setMode('H')}>放置横墙</button>
-        <button type="button" className={mode === 'V' ? 'active' : ''} disabled={state.wallsRemaining[mySeat] === 0} onClick={() => setMode('V')}>放置竖墙</button>
+      <div className="ui-choice-grid quoridor-tools" role="toolbar" aria-label="行动方式">
+        <button className="ui-button" type="button" aria-pressed={mode === 'move'} onClick={() => setMode('move')}>移动棋子</button>
+        <button className="ui-button" type="button" aria-pressed={mode === 'H'} disabled={state.wallsRemaining[mySeat] === 0} onClick={() => setMode('H')}>放置横墙</button>
+        <button className="ui-button" type="button" aria-pressed={mode === 'V'} disabled={state.wallsRemaining[mySeat] === 0} onClick={() => setMode('V')}>放置竖墙</button>
       </div>
       <div className="quoridor-wrap">
         <p className="sr-only" id="quoridor-wall-state">{wallDescription}</p>

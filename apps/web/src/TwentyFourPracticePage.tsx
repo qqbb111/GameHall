@@ -458,7 +458,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
           {progress && <button className="ui-button" type="button" onClick={() => void keepCurrent()}>保存当前题组</button>}
         </div></div>}
       {!progress ? <section className="solo-setup" aria-label="24 点练习设置"><h2>选择玩法</h2>
-        <fieldset><legend>题组模式</legend><label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />不限时练 10 题</label><label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />60 秒挑战</label></fieldset>
+        <fieldset className="ui-choice-grid"><legend>题组模式</legend><label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />不限时练 10 题</label><label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />60 秒挑战</label></fieldset>
         <p>每组 10 道可解且不重复的题。答对或看答案后由你手动进入下一题；挑战计时在题间继续。</p>
         <button type="button" className="ui-button is-primary solo-primary" disabled={generating} onClick={(event) => void start(mode, event.currentTarget)}>{generating ? '正在生成 10 道题…' : error ? '重试生成题组' : '开始练习'}</button>
       </section> : <div className="solo-play twenty-four-practice-match"><div className="twenty-four-practice-top"><div><span className="practice-eyebrow">{progress.mode === 'practice' ? '不限时练 10 题' : '60 秒挑战'}</span><h2>{progress.phase === 'finished' ? '本组结算' : `第 ${progress.index + 1} / 10 题`}</h2></div>
@@ -494,7 +494,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
           <span>{index + 1}</span><small>{progress.answers[index]?.kind === 'independent' ? '独立' : progress.answers[index]?.kind === 'assisted' ? '参考' : progress.answers[index]?.kind === 'revealed' ? '看答案' : index === progress.index && progress.phase !== 'finished' ? '当前' : '待答'}</small>
         </li>)}</ol></details>
         <div className="solo-actions"><button className="ui-button" ref={restartButton} type="button" disabled={generating} onClick={(event) => requestRestart(event.currentTarget)}>重新开始</button></div>
-        <details className="solo-settings"><summary>下组设置</summary><p>切换模式后，重新开始或完成本组再生效。</p><fieldset><legend>题组模式</legend><label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />不限时练 10 题</label><label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />60 秒挑战</label></fieldset></details>
+        <details className="solo-settings"><summary>下组设置</summary><p>切换模式后，重新开始或完成本组再生效。</p><fieldset className="ui-choice-grid"><legend>题组模式</legend><label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />不限时练 10 题</label><label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />60 秒挑战</label></fieldset></details>
       </div>
       </div>}
       {error && !progress && <p className="twenty-four-practice-error" role="alert">{error}</p>}

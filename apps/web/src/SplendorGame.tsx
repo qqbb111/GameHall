@@ -152,7 +152,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
 
     <div className="splendor-tools">
       <section className="splendor-supply" aria-label="公共宝石供应" ref={supply} tabIndex={-1}>
-        <div className="splendor-tool-heading"><h3>宝石供应</h3><div role="group" aria-label="拿取方式">
+        <div className="splendor-tool-heading"><h3>宝石供应</h3><div className="ui-choice-grid splendor-take-modes" role="group" aria-label="拿取方式">
           <button type="button" aria-pressed={takeMode === 'different'} onClick={() => { setTakeMode('different'); setColors([]); }}>拿不同颜色</button>
           <button type="button" aria-pressed={takeMode === 'same'} onClick={() => { setTakeMode('same'); setColors([]); }}>拿两枚同色</button></div></div>
         <div className="splendor-token-bank">{tokenColors.map((color) => <button key={color} type="button"

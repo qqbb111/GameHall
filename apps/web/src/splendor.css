@@ -57,6 +57,7 @@
 .splendor-surface .splendor-card.is-affordable { border-color: #78947b; }
 .splendor-card-empty { border: 1px dashed var(--line); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
 .splendor-tool-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.splendor-take-modes { --choice-min: 98px; width: min(100%, 218px); }
 .splendor-supply, .splendor-personal, .splendor-required { padding: 10px; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .splendor-supply, .splendor-personal { background: var(--surface); }
 .splendor-personal summary { min-height: 44px; padding-block: 12px; font-size: .88rem; font-weight: 700; }
@@ -87,8 +88,8 @@
 .splendor-required h3 { color: var(--accent); }.splendor-required > button { margin-top: 14px; }
 .splendor-count-inputs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
 .splendor-count-inputs label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
-.splendor-count-inputs input, .splendor-count-inputs select { width: 100%; min-height: 42px; }
-.splendor-count-inputs input { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.splendor-count-inputs input, .splendor-count-inputs select { width: 100%; min-height: 44px; }
+.splendor-count-inputs input { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 8px; }
 .splendor-surface :is(select,summary,section):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .splendor-surface .splendor-round { color: var(--accent); font-size: 11px; white-space: nowrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: #d7be96; }
@@ -113,7 +114,7 @@
   .splendor-deck small { line-height: 1.2; }
   .splendor-market-cards { gap: 3px; }.splendor-market-cards .splendor-card { padding: 4px; }.splendor-card-cost .gem-mark { width: 13px; height: 13px; }
   .splendor-card-cost { font-size: 11px; }.splendor-card-cost > span { padding: 1px 2px 1px 0; }.splendor-card-top { font-size: 18px; }
-  .splendor-tool-heading > div { display: flex; gap: 6px; }.splendor-token-bank { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .splendor-token-bank { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .splendor-count-inputs { grid-template-columns: repeat(2,minmax(0,1fr)); }.splendor-players { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
   .splendor-player-heading { font-size: 12px; }.splendor-player-heading strong { font-size: 12px; }
   .splendor-bonus-row .gem-mark { width: 15px; height: 15px; }.splendor-bonus-row { margin-top: 3px; font-size: 11px; }

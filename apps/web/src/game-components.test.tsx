@@ -165,7 +165,10 @@ describe('game components', () => {
     fireEvent.keyDown(pawn, { key: 'ArrowUp' });
     expect(screen.getByRole('gridcell', { name: /第 8 行第 5 列/ })).toHaveFocus();
 
+    expect(screen.getByRole('button', { name: '移动棋子', pressed: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '放置横墙' }));
+    expect(screen.getByRole('button', { name: '放置横墙', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '移动棋子', pressed: false })).toBeInTheDocument();
     const legalWalls = screen.getAllByRole('button', { name: /横墙.*可放置/ }).filter((button) => !button.hasAttribute('disabled'));
     expect(legalWalls.filter((button) => button.tabIndex === 0)).toHaveLength(1);
     legalWalls.find((button) => button.tabIndex === 0)!.focus();

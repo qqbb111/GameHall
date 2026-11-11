@@ -79,7 +79,7 @@ export function TwentyFourAnswer({ cards, canEdit, canSubmit = true, showPanel, 
   return <div className="twenty-four-answer-mode" ref={panel} onKeyDown={(event) => {
     if (editingCards && event.key === 'Escape' && left) { event.preventDefault(); clearSelection(); }
   }}>
-    {showPanel && <div className="twenty-four-mode-switch" role="group" aria-label="作答方式">
+    {showPanel && <div className="ui-choice-grid twenty-four-mode-switch" role="group" aria-label="作答方式">
       <button className="ui-button" type="button" disabled={!canEdit} aria-pressed={editingCards} onClick={() => changeMode('cards')}>点牌计算</button>
       <button className="ui-button" type="button" disabled={!canEdit} aria-pressed={editingKeyboard} onClick={() => changeMode('keyboard')}>键盘输入</button>
     </div>}

@@ -71,7 +71,7 @@
 .catalog-search svg { flex: none; }
 .catalog-search input { min-width: 0; width: 100%; min-height: 44px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: .86rem; }
 .catalog-search input::placeholder { color: var(--muted); }
-.catalog-filters { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.catalog-filters { display: grid; grid-template-columns: repeat(6, minmax(74px, 1fr)); gap: var(--space-1); }
 .catalog-filters button, .suggest-button, .connection-notice button, .catalog-empty button {
   min-height: 44px;
   padding: 6px 10px;
@@ -167,6 +167,7 @@
   .hero-route { min-height: 60px; }
   .invite-strip { grid-column: 1 / -1; }
   .solo-mode-grid, .featured-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog-filters { order: 2; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
   .topbar { min-height: 52px; }
@@ -178,7 +179,6 @@
   .hero-route { grid-template-columns: auto 1fr; }
   .catalog-tools { gap: var(--space-2); }
   .catalog-search { flex: 1 0 calc(100% - 115px); }
-  .catalog-filters { order: 2; }
   .suggest-button { padding-inline: 5px; }
   .solo-mode-grid, .featured-grid { gap: var(--space-2); }
   .lobby-card { gap: var(--space-2); padding: var(--space-2); }
@@ -192,4 +192,5 @@
 }
 @media (max-width: 360px) {
   .solo-mode-grid, .featured-grid { grid-template-columns: minmax(0, 1fr); }
+  .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
