@@ -428,22 +428,23 @@ describe('HomePage', () => {
     expect(screen.getByRole('button', { name: '创建五子棋房间' })).toBeEnabled();
   });
 
-  it('在线和单人共用代表性图形，保留棋子、宝石与花色的区别', () => {
+  it('在线和单人共用游戏封面，残局与解谜各有独立封面', () => {
     const { container } = render(<HomePage client={clientStub()} />);
-    const friend = (game: string) => container.querySelector(`#game-${game} .game-artwork`)!;
-    const solo = (game: string) => container.querySelector(`.solo-mode-card [data-artwork="${game}"]`)!;
+    const coverSource = (selector: string, game: string) => {
+      const artwork = container.querySelector(`${selector} [data-artwork="${game}"]`);
+      expect(artwork).toHaveAttribute('aria-hidden', 'true');
+      const image = artwork?.querySelector('img');
+      expect(image).toHaveAttribute('alt', '');
+      expect(image).toHaveAttribute('loading', 'lazy');
+      const src = image?.getAttribute('src');
+      expect(src).toMatch(new RegExp(`/${game}\\.webp$`));
+      return src;
+    };
     for (const game of ['gomoku', 'connect-four', 'reversi', 'dots-and-boxes', 'twenty-four']) {
-      expect(friend(game)).toHaveAttribute('aria-hidden', 'true');
-      expect(friend(game).querySelector('svg')).toHaveAttribute('viewBox', '0 0 100 100');
-      expect(solo(game).innerHTML).toBe(friend(game).innerHTML);
+      expect(coverSource('.solo-mode-card', game)).toBe(coverSource(`#game-${game}`, game));
     }
-    expect(friend('gomoku').querySelectorAll('.art-ink')).toHaveLength(5);
-    expect(friend('quoridor').querySelector('.art-wall')).toBeInTheDocument();
-    expect(friend('reversi').querySelectorAll('.art-ivory')).toHaveLength(2);
-    expect(friend('splendor').querySelectorAll('.gem-mark')).toHaveLength(3);
-    expect(friend('twenty-four')).toHaveTextContent('24');
-    expect([...friend('texas-holdem').querySelectorAll('text')].map((card) => card.textContent)).toEqual(['♥', '♠']);
-    expect(friend('texas-holdem').querySelector('.art-red-suit')).toHaveTextContent('♥');
+    for (const game of ['quoridor', 'splendor', 'texas-holdem']) coverSource(`#game-${game}`, game);
+    for (const game of ['connect-four-puzzles', 'sokoban', 'lights-out']) coverSource('.solo-mode-card', game);
     expect(container.querySelector('[data-motion="hover-replay"]')).not.toBeInTheDocument();
   });
 
