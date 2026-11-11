@@ -401,16 +401,16 @@ describe('game components', () => {
     expect(screen.getByText('翻牌发牌中')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '跟注 0' })).not.toBeInTheDocument();
 
-    act(() => { vi.advanceTimersByTime(300); });
+    act(() => { vi.advanceTimersByTime(140); });
     expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(1);
     expect(container.querySelector('.poker-community .poker-card.is-dealing')).not.toBeNull();
-    act(() => { vi.advanceTimersByTime(900); });
+    act(() => { vi.advanceTimersByTime(260); });
     expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(2);
     expect(container.querySelectorAll('.poker-community .poker-card.is-dealing')).toHaveLength(1);
-    act(() => { vi.advanceTimersByTime(900); });
+    act(() => { vi.advanceTimersByTime(260); });
     expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(3);
     expect(container.querySelectorAll('.poker-community .poker-card.is-dealing')).toHaveLength(1);
-    act(() => { vi.advanceTimersByTime(1_000); });
+    act(() => { vi.advanceTimersByTime(260); });
     expect(container.querySelector('.poker-community .poker-card.is-dealing')).toBeNull();
     expect(screen.getByText('等待好友行动')).toBeInTheDocument();
   });
@@ -450,10 +450,10 @@ describe('game components', () => {
     const allInPot = screen.getByLabelText('底池筹码 2000');
     expect([...allInPot.querySelectorAll('[data-chip-value]')].map((chip) => Number(chip.getAttribute('data-chip-value')))).toEqual([500, 500, 500, 500]);
 
-    act(() => { vi.advanceTimersByTime(4_000); });
+    act(() => { vi.advanceTimersByTime(1_100); });
     expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(4);
     expect(screen.queryByLabelText(/第 1 手结算/)).not.toBeInTheDocument();
-    act(() => { vi.advanceTimersByTime(3_300); });
+    act(() => { vi.advanceTimersByTime(1_200); });
     expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(5);
     expect(screen.getByLabelText(/第 1 手结算/)).toBeInTheDocument();
     expect(screen.getByText(/摊牌获胜|收下底池/)).toBeInTheDocument();
@@ -464,5 +464,50 @@ describe('game components', () => {
   it('德州扑克不再提供牌桌音效控制', () => {
     render(<TexasHoldemGame state={texasHoldemDefinition.viewFor(createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 }), 0, 0)} mySeat={0} active onAction={vi.fn()} />);
     expect(screen.queryByText(/牌桌音效/)).not.toBeInTheDocument();
+  });
+
+  it('减少动态效果时直接显示权威公共牌并保留当前动作限制', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+    try {
+      const initial = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
+      const called = applyTexasHoldemAction(initial, initial.turn!, { type: 'call' });
+      if (!called.ok) throw new Error(called.error.message);
+      const flop = applyTexasHoldemAction(called.state, called.state.turn!, { type: 'check' });
+      if (!flop.ok) throw new Error(flop.error.message);
+      const onAction = vi.fn();
+      const onPresentationLockChange = vi.fn();
+      const { container, rerender } = render(<TexasHoldemGame state={texasHoldemDefinition.viewFor(initial, 0, 0)} snapshotVersion={1} mySeat={0} active onAction={onAction} onPresentationLockChange={onPresentationLockChange} />);
+      rerender(<TexasHoldemGame state={texasHoldemDefinition.viewFor(flop.state, 0, 0)} snapshotVersion={2} mySeat={0} active={false} onAction={onAction} onPresentationLockChange={onPresentationLockChange} />);
+      expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(3);
+      expect(container.querySelector('.poker-card.is-dealing')).not.toBeInTheDocument();
+      expect(onPresentationLockChange).toHaveBeenCalledWith(false);
+      expect(onPresentationLockChange).not.toHaveBeenCalledWith(true);
+      expect(onAction).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('发牌期间收到更新的同街快照时结束旧动画并显示新快照', () => {
+    vi.useFakeTimers();
+    const initial = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
+    const called = applyTexasHoldemAction(initial, initial.turn!, { type: 'call' });
+    if (!called.ok) throw new Error(called.error.message);
+    const flop = applyTexasHoldemAction(called.state, called.state.turn!, { type: 'check' });
+    if (!flop.ok) throw new Error(flop.error.message);
+    const onAction = vi.fn();
+    const onPresentationLockChange = vi.fn();
+    const { container, rerender } = render(<TexasHoldemGame state={texasHoldemDefinition.viewFor(initial, 0, 0)} snapshotVersion={1} mySeat={0} active onAction={onAction} onPresentationLockChange={onPresentationLockChange} />);
+    const flopView = texasHoldemDefinition.viewFor(flop.state, 0, 0);
+    rerender(<TexasHoldemGame state={flopView} snapshotVersion={2} mySeat={0} active onAction={onAction} onPresentationLockChange={onPresentationLockChange} />);
+    act(() => { vi.advanceTimersByTime(140); });
+    expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(1);
+    expect(onPresentationLockChange).toHaveBeenLastCalledWith(true);
+    rerender(<TexasHoldemGame state={flopView} snapshotVersion={3} mySeat={0} active={false} onAction={onAction} onPresentationLockChange={onPresentationLockChange} />);
+    expect(onPresentationLockChange).toHaveBeenLastCalledWith(false);
+    expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(3);
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(container.querySelector('.poker-card.is-dealing')).not.toBeInTheDocument();
+    expect(onAction).not.toHaveBeenCalled();
   });
 });

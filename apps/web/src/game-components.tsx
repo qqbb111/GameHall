@@ -14,6 +14,7 @@ import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { TwentyFourExpressionEditor } from './TwentyFourExpressionEditor';
 import { useBoardKeyboardContinuity } from './useBoardKeyboardContinuity';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
+import { useMediaQuery } from './useMediaQuery';
 
 type ActionHandler = (action: GameActionCommand['action']) => Promise<unknown>;
 const GOMOKU_STAR_POINTS = new Set(['3,3', '3,11', '7,7', '11,3', '11,11']);
@@ -403,6 +404,7 @@ function pokerStreetLabel(street: 'flop' | 'turn' | 'river' | null): string {
 }
 
 export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members = [], onAction, onPresentationLockChange, availability, actionPending }: { state: TexasHoldemView; snapshotVersion?: number; mySeat: number; active: boolean; members?: RoomMemberView[]; onAction: ActionHandler; onPresentationLockChange?: (locked: boolean) => void; availability?: OnlineGameAvailability; actionPending?: boolean }) {
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const me = state.players.find((player) => player.seat === mySeat);
   const communityCount = state.communityCards.length;
   const communityCardIds = state.communityCards.map((card) => card.id).join(',');
@@ -425,7 +427,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const sameHandHasNewCards = state.handNumber === previousSnapshot.handNumber && state.communityCards.length > previousSnapshot.communityCount;
   const reachesSettlement = ['hand-complete', 'finished'].includes(state.phase) && !['hand-complete', 'finished'].includes(previousSnapshot.phase);
   const pendingSnapshotPresentation = isNewSnapshot && (sameHandHasNewCards || reachesSettlement);
-  const presentationLocked = presentationStage !== 'stable' || pendingSnapshotPresentation;
+  const presentationLocked = !reducedMotion && (presentationStage !== 'stable' || pendingSnapshotPresentation);
   /* eslint-enable react-hooks/refs */
   const canAct = Boolean(!presentationLocked && active && me?.seat === state.turn && me.availableActions.some((action) => action !== 'readyNextHand'));
   const wagerMin = me?.minimumWager ?? 0;
@@ -455,71 +457,71 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
       timersRef.current.push(timer);
     };
     const previous = previousSnapshotRef.current;
-    if (snapshotVersion === previous.version) return clearTimers;
+    if (snapshotVersion === previous.version && !reducedMotion) return clearTimers;
     previousSnapshotRef.current = { version: snapshotVersion, handNumber: state.handNumber, phase: state.phase, communityCount };
     clearTimers();
-    if (state.handNumber !== previous.handNumber) {
+    const addedFrom = previous.communityCount;
+    const addedTo = communityCount;
+    const addedCards = addedTo > addedFrom;
+    const settled = state.phase === 'hand-complete' || state.phase === 'finished';
+    const showdown = state.lastHandResult?.reason === 'showdown' && settled;
+    const runout = showdown && addedCards;
+    const settlementArrived = settled && !['hand-complete', 'finished'].includes(previous.phase);
+    if (reducedMotion || state.handNumber !== previous.handNumber || (!addedCards && !settlementArrived)) {
       setDisplayedCommunityCount(communityCount);
       setPresentationStreet(pokerStreetForCount(communityCount));
       setPresentationStage('stable');
-      setShowdownVisible(state.phase === 'hand-complete' || state.phase === 'finished');
+      setShowdownVisible(settled);
       setPayoutActive(false);
       setBurning(false);
       setAnimatedCommunityCardIds(new Set());
       return clearTimers;
     }
-    const addedFrom = previous.communityCount;
-    const addedTo = communityCount;
-    const addedCards = addedTo > addedFrom;
-    const showdown = state.lastHandResult?.reason === 'showdown' && ['hand-complete', 'finished'].includes(state.phase);
-    const runout = showdown && addedCards;
-    const settlementArrived = ['hand-complete', 'finished'].includes(state.phase) && !['hand-complete', 'finished'].includes(previous.phase);
-    if (!addedCards && !settlementArrived) return clearTimers;
-
     setShowdownVisible(!showdown);
     setPayoutActive(false);
     setDisplayedCommunityCount(Math.min(addedFrom, addedTo));
     setPresentationStage(addedCards ? (runout ? 'runout' : 'dealing') : showdown ? 'showdown' : 'payout');
     setAnimatedCommunityCardIds(new Set());
+    const cardIds = communityCardIds.split(',').map(Number);
     let cursor = 0;
     let lastRevealAt = 0;
     for (let index = addedFrom; index < addedTo; index += 1) {
       const newStreet = index === 0 || index === 3 || index === 4;
       if (newStreet) {
         schedule(cursor, () => { setBurning(true); setPresentationStreet(pokerStreetForCount(index + 1)); });
-        cursor += 280;
+        cursor += 100;
         schedule(cursor, () => setBurning(false));
       }
       const revealAt = cursor;
       lastRevealAt = revealAt;
-      const cardId = Number(communityCardIds.split(',')[index]);
+      const cardId = cardIds[index]!;
       schedule(revealAt, () => {
         setDisplayedCommunityCount(index + 1);
-        if (cardId !== undefined) setAnimatedCommunityCardIds((ids) => new Set(ids).add(cardId));
+        setAnimatedCommunityCardIds((ids) => new Set(ids).add(cardId));
       });
-      schedule(revealAt + (runout ? 940 : 840), () => {
-        if (cardId !== undefined) setAnimatedCommunityCardIds((ids) => {
+      schedule(revealAt + 230, () => {
+        setAnimatedCommunityCardIds((ids) => {
           const next = new Set(ids);
           next.delete(cardId);
           return next;
         });
       });
-      cursor += runout ? 950 : 900;
-      if (runout && (index === 2 || index === 3)) cursor += 220;
+      cursor += 260;
+      if (runout && (index === 2 || index === 3)) cursor += 80;
     }
-    const boardFinishAt = addedCards ? lastRevealAt + (runout ? 1_000 : 900) : 260;
+    const boardFinishAt = addedCards ? lastRevealAt + 240 : 0;
     if (showdown) {
       schedule(boardFinishAt, () => { setShowdownVisible(true); setPresentationStage('showdown'); });
-      schedule(boardFinishAt + 520, () => { setPayoutActive(true); setPresentationStage('payout'); });
-      schedule(boardFinishAt + 1_000, () => { setPayoutActive(false); setPresentationStage('stable'); });
+      schedule(boardFinishAt + 200, () => { setPayoutActive(true); setPresentationStage('payout'); });
+      schedule(boardFinishAt + 460, () => { setPayoutActive(false); setPresentationStage('stable'); });
     } else if (settlementArrived) {
-      schedule(boardFinishAt + 480, () => { setPayoutActive(true); setPresentationStage('payout'); });
-      schedule(boardFinishAt + 960, () => { setPayoutActive(false); setPresentationStage('stable'); });
+      schedule(boardFinishAt, () => { setPayoutActive(true); setPresentationStage('payout'); });
+      schedule(boardFinishAt + 260, () => { setPayoutActive(false); setPresentationStage('stable'); });
     } else {
       schedule(boardFinishAt, () => setPresentationStage('stable'));
     }
     return clearTimers;
-  }, [communityCardIds, communityCount, snapshotVersion, state.handNumber, state.lastHandResult?.reason, state.phase]);
+  }, [communityCardIds, communityCount, reducedMotion, snapshotVersion, state.handNumber, state.lastHandResult?.reason, state.phase]);
 
   useEffect(() => () => {
     for (const timer of timersRef.current) window.clearTimeout(timer);
