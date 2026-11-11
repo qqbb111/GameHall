@@ -423,12 +423,18 @@ describe('game components', () => {
       { seat: 0, nickname: '北风', ready: true, rematchReady: false, online: true, disconnectedAtMs: null, disconnectDeadlineMs: null },
       { seat: 1, nickname: '南山', ready: true, rematchReady: false, online: true, disconnectedAtMs: null, disconnectDeadlineMs: null },
     ]} onAction={onAction} />);
-    expect(screen.getByLabelText('第 1 手结算')).toHaveTextContent('南山 收下底池');
+    const details = screen.getByLabelText('第 1 手结算');
+    expect(details).toHaveTextContent('南山 收下底池');
+    expect(details).toHaveAttribute('popover', 'auto');
+    expect(screen.getByRole('button', { name: '结算明细' })).toHaveAttribute('popovertarget', details.id);
     expect(screen.getByText(/未摊牌的手牌继续保密/)).toBeInTheDocument();
     expect(container.querySelectorAll('.poker-community .poker-card')).toHaveLength(5);
     expect(container.querySelector('.poker-pot-stack')).toBeNull();
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: '准备下一手' }));
+    const ready = screen.getByRole('button', { name: '准备下一手' });
+    expect(details).not.toContainElement(ready);
+    expect(ready).toHaveAccessibleDescription('下一手确认 0/2');
+    fireEvent.click(ready);
     expect(onAction).toHaveBeenCalledWith({ type: 'readyNextHand' });
   });
 

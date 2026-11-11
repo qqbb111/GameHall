@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { ClipboardList } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   canPlaceQuoridorWall,
   GOMOKU_SIZE,
@@ -408,6 +409,7 @@ function pokerStreetLabel(street: 'flop' | 'turn' | 'river' | null): string {
 }
 
 export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members = [], onAction, onPresentationLockChange, availability, actionPending }: { state: TexasHoldemView; snapshotVersion?: number; mySeat: number; active: boolean; members?: RoomMemberView[]; onAction: ActionHandler; onPresentationLockChange?: (locked: boolean) => void; availability?: OnlineGameAvailability; actionPending?: boolean }) {
+  const settlementId = useId();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const me = state.players.find((player) => player.seat === mySeat);
   const communityCount = state.communityCards.length;
@@ -548,15 +550,25 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   return (
     <section className={`game-surface texas-holdem-surface ${presentationLocked ? 'is-presenting' : ''} ${runoutActive ? 'is-runout' : ''} ${payoutActive ? 'is-payout-active' : ''}`} aria-label="德州扑克牌桌">
       <div className="surface-title poker-title">
-        <div><span>第 {state.handNumber} 手 · 无限注 · 固定盲注 10 / 20</span><h2 aria-live="polite">{stageLabel}</h2></div>
+        <div className="poker-table-heading">
+          <span>第 {state.handNumber} 手<span className="poker-blinds"> · 无限注 · 固定盲注 10 / 20</span></span>
+          <h2 className={showSettlement ? 'sr-only' : undefined} aria-live="polite">{stageLabel}</h2>
+          {showSettlement && <div className="poker-hand-tools">
+            <button type="button" className="ui-button poker-settlement-toggle" aria-label="结算明细" aria-haspopup="dialog" popoverTarget={settlementId}><ClipboardList size={17} aria-hidden="true" /><span>结算明细</span></button>
+            {state.phase === 'hand-complete' && (me?.availableActions.includes('readyNextHand')
+              ? <button type="button" className="ui-button poker-ready-hand" aria-label="准备下一手" aria-description={`下一手确认 ${readyCount}/${liveCount}`} disabled={!active} onClick={() => void onAction({ type: 'readyNextHand' })}>准备下一手 <small>{readyCount}/{liveCount}</small></button>
+              : <span className="poker-ready-count" role="status">{me?.readyForNextHand ? '已确认' : '下一手确认'} {readyCount}/{liveCount}</span>)}
+          </div>}
+        </div>
         <div className="poker-pot-summary"><small>{showSettlement ? '本手总池' : '底池'}</small><strong>{state.pot}</strong></div>
       </div>
       {showSettlement && settlement && (
-        <section className="poker-settlement" aria-label={`第 ${settlement.handNumber} 手结算`}>
+        <section id={settlementId} className="poker-settlement" popover="auto" role="dialog" aria-label={`第 ${settlement.handNumber} 手结算`}>
           <div className="poker-settlement-heading">
             <div><span>第 {settlement.handNumber} 手结算</span><h3>{settlement.reason === 'fold' ? `${pokerSeatName(settlement.winners[0]!, mySeat, members)} 收下底池` : `${settlement.winners.map((seat) => pokerSeatName(seat, mySeat, members)).join('、')} 摊牌获胜`}</h3></div>
-            <strong>{settlement.payouts.map((payout) => `${pokerSeatName(payout.seat, mySeat, members)} +${payout.amount}`).join(' · ')}</strong>
+            <button className="ui-button" type="button" popoverTarget={settlementId} popoverTargetAction="hide">关闭</button>
           </div>
+          <p className="poker-payout-summary">{settlement.payouts.map((payout) => `${pokerSeatName(payout.seat, mySeat, members)} +${payout.amount}`).join(' · ')}</p>
           {settlement.reason === 'fold' ? <p className="poker-fold-result">其他玩家均已弃牌，未弃牌玩家直接获得底池；未摊牌的手牌继续保密。</p> : (
             <div className="poker-showdown-list">
               {settlement.hands.map((hand) => {
@@ -573,7 +585,6 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           {state.phase === 'hand-complete' && <div className="poker-next-hand">
             <span>下一手确认 <b>{readyCount}/{liveCount}</b></span>
             {state.players.filter((player) => !player.eliminated).map((player) => <small className={player.readyForNextHand ? 'is-ready' : ''} key={player.seat}>{pokerSeatName(player.seat, mySeat, members)} · {player.readyForNextHand ? '已确认' : '等待确认'}</small>)}
-            {me?.availableActions.includes('readyNextHand') && <button type="button" disabled={!active} onClick={() => void onAction({ type: 'readyNextHand' })}>准备下一手</button>}
             {me?.readyForNextHand && <strong>已确认，等待其他玩家</strong>}
           </div>}
         </section>

@@ -91,8 +91,9 @@
 .splendor-count-inputs input, .splendor-count-inputs select { width: 100%; min-height: 44px; }
 .splendor-count-inputs input { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 8px; }
 .splendor-surface :is(select,summary,section):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.splendor-surface .splendor-round { color: var(--accent); font-size: 11px; white-space: nowrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.splendor-surface .splendor-round { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-size: 11px; white-space: nowrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: #d7be96; }
+.splendor-standings { position: fixed; inset: 0; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: var(--space-4); overflow: auto; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-dialog); }
 .splendor-standings p { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
 .splendor-help { margin-top: 10px; color: var(--muted); font-size: 13px; }.splendor-help summary { cursor: pointer; color: var(--accent); }
 @media (min-width: 960px) {

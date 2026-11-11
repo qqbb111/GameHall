@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { canAffordSplendorCard, gemColors, legalSplendorPayment, tokenColors, type GemColor, type SplendorCard, type SplendorView, type TokenColor, type TokenCounts } from '@gamehall/game-core';
 import type { CommandAck, GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import './splendor.css';
@@ -32,6 +32,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
   onAction: (action: GameActionCommand['action']) => Promise<CommandAck>;
 }) {
   const [selected, setSelected] = useState<SplendorCard | null>(null);
+  const standingsId = useId();
   const [blindTier, setBlindTier] = useState<1 | 2 | 3 | null>(null);
   const dialog = useRef<HTMLElement>(null);
   const forced = useRef<HTMLElement>(null);
@@ -112,7 +113,8 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
   return <section className="game-surface splendor-surface" aria-label="璀璨宝石对局">
     <div className="surface-title">
       <h2 aria-live="polite">{state.phase !== 'finished' && availability === undefined && !active ? '对局已暂停' : onlineGameHeading(state.phase === 'finished', '商会结算', availability, actionPending, state.turn === mySeat ? '轮到你行动' : `等待 ${name(state.turn)}`)}</h2>
-      <span className={`splendor-round ${state.finalRound ? 'is-final' : ''}`}>{state.finalRound ? '最后一轮' : '目标 15 分'}</span></div>
+      {state.result ? <button className="splendor-round" type="button" aria-haspopup="dialog" popoverTarget={standingsId}>本局分数</button>
+        : <span className={`splendor-round ${state.finalRound ? 'is-final' : ''}`}>{state.finalRound ? '最后一轮' : '目标 15 分'}</span>}</div>
 
     <div className="splendor-players">{state.players.map((player) => <details className={`splendor-player ${player.seat === state.turn ? 'is-current' : ''}`} key={player.seat}>
       <summary><span className="splendor-player-heading"><span>{name(player.seat)}{player.seat === mySeat ? '（你）' : ''}</span><strong>{player.score} 分 <span aria-hidden="true">⌄</span></strong></span>
@@ -194,7 +196,10 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
       {localError && <p className="splendor-error" role="alert">{localError}</p>}
     </section></div>}
     {localError && !selected && !blindTier && <p className="splendor-error" role="alert">{localError}</p>}
-    {state.result && <div className="splendor-standings" aria-label="本局分数">{state.result.standings.map((item) => <p key={item.seat}><strong>{name(item.seat)}</strong><span>{item.score} 分 · {item.purchasedCards} 张发展卡{state.result?.type === 'completed' && state.result.winners.includes(item.seat) ? ' · 获胜' : ''}</span></p>)}</div>}
+    {state.result && <section id={standingsId} className="splendor-standings" popover="auto" role="dialog" aria-label="本局分数">
+      <div className="splendor-tool-heading"><h3>本局分数</h3><button type="button" popoverTarget={standingsId} popoverTargetAction="hide">关闭</button></div>
+      {state.result.standings.map((item) => <p key={item.seat}><strong>{name(item.seat)}</strong><span>{item.score} 分 · {item.purchasedCards} 张发展卡{state.result?.type === 'completed' && state.result.winners.includes(item.seat) ? ' · 获胜' : ''}</span></p>)}
+    </section>}
     <details className="splendor-help"><summary>规则与线上约定</summary><p>每回合选择拿宝石、保留或购买。拿不同颜色时取三种，供应不足三种时可取一或两种可用颜色；同色取两枚时，拿取前供应必须至少四枚。</p>
       <p>购买的卡牌提供永久折扣和分数。黄金可替代任意颜色，即使你有该色宝石；保留牌最多三张，回合结束宝石最多十枚。贵族只看永久奖励，每回合最多获得一位。</p>
       <p>达到十五分后打完本轮，所有人行动次数相同；最高分获胜，同分时已购买卡牌较少者获胜，仍相同则共享胜利。</p>

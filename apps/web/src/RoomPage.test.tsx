@@ -17,6 +17,9 @@ const base = viewTwentyFourState(state, 1_000);
 
 const finishedViews = {
   gomoku: { ...createGomokuState(0), phase: 'finished', result: { type: 'win', winner: 0, reason: 'disconnect' } },
+  'connect-four': { ...createConnectFourState(0), phase: 'finished', result: { type: 'win', winner: 0, reason: 'resign' } },
+  reversi: { ...createReversiState(0), phase: 'finished', result: { type: 'win', winner: 0, reason: 'score' } },
+  'dots-and-boxes': { ...createDotsAndBoxesState(0), phase: 'finished', result: { type: 'win', winner: 0, reason: 'score' } },
   quoridor: { ...createQuoridorState(0), phase: 'finished', result: { type: 'win', winner: 0, reason: 'goal' }, legalMoves: [] },
   'twenty-four': { ...base, phase: 'finished', winner: 0, finishReason: 'score' },
 } as const;
@@ -27,6 +30,7 @@ const playableViews = {
   reversi: createReversiState(0),
   'dots-and-boxes': createDotsAndBoxesState(0),
   quoridor: quoridorDefinition.viewFor(createQuoridorState(0), 0, 0),
+  'twenty-four': base,
   splendor: splendorDefinition.viewFor(createSplendorState({ playerCount: 2 }), 0, 0),
   'texas-holdem': texasHoldemDefinition.viewFor(createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 }), 0, 0),
 };
@@ -104,7 +108,7 @@ describe('online game turn headings', () => {
     rendered.unmount();
   });
 
-  it.each(Object.keys(playableViews) as Array<keyof typeof playableViews>)('%s distinguishes turn, pause and lost connection', (gameId) => {
+  it.each((Object.keys(playableViews) as Array<keyof typeof playableViews>).filter((gameId) => gameId !== 'twenty-four'))('%s distinguishes turn, pause and lost connection', (gameId) => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
@@ -268,13 +272,19 @@ describe('RoomPage result copy', () => {
     const state = abortSplendorState(createSplendorState({ playerCount: 2 }), 'disconnect');
     client.game = { gameId: 'splendor', roomId: 'room', status: 'finished', version: 8, mySeat: 0, view: splendorDefinition.viewFor(state, 0, 0), serverTimeMs: 1000 };
     rendered.rerender(<RoomPage client={client} />);
-    expect(screen.getByRole('heading', { name: /中止.*不计胜负/ })).toBeInTheDocument();
-    expect(screen.getByLabelText('本局分数')).toHaveTextContent('0 分');
-    fireEvent.click(screen.getByRole('button', { name: '保留邀请码，返回等待区' }));
+    expect(screen.getByText(/中止.*不计胜负/, { selector: '.room-result-status' })).toHaveAttribute('role', 'status');
+    const standings = screen.getByLabelText('本局分数');
+    expect(standings).toHaveTextContent('0 分');
+    expect(standings).toHaveAttribute('popover', 'auto');
+    expect(screen.getByRole('button', { name: '本局分数' })).toHaveAttribute('popovertarget', standings.id);
+    const reopen = screen.getByRole('button', { name: '保留邀请码，返回等待区' });
+    expect(screen.getByRole('banner')).toContainElement(reopen);
+    fireEvent.click(reopen);
     await waitFor(() => expect(client.reopenRoom).toHaveBeenCalledTimes(1));
     client.room = { ...client.room!, mySeat: 1 };
     rendered.rerender(<RoomPage client={client} />);
     expect(screen.queryByRole('button', { name: '保留邀请码，返回等待区' })).not.toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('等待房主');
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -340,17 +350,23 @@ describe('RoomPage result copy', () => {
 
   it.each([
     ['gomoku', '五子棋对局'],
+    ['connect-four', '四子连线对局'],
+    ['reversi', '黑白棋对局'],
+    ['dots-and-boxes', '点格棋对局'],
     ['quoridor', '路墙棋对局'],
     ['twenty-four', '24点速度对决'],
-  ] as const)('%s 终局结算与棋盘同在舞台内', (gameId, surfaceLabel) => {
-    const rendered = render(<RoomPage client={finishedClient(gameId)} />);
-    const resultPanel = screen.getByRole('heading', { name: resultMessage(gameId, finishedClient(gameId).game!.view, 0)! }).closest('[role="status"]');
-    const stage = resultPanel?.closest('.game-stage');
-    expect(stage).toHaveClass('has-result');
-    expect(stage).toContainElement(screen.getByLabelText(surfaceLabel));
-    expect(resultPanel?.parentElement).toHaveClass('result-reveal');
-    expect(stage?.firstElementChild).toHaveClass('game-surface');
-    rendered.unmount();
+  ] as const)('%s 终局复用标题和顶部操作区，棋盘舞台保持原节点', (gameId, surfaceLabel) => {
+    const rendered = render(<RoomPage client={playableClient(gameId)} />);
+    const surface = screen.getByLabelText(surfaceLabel);
+    const stage = surface.closest('.game-stage');
+    const title = rendered.container.querySelector('.room-heading');
+    const finished = finishedClient(gameId);
+    rendered.rerender(<RoomPage client={finished} />);
+    expect(title).toContainElement(screen.getByText(resultMessage(gameId, finished.game!.view, 0)!));
+    expect(screen.getByLabelText(surfaceLabel)).toBe(surface);
+    expect(surface.closest('.game-stage')).toBe(stage);
+    expect(Array.from(stage!.children)).toEqual([surface]);
+    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: /再来一局/ }));
   });
 
   it('进入新房间时回到顶部并聚焦状态标题，后续快照不抢回焦点', () => {

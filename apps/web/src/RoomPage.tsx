@@ -1,10 +1,9 @@
 import { Check, Clipboard, DoorOpen, Flag, Link2, LoaderCircle, LogOut, RotateCcw, Send, ShieldCheck, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
-import { Reveal } from './motion-primitives';
 import { resultMessage } from './room-result';
 import { SplendorGame } from './SplendorGame';
 import { ConnectFourGame } from './ConnectFourGame';
@@ -71,6 +70,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmDialogRef = useRef<HTMLElement | null>(null);
   const roomHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const resultActionRef = useRef<HTMLButtonElement>(null);
+  const resultStatusRef = useRef<HTMLDivElement>(null);
   const [messageDraft, setMessageDraft] = useState('');
   const [pokerPresentationLocked, setPokerPresentationLocked] = useState(false);
   const messageListRef = useRef<HTMLDivElement | null>(null);
@@ -120,6 +121,12 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     pendingRef.current = pending;
   }, [pending]);
 
+  const restoreConfirmationFocus = useEffectEvent(() => {
+    const trigger = confirmTriggerRef.current;
+    const focusTarget = trigger?.isConnected ? trigger : resultActionRef.current ?? resultStatusRef.current;
+    focusTarget?.focus({ preventScroll: true });
+  });
+
   useEffect(() => {
     if (!confirmAction) return undefined;
     const previousOverflow = document.body.style.overflow;
@@ -139,7 +146,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
-      confirmTriggerRef.current?.focus();
+      restoreConfirmationFocus();
     };
   }, [confirmAction]);
 
@@ -298,12 +305,20 @@ export function RoomPage({ client }: { client: GameHallClient }) {
             <strong>GameHall</strong>
           </button>
           <div className="room-top-actions">
-            {(room.status === 'active' || room.status === 'paused') && !pokerBetweenHands && (
+            {result ? multiplayer ? isHost ? (
+              <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" aria-label="保留邀请码，返回等待区" disabled={pending || client.connection !== 'online'} onClick={() => void run(client.reopenRoom)}>
+                <RotateCcw size={18} aria-hidden="true" /><span>返回等待区</span>
+              </button>
+            ) : <span className="room-result-wait" title="等待房主返回等待区">等待房主</span> : room.members.length === 2 ? (
+              <button ref={resultActionRef} className={`ui-button room-top-action ${me?.rematchReady ? 'is-ready' : 'is-primary'}`} type="button" aria-pressed={Boolean(me?.rematchReady)} aria-label={`${me?.rematchReady ? '已同意再来一局' : '再来一局'}，同意人数 ${rematchCount}/2`} title="双方确认后自动交换阵营" disabled={pending || client.connection !== 'online'} onClick={() => void run(() => client.requestRematch(!me?.rematchReady))}>
+                <RotateCcw size={18} aria-hidden="true" /><span>{me?.rematchReady ? '已同意' : '再来一局'}</span><small>{rematchCount}/2</small>
+              </button>
+            ) : <span className="room-result-wait" title="好友已离开，本房间无法复赛。">无法复赛</span> : (room.status === 'active' || room.status === 'paused') && !pokerBetweenHands && (
               <button className="ui-button is-quiet room-top-action is-resign" type="button" onClick={(event) => openConfirmation('resign', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="认输">
                 <Flag size={18} /><span>认输</span>
               </button>
             )}
-            <button className="ui-button room-top-action" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间">
+            <button className="ui-button room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间">
               <DoorOpen size={18} /><span>离开房间</span>
             </button>
           </div>
@@ -316,9 +331,10 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       <main className="room-layout">
         <section className="room-main">
           <div className="room-heading">
-            <div>
+            <div className="room-heading-title">
               {room.status === 'waiting' && <span>{gameNames[room.gameId]}</span>}
-              <h1 ref={roomHeadingRef} tabIndex={-1}>{room.status === 'waiting' ? statusText : gameNames[room.gameId]}</h1>
+              <h1 ref={roomHeadingRef} className={result ? 'sr-only' : undefined} tabIndex={-1}>{room.status === 'waiting' ? statusText : gameNames[room.gameId]}</h1>
+              <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>
             </div>
             <div className="invite-code" aria-label={`房间邀请码 ${room.code}`}>
               <small>房间邀请码</small><strong>{room.code}</strong>
@@ -362,7 +378,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           ) : null}
 
           {game && room.status !== 'waiting' && (
-            <div key={room.roomId} className={`game-stage ${result ? 'has-result' : ''}`}>
+            <div key={room.roomId} className="game-stage">
               {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'gomoku' && <GomokuGame state={game.view as GomokuState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'connect-four' && <ConnectFourGame state={game.view as ConnectFourState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
@@ -371,24 +387,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               {room.gameId === 'quoridor' && <QuoridorGame state={game.view as QuoridorView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'twenty-four' && <TwentyFourGame state={game.view as TwentyFourView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} serverNowMs={gameClockNow} onAction={submitRoomGameAction} />}
               {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={game.version} state={game.view as TexasHoldemView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} onPresentationLockChange={setPokerPresentationLocked} availability={availability} actionPending={gameActionPending} />}
-              {result && (
-                <Reveal className="result-reveal" distance={4} key={result}>
-                  <div className="result-panel" role="status">
-                    <h2>{result}</h2>
-                    {multiplayer ? <><p>返回等待区后可继续邀请好友，所有人重新准备。</p>{isHost ? <button className="ui-button is-primary" type="button" disabled={pending || client.connection !== 'online'} onClick={() => void run(client.reopenRoom)}><RotateCcw size={19} /> 保留邀请码，返回等待区</button> : <small>等待房主返回等待区</small>}</> : room.members.length === 2 ? (
-                      <>
-                        <div className="rematch-spark">
-                          <button type="button" className={`ui-button ${me?.rematchReady ? 'is-ready' : 'is-primary'}`} disabled={pending || client.connection !== 'online'} onClick={() => void run(() => client.requestRematch(!me?.rematchReady))} aria-pressed={Boolean(me?.rematchReady)}>
-                            <RotateCcw size={19} />
-                            <span><strong>{me?.rematchReady ? '已同意再来一局' : '再来一局'}</strong><small>同意人数 {rematchCount}/2</small></span>
-                          </button>
-                        </div>
-                        <small>双方确认后自动交换阵营</small>
-                      </>
-                    ) : <small>好友已离开，本房间无法复赛。</small>}
-                  </div>
-                </Reveal>
-              )}
             </div>
           )}
         </section>
