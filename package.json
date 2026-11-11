@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @gamehall/web --filter @gamehall/server dev",
     "dev:web": "pnpm --filter @gamehall/web dev",
+    "deploy:temp": "node scripts/deploy-temp.mjs",
+    "test:deploy": "node --test scripts/deploy-temp.test.mjs",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
@@ -18,7 +20,7 @@
     "verify:web": "pnpm --filter @gamehall/web lint && pnpm --filter @gamehall/web typecheck && pnpm --filter @gamehall/web test && pnpm --filter @gamehall/web build",
     "verify:core": "pnpm --filter @gamehall/game-core lint && pnpm --filter @gamehall/game-core typecheck && pnpm --filter @gamehall/game-core test && pnpm --filter @gamehall/game-core build",
     "verify:server": "pnpm --filter @gamehall/server lint && pnpm --filter @gamehall/server typecheck && pnpm --filter @gamehall/server test && pnpm --filter @gamehall/server test:integration && pnpm --filter @gamehall/server build",
-    "verify:full": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:integration && pnpm build && pnpm smoke:load",
+    "verify:full": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:integration && pnpm build && pnpm test:deploy && pnpm smoke:load",
     "migrate": "pnpm --filter @gamehall/server migrate"
   }
 }

@@ -289,13 +289,14 @@ Express / Socket.IO 服务
 | `python scripts/verify_local_fonts.py` | 检查本地 WOFF2、可变字重、界面字集与字体许可；需要 [字体工具](docs/assets/local-fonts.md) |
 | `pnpm verify:core` | 游戏规则核心 lint、类型检查、测试和构建 |
 | `pnpm verify:server` | 服务端、数据库、Socket.IO、集成测试和构建 |
+| `pnpm test:deploy` | 临时部署冒烟测试，先运行 `pnpm build` |
 | `pnpm verify:full` | 完整交付门禁，与 CI 使用同一入口 |
 
 ```bash
 pnpm verify:full
 ```
 
-完整门禁依次覆盖 lint、typecheck、单元测试、真实 HTTP / Socket.IO 集成测试、生产构建和负载冒烟。
+完整门禁依次覆盖 lint、typecheck、单元测试、真实 HTTP / Socket.IO 集成测试、生产构建、临时部署冒烟和负载冒烟。
 CI 在 Ubuntu 与 Windows 各自运行同一条 `pnpm verify:full`，均使用 Node 24.15.0 与 pnpm 11.19.0；一个平台失败时，另一平台继续完成以保留诊断结果。
 
 - **集成测试**：八款游戏、房间边界、重复与过期动作、断线与重启恢复、房间消息、房主交接、多人对局和房间重开。
@@ -383,6 +384,29 @@ Web 测试最多并行使用 4 个 worker，测试文件彼此隔离，避免同
 璀璨宝石基础规则参考 [官方规则书](https://cdn.svc.asmodee.net/production-spacecowboys/uploads/2025/10/SCSPL01EN_SPLENDOR_RULES_LIGHT.pdf)；卡牌和贵族数据在测试中以仓库内固定数据为准。
 
 ## 部署
+
+### 临时试玩
+
+在装好 Node.js 和 pnpm 的机器上，从项目根目录运行：
+
+```bash
+pnpm deploy:temp
+```
+
+脚本按锁文件安装依赖、构建项目，并在 <http://127.0.0.1:3000> 提供大厅和好友房。终端会显示访问地址；按 Ctrl+C 停止。每次启动都使用独立的临时 SQLite 数据库，正常退出时会删除这次试玩的房间与对局数据。
+
+| 使用场景 | 命令 |
+| --- | --- |
+| 同一局域网的朋友一起玩 | `pnpm deploy:temp --lan 192.168.1.20` |
+| 默认端口被占用 | `pnpm deploy:temp --port 8080` |
+| 源码未改动，复用上一次构建 | `pnpm deploy:temp --skip-build` |
+| 已有 HTTPS 反向代理，给外网朋友试玩 | `pnpm deploy:temp --public-origin https://play.example.com` |
+
+局域网模式中，将 `192.168.1.20` 替换为这台机器的局域网 IPv4（Windows 可用 `ipconfig` 查看）。朋友打开终端给出的 `http://<局域网 IP>:3000`，或直接打开你分享的房间链接。如果打不开，检查双方是否在同一局域网，以及主机防火墙是否允许所选端口。
+
+外网模式需要已有域名和 HTTPS 反向代理。将 HTTP 和 WebSocket 流量都转发到脚本显示的本地地址，例如 `http://127.0.0.1:3000`。反向代理应覆盖客户端提供的 `X-Forwarded-For` 和 `X-Forwarded-Proto`，再分享 HTTPS 链接。没有反向代理时，可使用下面的 Render 配置。可访问 `/healthz` 查看服务状态。
+
+### Render
 
 项目提供 [`render.yaml`](render.yaml) 作为 Render 单实例 Web Service 配置。部署后可用 `/healthz` 检查服务状态。
 

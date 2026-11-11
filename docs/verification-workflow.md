@@ -41,6 +41,7 @@
 | Server、房间、数据库 | 对应 unit test | `pnpm verify:server` |
 | Socket、重连、跨层流程 | 精确回归测试 | unit test 与 integration test |
 | 性能或连接规模 | 相关 integration test | server build；最终门禁包含 smoke-load |
+| 临时部署脚本 | `pnpm deploy:temp --help` | `pnpm build`、`pnpm test:deploy` |
 
 一个 commit 只运行受影响范围的验证。一个交付批次全部完成后，再运行一次：
 
@@ -53,7 +54,7 @@ Server 集成测试在 Windows 使用 Vitest `forks` 进程隔离，其他平台
 pnpm verify:full
 ```
 
-该命令依次运行 lint、typecheck、单元测试、集成测试、production build 和负载冒烟，并与 CI 使用同一入口。
+该命令依次运行 lint、typecheck、单元测试、集成测试、生产构建、临时部署冒烟和负载冒烟，并与 CI 使用同一入口。
 CI 使用 Ubuntu/Windows 矩阵；两个系统固定 Node 24.15.0、pnpm 11.19.0，各自执行原样 `pnpm verify:full`。矩阵关闭 fail-fast，保留两个平台的完整结果，单个 job 超时仍为 15 分钟。工作流变更需静态检查 YAML 结构、矩阵值及运行命令；发布后再确认两个 runner 的实际结果。
 
 ## 失败交接
