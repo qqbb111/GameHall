@@ -1,0 +1,53 @@
+import { CircleHelp, X } from 'lucide-react';
+import { useId, useRef } from 'react';
+import type { GameId } from '@gamehall/protocol';
+import { games } from './games';
+import type { PracticeGameId } from './solo-navigation';
+
+type GuideGame = GameId | PracticeGameId;
+
+const dropControls = '点击列或棋盘投放。键盘用左右方向键选列，Enter 或空格投放。';
+const controls: Record<GuideGame, string> = {
+  gomoku: '点击交叉点落子，或用方向键选点、Enter 或空格落子。金色圆点标记最近一步。',
+  'connect-four': dropControls,
+  'connect-four-puzzles': dropControls,
+  reversi: '高亮圆点是合法落点。点击落子，或用方向键选格、Enter 或空格落子。没有合法落点时自动跳过。',
+  'dots-and-boxes': '点击空边，或用方向键选边、Enter 或空格画边。一次封住两个格子得 2 分。',
+  quoridor: '选择移动棋子、放置横墙或放置竖墙，再点高亮位置。也可用方向键选择，按 Enter 或空格确认。',
+  'twenty-four': '依次点数字、运算符、另一数字，合并到 24 后提交。也可切换到键盘输入。',
+  'texas-holdem': '轮到你时可过牌、跟注或弃牌。加注时先选筹码，再确认投入。本手结束后由仍在牌局的玩家准备下一手。',
+  splendor: '选择拿取方式，再点宝石确认。不同色取三种，供应不足时取所有可用颜色；同色需至少有四枚。点发展卡可购买或保留，黄金可代替任意颜色。',
+  sokoban: '用 WASD 或方向键移动，也可点击方向按钮。箱子只能推。',
+  'lights-out': '点击灯格会翻转自身和相邻的上下左右。也可用方向键选格、Enter 或空格翻转。',
+};
+
+const practiceGuides: Partial<Record<GuideGame, { name: string; rules: string }>> = {
+  'twenty-four': { name: '24 点练习', rules: '用四张牌各一次算出 24。每组 10 题，可不限时练习或进行 60 秒挑战。' },
+  'connect-four-puzzles': { name: '四子连线残局', rules: '根据当前关卡目标落子，可以先看提示再决定走法。' },
+  sokoban: { name: '推箱子', rules: '把所有箱子推到目标上，完成当前关卡。' },
+  'lights-out': { name: '连灯解谜', rules: '让棋盘上的所有灯都熄灭。' },
+};
+
+export function GameGuide({ gameId, practice = false }: { gameId: GuideGame; practice?: boolean }) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const game = (practice ? practiceGuides[gameId] : undefined) ?? games.find((entry) => entry.id === gameId);
+  return <>
+    <button className="ui-button is-quiet game-guide-trigger" type="button" aria-label="玩法规则" title="玩法规则" aria-haspopup="dialog" aria-controls={id} onClick={() => dialog.current?.showModal()}>
+      <CircleHelp size={18} aria-hidden="true" />
+    </button>
+    <dialog ref={dialog} id={id} className="ui-dialog game-guide-dialog" aria-labelledby={`${id}-title`} onClick={(event) => {
+      if (event.target === event.currentTarget) event.currentTarget.close();
+    }}>
+      <div className="game-guide-content">
+        <h2 id={`${id}-title`}>{game?.name}玩法</h2>
+        <button className="ui-button is-quiet ui-dialog-close" type="button" aria-label="关闭玩法规则" onClick={() => dialog.current?.close()}>
+          <X size={18} aria-hidden="true" />
+        </button>
+        <p>{game?.rules}</p>
+        <h3>操作</h3>
+        <p>{controls[gameId]}</p>
+      </div>
+    </dialog>
+  </>;
+}

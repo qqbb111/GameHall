@@ -442,7 +442,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
   const answer = progress?.answers[progress.index];
   const canOperate = !!progress && running && !conflict && progress.phase !== 'finished';
   return <main className="practice-shell solo-shell twenty-four-practice">
-    <PracticeHeader title="24 点 · 单人练习" onBack={exit} backLabel={recoveredRoom && booted ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
+    <PracticeHeader gameId="twenty-four" title="24 点 · 单人练习" onBack={exit} backLabel={recoveredRoom && booted ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
     {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
     {!booted ? <section className="solo-setup"><p role="status">正在读取上次练习…</p></section> : <>
       {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}

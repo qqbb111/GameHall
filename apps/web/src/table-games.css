@@ -1,13 +1,7 @@
 .turn-stone { width: 33px; height: 33px; border-radius: 50%; }
 .turn-stone.black { background: radial-gradient(circle at 32% 27%, #4a514c, #0d1210 62%); box-shadow: 0 4px 10px #0008; }
 .turn-stone.white { background: radial-gradient(circle at 32% 27%, #fff, #d9d2c3 68%); box-shadow: 0 4px 10px #0006; }
-.board-scroll { width: 100%; max-width: 100%; overflow: visible; }
 .gomoku-surface { --gomoku-board-width: min(100%, clamp(280px, calc(100dvh - 215px - var(--room-board-reserve, 0px)), 540px)); min-width: 0; }
-.gomoku-view-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); width: var(--gomoku-board-width); margin: -6px auto var(--space-1); }
-.gomoku-view-controls .ui-choice-grid { --choice-min: 72px; width: min(100%, 172px); }
-.gomoku-surface .board-scroll { max-width: 100%; overflow: hidden; }
-.gomoku-surface .board-scroll.is-zoomed { max-height: min(70dvh, 600px); overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
-.gomoku-surface .board-scroll.is-zoomed .gomoku-board { width: 720px; min-width: 720px; max-width: none; height: 720px; margin: 0; }
 .gomoku-board { --gomoku-padding: clamp(9px, 2.9%, 16px); width: var(--gomoku-board-width); aspect-ratio: 1; margin: 0 auto; padding: var(--gomoku-padding); display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: repeat(15, minmax(0, 1fr)); position: relative; border: 3px solid #7b5830; border-radius: 3px; background: linear-gradient(125deg, #cfaa6d, #bd9154 68%, #b18149); box-shadow: inset 0 0 0 1px #ffebc13f, 0 4px 12px #5338212e; }
 .gomoku-cell { min-width: 0; min-height: 0; position: relative; z-index: 2; appearance: none; border: 0; padding: 0; background: transparent; }
 .gomoku-cell.is-playable:hover, .gomoku-cell:focus-visible { background: radial-gradient(circle, rgba(45,42,32,.22) 0 31%, transparent 33%); }
@@ -47,11 +41,10 @@
 .wall-slot.is-legal:hover::before, .wall-slot.is-legal:focus-visible::before { transform: translate(-50%, -50%) scale(1.16); background: rgba(244,203,109,.92); box-shadow: 0 0 0 5px rgba(244,203,109,.12); }
 .wall-slot.is-legal:hover::after, .wall-slot.is-legal:focus-visible::after { opacity: 1; }
 @media (min-width: 960px) {
-  .quoridor-surface { display: grid; grid-template-columns: minmax(0, 1fr) minmax(138px, 166px); grid-template-rows: auto auto 1fr; align-items: start; gap: var(--space-2); }
+  .quoridor-surface { display: grid; grid-template-columns: minmax(0, 1fr) minmax(138px, 166px); grid-template-rows: auto 1fr; align-items: start; gap: var(--space-2); }
   .quoridor-surface > .surface-title { grid-column: 1 / -1; margin: 0; }
   .quoridor-surface > .quoridor-tools { grid-area: 2 / 2; grid-template-columns: minmax(0, 1fr); margin: 0; }
-  .quoridor-surface > .quoridor-wrap { grid-area: 2 / 1 / span 2; }
-  .quoridor-surface > .board-help { grid-area: 3 / 2; margin: 0; }
+  .quoridor-surface > .quoridor-wrap { grid-area: 2 / 1; }
 }
 
 .score-title { align-items: flex-end; }
@@ -218,8 +211,6 @@
   .expression-row { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 360px) {
-  .gomoku-view-controls { flex-direction: column; align-items: stretch; }
-  .gomoku-view-controls .ui-choice-grid { width: 100%; }
   .quoridor-tools { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width:620px) {

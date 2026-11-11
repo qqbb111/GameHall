@@ -74,6 +74,5 @@ export function DotsAndBoxesGame({ state, mySeat, active, onAction, opponentLabe
         data-grid-index={index} tabIndex={mine && !busy && index === currentFocus ? 0 : -1} onFocus={() => setFocusIndex(index)} onKeyDown={(event) => arrow(event, index)}
         onClick={() => void draw(orientation, row, col)}><i /></button>;
     })}</div>
-    <details className="board-help"><summary>操作说明</summary><p>点击空边，或用 Tab 进入棋盘后用方向键选边、按 Enter/空格画边。画出一个格子的第四条边即可得 1 分，并继续行动；一次封住两个格子得 2 分。24 条边画完后分高者获胜。</p></details>
   </section>;
 }

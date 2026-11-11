@@ -97,7 +97,6 @@
 .splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: var(--warning-line); }
 .splendor-standings { position: fixed; inset: 0; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: var(--space-4); overflow: auto; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-dialog); }
 .splendor-standings p { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
-.splendor-help { margin-top: 10px; color: var(--muted); font-size: 13px; }.splendor-help summary { cursor: pointer; color: var(--accent); }
 @media (min-width: 960px) {
   .splendor-players { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .splendor-play { grid-template-columns: minmax(0, 1.4fr) minmax(230px, 1fr); }

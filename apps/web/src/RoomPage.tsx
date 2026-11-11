@@ -9,7 +9,8 @@ import { SplendorGame } from './SplendorGame';
 import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
-import { gameNames, games } from './games';
+import { gameNames } from './games';
+import { GameGuide } from './GameGuide';
 import type { OnlineGameAvailability } from './online-game-heading';
 import { ThemeToggle } from './Theme';
 
@@ -77,6 +78,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const [pokerPresentationLocked, setPokerPresentationLocked] = useState(false);
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const followMessagesRef = useRef(true);
+  const newestMessageId = client.messages.at(-1)?.messageId;
   const [expandRoomNotes] = useState(() => window.innerWidth >= 960);
   const [now, setNow] = useState(room?.serverTimeMs ?? 0);
   const [gameClockNow, setGameClockNow] = useState(room?.serverTimeMs ?? 0);
@@ -98,6 +100,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
 
   useEffect(() => {
     if (!room?.roomId) return;
+    followMessagesRef.current = true;
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
     roomHeadingRef.current?.focus({ preventScroll: true });
@@ -159,7 +162,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     if (!followMessagesRef.current) return;
     const list = messageListRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [client.messages.length]);
+  }, [client.messages.length, newestMessageId, room?.roomId]);
 
   const me = room?.members.find((member) => member.seat === room.mySeat);
   const opponent = room?.members.find((member) => member.seat !== room.mySeat);
@@ -204,7 +207,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
 
   if (!room) return null;
   const currentRoom = room;
-  const gameInfo = games.find((candidate) => candidate.id === room.gameId);
   const isHost = room.mySeat === room.hostSeat;
   const hostStartLabel = starting ? '正在开局…' : client.connection !== 'online' ? '等待连接恢复' : room.members.length < 2 ? '等待好友加入'
     : room.members.some((member) => !member.online) ? '等待成员上线'
@@ -324,7 +326,10 @@ export function RoomPage({ client }: { client: GameHallClient }) {
             </button>
           </div>
         </div>
-        <ThemeToggle />
+        <div className="room-utilities">
+          <GameGuide key={room.roomId} gameId={room.gameId} />
+          <ThemeToggle />
+        </div>
         <div className={`connection-badge is-${client.connection}`} aria-live="polite">
           {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
         </div>
@@ -436,9 +441,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               </div>
               <small aria-live="polite">{countVisibleCharacters(messageDraft)} / 100</small>
             </form>
-          </details>
-          <details className="room-rules-note" open={expandRoomNotes}>
-            <summary className="sidebar-title"><span>{gameNames[room.gameId]}怎么玩</span></summary><p>{gameInfo?.rules}</p>
           </details>
         </aside>
       </main>

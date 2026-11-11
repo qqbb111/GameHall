@@ -11,6 +11,7 @@
 .room-topbar-left { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .room-brand-button { min-height: 44px; padding: 0; border: 0; background: transparent; }
 .room-top-actions { display: flex; align-items: center; gap: var(--space-1); }
+.room-utilities { display: flex; flex: none; align-items: center; gap: var(--space-1); }
 .room-top-action { white-space: nowrap; }
 .room-top-action small { font-size: .76rem; font-variant-numeric: tabular-nums; }
 .room-top-action.is-ready { border-color: var(--line-selected); background: var(--surface-green); }
@@ -114,8 +115,7 @@
 .room-sidebar > details[open] { padding-bottom: var(--space-3); }
 .sidebar-title { padding-block: 13px; font-weight: 700; font-size: .88rem; }
 .sidebar-title small { float: right; color: var(--muted); font-weight: 500; font-size: .7rem; }
-.room-rules-note p { margin: 0; color: var(--muted); font-size: .83rem; line-height: 1.65; }
-.message-list { display: grid; align-content: start; gap: var(--space-2); min-height: 78px; max-height: min(33vh, 250px); padding: 3px 3px 3px 0; overflow-y: auto; overscroll-behavior: contain; }
+.message-list { display: grid; align-content: start; gap: var(--space-2); block-size: clamp(78px, 24dvh, 220px); padding: 3px 3px 3px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .message-empty { margin: 4px 0; color: var(--muted); font-size: .8rem; }
 .room-message { display: grid; justify-items: start; gap: 3px; min-width: 0; }
 .room-message.is-mine { justify-items: end; }
@@ -168,4 +168,8 @@
   .room-top-action { gap: 4px; padding-inline: 6px; }
   .room-top-action:is(.is-primary, .is-ready) > svg { display: none; }
   .waiting-seats { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .room-topbar .brand strong { display: none; }
+  .room-topbar .connection-badge { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

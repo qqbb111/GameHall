@@ -44,6 +44,6 @@ export function ReversiGame({ state, mySeat, active, onAction, opponentLabel = '
         {cell !== null ? <i className={cell === state.blackPlayer ? 'black' : 'white'} /> : mine && legal.has(index) ? <i className="legal-hint" /> : null}
       </button>;
     })}</div>
-    <details className="board-help"><summary>操作说明</summary><p id="reversi-help">高亮圆点是合法落子点。点击落子，或用方向键移动焦点、Enter/空格落子。横、竖、斜夹住的对方棋子全部翻面；无合法步自动跳过，双方都无步或满盘时棋子多者获胜。</p></details>
+    <p id="reversi-help" className="sr-only">方向键移动焦点，Enter 或空格落子。</p>
   </section>;
 }

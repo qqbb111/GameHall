@@ -386,18 +386,36 @@ describe('RoomPage result copy', () => {
     expect(heading).toHaveFocus();
   });
 
-  it('空闲房间不启动时钟，侧栏展示当前玩法规则', () => {
+  it('空闲房间不启动时钟，规则与操作由顶栏的同一个浮层提供', () => {
     const interval = vi.spyOn(window, 'setInterval');
     const client = finishedClient('gomoku');
     client.room = { ...client.room!, status: 'waiting' };
     client.game = null;
     render(<RoomPage client={client} />);
     expect(interval.mock.calls.some(([, delay]) => delay === 200 || delay === 1_000)).toBe(false);
-    expect(screen.getByText('五子棋怎么玩')).toBeInTheDocument();
-    expect(screen.getByText(/先将五枚己方棋子/)).toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: '玩法规则' });
+    const guide = screen.getByLabelText<HTMLDialogElement>('五子棋玩法', { selector: 'dialog' });
+    expect(trigger.closest('header')).not.toBeNull();
+    expect(trigger).toHaveAttribute('aria-controls', guide.id);
+    expect(guide).not.toHaveAttribute('open');
+    expect(guide).toHaveTextContent('先将五枚己方棋子');
+    expect(guide).toHaveTextContent('点击交叉点落子');
+    // jsdom does not implement the browser's modal dialog lifecycle.
+    guide.showModal = () => { guide.setAttribute('open', ''); };
+    guide.close = () => { guide.removeAttribute('open'); };
+    fireEvent.click(trigger);
+    expect(guide).toHaveAttribute('open');
+    fireEvent.click(screen.getByText('操作'));
+    expect(guide).toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button', { name: '关闭玩法规则' }));
+    expect(guide).not.toHaveAttribute('open');
+    fireEvent.click(trigger);
+    fireEvent.click(guide);
+    expect(guide).not.toHaveAttribute('open');
+    expect(screen.queryByText('五子棋怎么玩')).not.toBeInTheDocument();
   });
 
-  it('成员加入时保持原等待区，手机默认折叠消息和规则', () => {
+  it('成员加入时保持原等待区，手机默认折叠消息并保留规则入口', () => {
     vi.stubGlobal('innerWidth', 390);
     try {
       const client = finishedClient('gomoku');
@@ -407,9 +425,8 @@ describe('RoomPage result copy', () => {
       const { rerender } = render(<RoomPage client={client} />);
       const waiting = screen.getByRole('region', { name: '把邀请链接发给好友' });
       const messages = screen.getByText('房间消息').closest('details');
-      const rules = screen.getByText('五子棋怎么玩').closest('details');
       expect(messages).not.toHaveAttribute('open');
-      expect(rules).not.toHaveAttribute('open');
+      expect(screen.getByRole('button', { name: '玩法规则' })).toBeInTheDocument();
       client.room = { ...client.room, members: [{ ...host!, ready: false }, { ...guest!, ready: false }] };
       rerender(<RoomPage client={client} />);
       expect(screen.getByRole('region', { name: '两位玩家已经到齐' })).toBe(waiting);
@@ -417,6 +434,32 @@ describe('RoomPage result copy', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('聊天新消息只跟随记录区，回看时不拉走当前位置', () => {
+    const client = playableClient('quoridor');
+    const { rerender } = render(<RoomPage client={client} />);
+    const log = screen.getByLabelText('房间消息记录');
+    const input = screen.getByLabelText('发一条消息');
+    const first = { messageId: 'first', roomId: 'room', seat: 1 as const, nickname: '好友', content: '👍', sentAtMs: 1_000 };
+    let contentHeight = 240;
+    Object.defineProperties(log, { clientHeight: { value: 140 }, scrollHeight: { get: () => contentHeight } });
+    client.messages = [first];
+    rerender(<RoomPage client={client} />);
+    expect(log.scrollTop).toBe(240);
+    expect(screen.getByLabelText('发一条消息')).toBe(input);
+    contentHeight = 265;
+    client.messages = [{ ...first, messageId: 'replacement' }];
+    rerender(<RoomPage client={client} />);
+    expect(log.scrollTop).toBe(265);
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+    contentHeight = 310;
+    client.messages = [...client.messages, { ...first, messageId: 'second', content: '👏' }];
+    rerender(<RoomPage client={client} />);
+    expect(screen.getByLabelText('房间消息记录')).toBe(log);
+    expect(log).toHaveTextContent('👏');
+    expect(log.scrollTop).toBe(0);
   });
 
   it('德州扑克多人等待区提示由房主开局', () => {

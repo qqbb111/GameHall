@@ -238,7 +238,7 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
 
   return <>
     <main ref={shellRef} className="practice-shell">
-      <PracticeHeader title="连灯解谜 · 十二关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
+      <PracticeHeader gameId="lights-out" title="连灯解谜 · 十二关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
       {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
       <div className="practice-layout">
@@ -258,7 +258,6 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
             <div className="practice-stats"><span>亮灯 <strong>{remaining}</strong></span><span>点击 <strong>{attempt.history.length}</strong></span><span>本关最佳 <strong>{best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</strong></span></div>
             {solved && <p className="lights-result" role="status"><strong>{levelIndex === 11 && allCompleted ? '十二关都已通关！' : '本关灯光已熄灭！'}</strong><span>你点击了 {attempt.history.length} 次。{levelIndex === 11 ? '可以重试挑战，或从第一关再玩。' : '可手动选择下一关，也可以重试。'}</span></p>}
             {feedback && <p className="lights-feedback" role="status">{feedback}</p>}
-            <details className="practice-help"><summary>玩法规则</summary><p>点击灯格会翻转自身和相邻的上下左右。让所有灯都熄灭。也可以用方向键选格、Enter / 空格翻转。</p></details>
           </div>
         </section>
       </div>

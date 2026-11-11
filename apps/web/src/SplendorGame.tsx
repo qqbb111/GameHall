@@ -200,11 +200,6 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
       <div className="splendor-tool-heading"><h3>本局分数</h3><button type="button" popoverTarget={standingsId} popoverTargetAction="hide">关闭</button></div>
       {state.result.standings.map((item) => <p key={item.seat}><strong>{name(item.seat)}</strong><span>{item.score} 分 · {item.purchasedCards} 张发展卡{state.result?.type === 'completed' && state.result.winners.includes(item.seat) ? ' · 获胜' : ''}</span></p>)}
     </section>}
-    <details className="splendor-help"><summary>规则与线上约定</summary><p>每回合选择拿宝石、保留或购买。拿不同颜色时取三种，供应不足三种时可取一或两种可用颜色；同色取两枚时，拿取前供应必须至少四枚。</p>
-      <p>购买的卡牌提供永久折扣和分数。黄金可替代任意颜色，即使你有该色宝石；保留牌最多三张，回合结束宝石最多十枚。贵族只看永久奖励，每回合最多获得一位。</p>
-      <p>达到十五分后打完本轮，所有人行动次数相同；最高分获胜，同分时已购买卡牌较少者获胜，仍相同则共享胜利。</p>
-      <p>线上约定：随机首家，不设回合计时；断线暂停，六十秒未恢复或有人认输、离开则中止且不计胜负。服务重启提供十分钟恢复窗口。只有无合法行动才可跳过，全员连续无合法行动则中止。房主可保留邀请码返回等待区再开。</p>
-    </details>
     {state.phase !== 'finished' && <nav className="splendor-mobile-actions" aria-label="桌面快捷操作"><span>{availability === undefined && !active ? '对局暂停' : onlineGameHeading(false, '', availability, actionPending, state.turn === mySeat ? '轮到你' : '等待好友')}</span>
       <button type="button" onClick={() => { const target = state.phase === 'action' ? supply : forced; target.current?.focus({ preventScroll: true }); target.current?.scrollIntoView({ block: 'center', behavior: 'instant' }); }}>{state.phase === 'action' ? '拿取宝石' : '必选操作'}</button>
       <button type="button" onClick={() => { if (personal.current) personal.current.open = true; personalSummary.current?.focus({ preventScroll: true }); personal.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }}>我的商会</button></nav>}

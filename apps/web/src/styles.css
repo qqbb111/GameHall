@@ -151,6 +151,7 @@ h1, h2, h3, h4 { font-family: var(--font-heading); }
 .ui-button.is-danger:hover:not(:disabled) { background: var(--danger-hover); }
 .theme-toggle { flex: none; min-width: 44px; padding-inline: 0; }
 .theme-toggle.has-label { padding-inline: var(--space-2); }
+.game-guide-trigger { flex: none; width: 44px; padding-inline: 0; }
 .ui-choice-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--choice-min, 112px)), 1fr));
@@ -215,6 +216,8 @@ h1, h2, h3, h4 { font-family: var(--font-heading); }
 .surface-title span { color: var(--muted); font-size: .79rem; }
 .surface-title h2 { margin: 2px 0 0; font-size: clamp(1.1rem, 2.5vw, 1.38rem); line-height: 1.3; }
 
-.board-help { margin-top: var(--space-3); border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
-.board-help summary { min-height: 44px; padding-block: 12px; }
-.board-help p { margin: 0; line-height: 1.55; }
+.game-guide-dialog { position: fixed; inset: 0; width: min(440px, calc(100% - 32px)); margin: auto; padding: 0; }
+.game-guide-dialog::backdrop { background: #1d29275c; }
+.game-guide-content { padding: clamp(20px, 5vw, 32px); }
+.game-guide-dialog h3 { margin: var(--space-4) 0 var(--space-1); font: 700 .88rem var(--font-heading); }
+.game-guide-dialog p { margin: 0; color: var(--muted); font-size: .9rem; }

@@ -876,7 +876,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
         : `方格第 ${Math.floor((index - 24) / 3) + 1} 行第 ${(index - 24) % 3 + 1} 列`).join('、')
     : differentCells.map((index) => `第 ${Math.floor(index / previewColumns) + 1} 行第 ${index % previewColumns + 1} 列`).join('、');
   return <><main className="practice-shell solo-shell" ref={shellRef}>
-    <PracticeHeader title={`与电脑练习 · ${name}`} onBack={exit} backLabel={recoveredRoom && boot ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
+    <PracticeHeader gameId={gameId} title={`与电脑练习 · ${name}`} onBack={exit} backLabel={recoveredRoom && boot ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
     {!boot ? <section className="solo-setup" aria-label="读取练习"><p role="status">正在读取上次练习…</p></section> : <>
     {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
     {saveNotice && !state && <p className="solo-save-note" role="status">{saveNotice}</p>}

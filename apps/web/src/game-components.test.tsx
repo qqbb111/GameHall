@@ -52,45 +52,26 @@ describe('game components', () => {
     expect(screen.getByText(/方向键移动焦点/)).toHaveClass('sr-only');
   });
 
-  it('五子棋全盘与放大定位只滚棋盘视窗，不落子、不改棋局或键盘入口', () => {
+  it('五子棋直接展示全盘，快照更新时保留棋盘节点及键盘入口', () => {
     const onAction = vi.fn();
     const initial = createGomokuState(0);
-    const move = applyGomokuAction(initial, 0, { type: 'place', row: 8, col: 9 });
-    if (!move.ok) throw new Error('bad fixture');
-    const original = JSON.stringify(move.state);
-    const { container, rerender } = render(<GomokuGame state={move.state} mySeat={0} active onAction={onAction} />);
+    const { rerender } = render(<GomokuGame state={initial} mySeat={0} active onAction={onAction} />);
     const board = screen.getByRole('grid', { name: '15乘15五子棋棋盘' });
-    const viewport = container.querySelector<HTMLElement>('.board-scroll')!;
-    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ width: 720, height: 720 } as DOMRect);
-    Object.defineProperties(viewport, { clientWidth: { configurable: true, value: 320 }, clientHeight: { configurable: true, value: 300 } });
+    expect(screen.queryByRole('group', { name: '棋盘视图' })).not.toBeInTheDocument();
     expect(board.querySelectorAll('[role="gridcell"]')).toHaveLength(225);
     expect(board.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: '全盘' })).toHaveAttribute('aria-pressed', 'true');
-    const locate = screen.getByRole('button', { name: '定位最近一步' });
-    locate.focus();
-    fireEvent.click(locate);
-    expect(locate).toHaveFocus();
-    expect(screen.getByRole('button', { name: '放大' })).toHaveAttribute('aria-pressed', 'true');
-    expect(viewport).toHaveClass('is-zoomed');
-    expect(viewport.scrollLeft).toBeGreaterThan(0);
-    expect(viewport.scrollTop).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: '全盘' }));
-    expect(viewport).not.toHaveClass('is-zoomed');
-    expect(viewport.scrollLeft).toBe(0);
-    expect(viewport.scrollTop).toBe(0);
+    const move = applyGomokuAction(initial, 0, { type: 'place', row: 8, col: 9 });
+    if (!move.ok) throw new Error('bad fixture');
+    rerender(<GomokuGame state={move.state} mySeat={0} active onAction={onAction} />);
+    expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' })).toBe(board);
+    expect(screen.getByRole('gridcell', { name: /第 9 行第 10 列.*最近一步/ })).toBeInTheDocument();
     expect(board.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
-    expect(onAction).not.toHaveBeenCalled();
-    expect(JSON.stringify(move.state)).toBe(original);
-    rerender(<GomokuGame state={initial} mySeat={0} active onAction={onAction} />);
-    fireEvent.click(screen.getByRole('button', { name: '定位棋盘中心' }));
-    expect(viewport.scrollLeft).toBeGreaterThan(0);
-    expect(viewport.scrollTop).toBeGreaterThan(0);
     expect(onAction).not.toHaveBeenCalled();
   });
 
   it('五子棋拖动和触摸取消不会误落子，之后点按及键盘仍可落', () => {
     const onAction = vi.fn().mockResolvedValue(undefined);
-    const { container } = render(<GomokuGame state={createGomokuState(0)} mySeat={0} active onAction={onAction} />);
+    render(<GomokuGame state={createGomokuState(0)} mySeat={0} active onAction={onAction} />);
     const center = screen.getByRole('gridcell', { name: '第 8 行第 8 列，空位' });
     fireEvent.pointerDown(center, { pointerId: 1, clientX: 90, clientY: 90, pointerType: 'mouse' });
     fireEvent.pointerMove(center, { pointerId: 1, clientX: 115, clientY: 92, pointerType: 'mouse' });
@@ -98,9 +79,13 @@ describe('game components', () => {
     fireEvent.click(center, { detail: 1 });
     expect(onAction).not.toHaveBeenCalled();
     fireEvent.pointerDown(center, { pointerId: 5, clientX: 90, clientY: 90, pointerType: 'touch' });
-    fireEvent.scroll(container.querySelector('.board-scroll')!);
-    fireEvent.pointerUp(center, { pointerId: 5, clientX: 90, clientY: 90, pointerType: 'touch' });
-    fireEvent.click(center, { detail: 1 });
+    vi.stubGlobal('scrollY', 24);
+    try {
+      fireEvent.pointerUp(center, { pointerId: 5, clientX: 90, clientY: 90, pointerType: 'touch' });
+      fireEvent.click(center, { detail: 1 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
     expect(onAction).not.toHaveBeenCalled();
     fireEvent.pointerDown(center, { pointerId: 2, clientX: 90, clientY: 90, pointerType: 'touch' });
     fireEvent.pointerCancel(center, { pointerId: 2, clientX: 90, clientY: 90, pointerType: 'touch' });

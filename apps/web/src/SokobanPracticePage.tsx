@@ -276,7 +276,7 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
   const boardStyle = { '--sokoban-columns': level.width } as CSSProperties;
   return <>
     <main ref={shellRef} className="practice-shell sokoban-practice">
-      <PracticeHeader title="推箱子 · 十关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
+      <PracticeHeader gameId="sokoban" title="推箱子 · 十关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
       {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
       <div className="practice-layout">

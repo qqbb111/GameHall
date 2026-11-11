@@ -186,7 +186,7 @@ export function ConnectFourPuzzlePage({ recoveredRoom, onExit }: { recoveredRoom
         : `找出投下就能连四的一列；可试试${columnName(hintColumns[0]!)}。`;
 
   return <main className="practice-shell">
-    <PracticeHeader title="四子连线 · 残局闯关" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
+    <PracticeHeader gameId="connect-four-puzzles" title="四子连线 · 残局闯关" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
     {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
     {attemptNotice && <p className="practice-notice is-warning" role="status">{attemptNotice}</p>}
     {completionReadWarning && <p className="practice-notice is-warning" role="status">{completionReadWarning}</p>}
