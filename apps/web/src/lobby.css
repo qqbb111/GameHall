@@ -11,7 +11,25 @@
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
 }
-.hero { padding: clamp(24px, 5vw, 56px) 0 var(--space-6); }
+.hero {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(24px, 5vw, 56px) 0 var(--space-6);
+}
+.hero-watermark {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 0;
+  inset-inline-end: clamp(6px, 4vw, 56px);
+  color: color-mix(in srgb, var(--accent) 20%, transparent);
+  font-family: var(--font-heading);
+  font-size: clamp(6.5rem, 16vw, 13rem);
+  font-weight: 800;
+  line-height: 1;
+  mask-image: linear-gradient(160deg, #000 22%, transparent 92%);
+  pointer-events: none;
+  user-select: none;
+}
 .lobby-title {
   margin: 0 0 clamp(18px, 3vw, 30px);
   font-size: clamp(2.2rem, 5vw, 4rem);
