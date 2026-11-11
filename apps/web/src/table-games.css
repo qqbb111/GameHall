@@ -60,11 +60,25 @@
 .round-clock strong { color: var(--ink); font: 700 12px var(--font-mono); }
 .twenty-four-answer { display: grid; align-items: start; gap: var(--space-3); }
 .twenty-four-surface { container-type: inline-size; }
+.twenty-four-answer-mode { display: grid; gap: var(--space-3); }
+.twenty-four-mode-switch, .twenty-four-operators, .twenty-four-combine-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.twenty-four-mode-switch .ui-button[aria-pressed='true'], .twenty-four-operators .ui-button[aria-pressed='true'] { border-color: var(--primary); color: var(--primary); background: var(--surface-green); }
+.twenty-four-combine { display: grid; gap: var(--space-3); }
+.twenty-four-combine-panel { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
+.twenty-four-combine-status, .twenty-four-combine-error { margin: 0; font-size: .87rem; }
+.twenty-four-combine-status { color: var(--primary); font-weight: 700; }
+.twenty-four-combine-error { color: var(--danger); }
+.twenty-four-operators .ui-button { min-width: 44px; padding-inline: 4px; font: 700 1.15rem var(--font-mono); }
+.twenty-four-combine-actions .ui-button { padding-inline: 8px; }
 .playing-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 74px)); justify-content: center; gap: clamp(4px, 1vw, 9px); margin: 0; }
 .playing-card { width: 100%; min-width: 0; min-height: 44px; aspect-ratio: .73; padding: 7px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--line-strong); border-radius: var(--radius); color: #14221e; background: linear-gradient(145deg, #fffdf7, #f2e9d6); box-shadow: var(--shadow-paper); animation: deal-card var(--motion-step) var(--motion-ease) both; }
 .playing-card:disabled { cursor: default; }
 .playing-card:not(:disabled):hover { filter: brightness(1.06); }
 .playing-card.red { color: #a53c34; }
+.playing-card[aria-pressed='true'] { outline: 2px solid var(--primary); outline-offset: 2px; }
+.playing-card.is-combined { display: grid; place-content: center; gap: 4px; background: var(--surface-green); color: var(--primary); }
+.playing-card.is-combined strong { font: 700 clamp(.96rem, 3.7vw, 1.25rem) var(--font-mono); }
+.playing-card.is-combined small { max-width: 100%; font: .68rem var(--font-mono); overflow-wrap: anywhere; }
 .playing-card span, .playing-card b { font: 700 16px Georgia, serif; }
 .playing-card i { align-self: center; font: normal 23px Georgia, serif; }
 .playing-card b { align-self: flex-end; transform: rotate(180deg); }
@@ -81,7 +95,7 @@
 .solution-card strong { display: block; margin: 8px 0; color: var(--primary); font: 700 clamp(18px, 4vw, 27px) var(--font-mono); overflow-wrap: anywhere; }
 .solution-card p { margin: 0; color: var(--muted); font-size: .85rem; }
 @container (min-width: 520px) {
-  .twenty-four-answer:has(.expression-panel) { grid-template-columns: minmax(200px, .9fr) minmax(0, 1.1fr); align-items: center; }
+  .twenty-four-answer:has(.expression-panel), .twenty-four-combine { grid-template-columns: minmax(200px, .9fr) minmax(0, 1.1fr); align-items: center; }
 }
 .gomoku-grid-lines { position: absolute; z-index: 1; inset: var(--gomoku-padding); pointer-events: none; }
 .gomoku-grid-lines svg { width: 100%; height: 100%; display: block; overflow: visible; shape-rendering: geometricPrecision; }

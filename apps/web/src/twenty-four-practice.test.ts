@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { validateTwentyFourExpression } from '@gamehall/game-core';
 import { fixturePack } from './twenty-four-fixture';
 import { solutionSteps } from './twenty-four-hints';
+import { decodeAnswerDraft, encodeAnswerDraft } from './twenty-four-combinations';
 import { answerSummary, decodeTwentyFourProgress, encodeTwentyFourProgress, newTwentyFourProgress, tickChallenge, type TwentyFourProgress } from './twenty-four-practice';
 
 describe('24 点单人进度', () => {
@@ -33,6 +34,18 @@ describe('24 点单人进度', () => {
     expect(validateTwentyFourExpression('8/(3-3/3)', [8, 3, 8, 3]).ok).toBe(false);
     expect(solutionSteps('(8/(3-(8/3)))')).toEqual(['8 ÷ 3 = 8/3', '3 − (8/3) = 1/3', '8 ÷ (1/3) = 24']);
     expect(() => solutionSteps('8/(3-8/3)')).toThrow();
+  });
+  it('合并步骤与完整键盘草稿兼容保存，拒绝重复消费或伪造的数字', () => {
+    const base = newTwentyFourProgress('practice', fixturePack());
+    const cards = base.pack[0]!.cards;
+    const value = { mode: 'cards', combinations: [{ left: 1, operator: '-', right: 2 }, { left: 3, operator: '+', right: 4 }], expression: '1'.repeat(128) } as const;
+    const draft = encodeAnswerDraft({ ...value, combinations: [...value.combinations] });
+    expect(decodeTwentyFourProgress(encodeTwentyFourProgress({ ...base, draft })).draft).toBe(draft);
+    expect(decodeAnswerDraft(cards, draft)).toEqual(value);
+    expect(decodeAnswerDraft(cards, '8+')).toEqual({ mode: 'keyboard', combinations: [], expression: '8+' });
+    for (const invalid of ['1-11+4', '1-23+1', '1+f', '1-23+44+87+8']) {
+      expect(() => encodeTwentyFourProgress({ ...base, draft: `\0c${invalid}:` })).toThrow();
+    }
   });
   it('区分独立、参考解出和查看答案，并在完成或超时时锁定结果', () => {
     const base = newTwentyFourProgress('challenge', fixturePack());

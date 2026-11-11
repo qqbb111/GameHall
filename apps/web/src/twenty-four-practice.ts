@@ -1,5 +1,6 @@
 import { cardFromId, validateTwentyFourExpression, type FourCards } from '@gamehall/game-core';
 import { solutionSteps } from './twenty-four-hints';
+import { decodeAnswerDraft } from './twenty-four-combinations';
 
 export type TwentyFourMode = 'practice' | 'challenge';
 export type Hand = { cards: FourCards; solution: string };
@@ -34,7 +35,7 @@ export function validTwentyFourProgress(value: unknown): value is TwentyFourProg
       || !['practice', 'challenge'].includes(value.mode as string) || !Array.isArray(value.pack) || value.pack.length !== 10
       || !Array.isArray(value.answers) || value.answers.length > 10 || !Number.isInteger(value.index) || (value.index as number) < 0 || (value.index as number) > 10
       || !['playing', 'answered', 'finished'].includes(value.phase as string)
-      || typeof value.draft !== 'string' || value.draft.length > 128 || !Number.isInteger(value.hints) || (value.hints as number) < 0 || (value.hints as number) > 3
+      || typeof value.draft !== 'string' || !Number.isInteger(value.hints) || (value.hints as number) < 0 || (value.hints as number) > 3
       || !Number.isInteger(value.remainingMs) || (value.remainingMs as number) < 0 || (value.remainingMs as number) > 60_000) return false;
   const hands = new Set<string>();
   for (const hand of value.pack) {
@@ -63,7 +64,7 @@ export function validTwentyFourProgress(value: unknown): value is TwentyFourProg
     if (value.finishReason === 'time' && (value.mode !== 'challenge' || value.remainingMs !== 0)) return false;
     if (value.finishReason !== 'complete' && value.finishReason !== 'time') return false;
   } else if (value.mode === 'challenge' && value.remainingMs === 0) return false;
-  if (phase === 'playing' && (value.hints as number) > 0 && value.draft.length > 128) return false;
+  if (phase !== 'finished' && !decodeAnswerDraft((value.pack[index] as Hand).cards, value.draft)) return false;
   if (phase !== 'playing' && value.hints !== 0) return false;
   return true;
 }

@@ -11,7 +11,8 @@ import {
   type WallOrientation,
 } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
-import { TwentyFourExpressionEditor } from './TwentyFourExpressionEditor';
+import { TwentyFourAnswer } from './TwentyFourAnswer';
+import type { AnswerMode } from './twenty-four-combinations';
 import { useBoardKeyboardContinuity } from './useBoardKeyboardContinuity';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
 import { useMediaQuery } from './useMediaQuery';
@@ -317,6 +318,7 @@ export function QuoridorGame({ state, mySeat, active, onAction, availability, ac
 }
 
 export function TwentyFourGame({ state, mySeat, active, serverNowMs, onAction }: { state: TwentyFourView; mySeat: Player; active: boolean; serverNowMs: number; onAction: ActionHandler }) {
+  const [answerMode, setAnswerMode] = useState<AnswerMode>('cards');
   const remainingMs = Math.max(0, state.deadlineAtMs - serverNowMs);
   const cooldownMs = Math.max(0, state.cooldownUntilMs[mySeat] - serverNowMs);
   const canEdit = active && state.phase === 'answering' && remainingMs > 0;
@@ -329,7 +331,7 @@ export function TwentyFourGame({ state, mySeat, active, serverNowMs, onAction }:
       <div className="round-clock" role="timer" aria-label={`本题剩余 ${Math.ceil(remainingMs / 1000)} 秒`}>
         <div><span style={{ width: `${Math.min(100, remainingMs / 300)}%` }} /></div><strong>{(remainingMs / 1000).toFixed(1)}s</strong>
       </div>
-      <TwentyFourExpressionEditor cards={state.cards} canEdit={canEdit} canSubmit={cooldownMs <= 0}
+      <TwentyFourAnswer key={state.round} cards={state.cards} canEdit={canEdit} canSubmit={cooldownMs <= 0} defaultMode={answerMode} onModeChange={setAnswerMode}
         showPanel={state.phase === 'answering'} onSubmit={(expression) => { void onAction({ type: 'submit', expression }); }}
         noteAlert={cooldownMs > 0}
         note={cooldownMs > 0 ? `答案不正确，${Math.ceil(cooldownMs / 1000)} 秒后可再次提交` : undefined} />

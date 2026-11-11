@@ -1,14 +1,18 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { FourCards } from '@gamehall/game-core';
+import { twentyFourCardLabel, twentyFourRankLabel, twentyFourSuits } from './twenty-four-combinations';
 
 type Snapshot = { text: string; start: number; end: number };
-const rankLabels: Record<number, string> = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
-const suits = { S: '♠', H: '♥', D: '♦', C: '♣' } as const;
 
-export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, initialValue = '', onChange, onSubmit, note = '允许分数和负数中间结果，四张牌必须各用一次。', noteAlert = false, inputId = 'expression', showPanel = true }: {
+export function TwentyFourCardFace({ card }: { card: FourCards[number] }) {
+  const rank = twentyFourRankLabel(card.rank);
+  return <><span>{rank}</span><i>{twentyFourSuits[card.suit]}</i><b>{rank}</b></>;
+}
+
+export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, initialValue = '', onChange, onSubmit, note = '允许分数和负数中间结果，四张牌必须各用一次。', noteAlert = false, inputId = 'expression', showPanel = true, focusEntry = false }: {
   cards: FourCards; canEdit: boolean; canSubmit?: boolean; initialValue?: string;
   onChange?: (value: string) => void; onSubmit: (expression: string) => void;
-  note?: string | undefined; noteAlert?: boolean; inputId?: string; showPanel?: boolean;
+  note?: string | undefined; noteAlert?: boolean; inputId?: string; showPanel?: boolean; focusEntry?: boolean;
 }) {
   const [expression, setExpression] = useState(initialValue);
   const [available, setAvailable] = useState({ canUndo: false, canRedo: false });
@@ -89,15 +93,15 @@ export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, i
   return <div className="twenty-four-answer">
     <div className="playing-cards" aria-label="本题四张牌">
       {cards.map((card) => <button type="button" className={`playing-card ${card.suit === 'H' || card.suit === 'D' ? 'red' : ''}`} key={card.id}
-        aria-label={`${rankLabels[card.rank] ?? card.rank}${suits[card.suit]}，输入数值 ${card.rank}`} disabled={!canEdit}
+        aria-label={`${twentyFourCardLabel(card)}，输入数值 ${card.rank}`} disabled={!canEdit}
         onPointerDown={(event) => event.preventDefault()} onClick={() => edit(String(card.rank))}>
-        <span>{rankLabels[card.rank] ?? card.rank}</span><i>{suits[card.suit]}</i><b>{rankLabels[card.rank] ?? card.rank}</b>
+        <TwentyFourCardFace card={card} />
       </button>)}
     </div>
     {showPanel && <div className="expression-panel">
       <label htmlFor={inputId}>输入算式</label>
       <div className="expression-row">
-        <input className="ui-input" ref={inputRef} id={inputId} value={expression} maxLength={128} disabled={!canEdit}
+        <input className="ui-input" ref={inputRef} id={inputId} data-answer-entry={focusEntry || undefined} value={expression} maxLength={128} disabled={!canEdit}
           onSelect={(event) => { selection.current = { start: event.currentTarget.selectionStart ?? 0, end: event.currentTarget.selectionEnd ?? 0 }; }}
           onChange={(event) => {
             if (!canEdit) return;

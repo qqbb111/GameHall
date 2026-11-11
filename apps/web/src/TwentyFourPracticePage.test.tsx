@@ -20,13 +20,17 @@ class PackWorkerMock {
 beforeEach(() => { vi.stubGlobal('Worker', PackWorkerMock); window.sessionStorage.clear(); });
 afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-async function start(mode: 'practice' | 'challenge' = 'practice') {
+async function start(mode: 'practice' | 'challenge' = 'practice', answer: 'cards' | 'keyboard' = 'keyboard') {
   render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
   await screen.findByRole('button', { name: '开始练习' });
   if (mode === 'challenge') fireEvent.click(screen.getByLabelText('60 秒挑战'));
   fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
   await screen.findByLabelText('24 点单人题面');
+  if (answer === 'keyboard') selectKeyboard();
 }
+
+function selectKeyboard() { fireEvent.click(screen.getByRole('button', { name: '键盘输入' })); }
+function availableCards() { return within(screen.getByRole('group', { name: '可用数字' })).getAllByRole('button'); }
 
 describe('24 点单人流程', () => {
   it('明确开始、继续与下一题后聚焦可操作目标，恢复通知不抢焦点', async () => {
@@ -34,8 +38,11 @@ describe('24 点单人流程', () => {
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     startButton.focus();
     fireEvent.click(startButton);
-    const input = await screen.findByLabelText('输入算式');
-    await waitFor(() => expect(input).toHaveFocus());
+    await screen.findByRole('group', { name: '可用数字' });
+    await waitFor(() => expect(availableCards()[0]).toHaveFocus());
+    selectKeyboard();
+    const input = screen.getByRole('textbox', { name: '输入算式' });
+    expect(input).toHaveFocus();
     fireEvent.change(input, { target: { value: '7+' } });
     (input as HTMLInputElement).setSelectionRange(1, 1);
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
@@ -66,7 +73,7 @@ describe('24 点单人流程', () => {
     exitButton.focus();
     await act(async () => { finish?.(pack); });
     expect(exitButton).toHaveFocus();
-    expect(screen.getByLabelText('输入算式')).not.toHaveFocus();
+    expect(availableCards()[0]).not.toHaveFocus();
   });
   it('生成期间点击不可聚焦空白也取消自动聚焦', async () => {
     let finish: ((value: typeof pack) => void) | undefined;
@@ -77,7 +84,7 @@ describe('24 点单人流程', () => {
     fireEvent.click(startButton);
     fireEvent.pointerDown(screen.getByRole('heading', { name: '24 点 · 单人练习' }));
     await act(async () => { finish?.(pack); });
-    expect(screen.getByLabelText('输入算式')).not.toHaveFocus();
+    expect(availableCards()[0]).not.toHaveFocus();
   });
   it('题组生成完成时若页面已隐藏，不聚焦输入', async () => {
     let finish: ((value: typeof pack) => void) | undefined;
@@ -90,7 +97,35 @@ describe('24 点单人流程', () => {
     fireEvent(document, new Event('visibilitychange'));
     visible.mockReturnValue('visible');
     await act(async () => { finish?.(pack); });
-    expect(screen.getByLabelText('输入算式')).not.toHaveFocus();
+    expect(availableCards()[0]).not.toHaveFocus();
+  });
+  it('点牌草稿和键盘草稿分别保留，刷新后可续算并撤销', async () => {
+    await start('challenge', 'cards');
+    expect(screen.queryByRole('textbox', { name: '输入算式' })).not.toBeInTheDocument();
+    const first = availableCards()[0]!;
+    const second = availableCards()[1]!;
+    const sum = pack[0]!.cards[0].rank + pack[0]!.cards[1].rank;
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole('button', { name: '加' }));
+    fireEvent.click(second);
+    expect(availableCards()).toHaveLength(3);
+    expect(screen.getByRole('button', { name: `合并结果 ${sum}` })).toBeInTheDocument();
+    selectKeyboard();
+    fireEvent.change(screen.getByRole('textbox', { name: '输入算式' }), { target: { value: '8+' } });
+    fireEvent.click(screen.getByRole('button', { name: '点牌计算' }));
+    expect(screen.getByRole('button', { name: `合并结果 ${sum}` })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    await waitFor(async () => expect((await readTwentyFourSnapshot()).kind).toBe('valid'));
+    cleanup();
+    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    await screen.findByText('已暂停，点击继续后作答');
+    expect(screen.getByRole('button', { name: `合并结果 ${sum}` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '撤销一步' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    fireEvent.click(screen.getByRole('button', { name: '撤销一步' }));
+    expect(availableCards()).toHaveLength(4);
+    selectKeyboard();
+    expect(screen.getByRole('textbox', { name: '输入算式' })).toHaveValue('8+');
   });
   it('错答即时说明且保留草稿；提示后正确计参考，答案揭晓后由玩家手动进入下一题', async () => {
     await start();
@@ -298,6 +333,7 @@ describe('24 点单人流程', () => {
     fireEvent.click(screen.getByLabelText('60 秒挑战'));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     await screen.findByLabelText('24 点单人题面');
+    selectKeyboard();
     fireEvent.change(screen.getByLabelText('输入算式'), { target: { value: '8+' } });
     first.unmount();
     render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
@@ -487,6 +523,7 @@ describe('24 点单人流程', () => {
     await screen.findByText('已暂停，点击继续后作答');
     expect(screen.queryByText('另一窗口的 24 点进度已改变')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    selectKeyboard();
     fireEvent.change(screen.getByLabelText('输入算式'), { target: { value: '1+' } });
     await waitFor(async () => {
       const saved = await readTwentyFourSnapshot();
@@ -501,6 +538,7 @@ describe('24 点单人流程', () => {
     render(<StrictMode><TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} /></StrictMode>);
     await screen.findByText('已暂停，点击继续后作答');
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    selectKeyboard();
     const input = screen.getByLabelText('输入算式');
     for (const draft of ['1+', '1+2']) {
       fireEvent.change(input, { target: { value: draft } });
@@ -518,6 +556,7 @@ describe('24 点单人流程', () => {
     render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    selectKeyboard();
     await screen.findByText('进度已保存');
     const own = 'idb:11111111-1111-4111-8111-111111111111';
     const next = 'idb:22222222-2222-4222-8222-222222222222';
@@ -573,6 +612,7 @@ describe('24 点单人流程', () => {
     const held = holdFirstWriteCompletion();
     const timers = captureStorageTimers();
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    selectKeyboard();
     fireEvent.change(screen.getByLabelText('输入算式'), { target: { value: '8+' } });
     await vi.waitFor(() => expect(held()).toBe(true));
     let committed = await readTwentyFourSnapshot();

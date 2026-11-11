@@ -183,12 +183,46 @@ describe('game components', () => {
       { id: 37, suit: 'D', rank: 12 },
     ], '(6-1)*(6-1)-1', nowMs);
     render(<TwentyFourGame state={viewTwentyFourState(state, nowMs)} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: '键盘输入' }));
     const input = screen.getByLabelText('输入算式');
     fireEvent.change(input, { target: { value: '6' } });
     fireEvent.click(screen.getByRole('button', { name: '×' }));
     fireEvent.change(input, { target: { value: '6*(12-6-1)' } });
     fireEvent.click(screen.getByRole('button', { name: '提交答案' }));
     expect(onAction).toHaveBeenCalledWith({ type: 'submit', expression: '6*(12-6-1)' });
+  });
+
+  it('24 点按点选顺序合并重复牌与精确分数，撤销、除零和提交锁均有效', () => {
+    const nowMs = 1_000_000;
+    const state = createTwentyFourState([
+      { id: 7, suit: 'S', rank: 8 }, { id: 2, suit: 'S', rank: 3 },
+      { id: 20, suit: 'H', rank: 8 }, { id: 15, suit: 'H', rank: 3 },
+    ], '8/(3-8/3)', nowMs);
+    const onAction = vi.fn().mockResolvedValue(undefined);
+    const view = viewTwentyFourState(state, nowMs);
+    const { rerender } = render(<TwentyFourGame state={view} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
+    const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.queryByRole('textbox', { name: '输入算式' })).not.toBeInTheDocument();
+    choose('3♠，数值 3'); choose('减'); choose('3♥，数值 3');
+    choose('8♠，数值 8'); choose('除以'); choose('合并结果 0');
+    expect(screen.getByRole('alert')).toHaveTextContent('不能除以零');
+    expect(screen.getByRole('button', { name: '8♠，数值 8' })).toHaveAttribute('aria-pressed', 'true');
+    choose('撤销一步');
+    expect(screen.getByRole('button', { name: '3♥，数值 3' })).toBeEnabled();
+    choose('8♥，数值 8'); choose('除以'); choose('3♥，数值 3');
+    expect(screen.queryByRole('button', { name: '8♥，数值 8' })).not.toBeInTheDocument();
+    choose('3♠，数值 3'); choose('减'); choose('合并结果 8/3');
+    choose('8♠，数值 8'); choose('除以'); choose('合并结果 1/3');
+    expect(screen.getByRole('button', { name: '合并结果 24' })).toBeInTheDocument();
+    expect(onAction).not.toHaveBeenCalled();
+    rerender(<TwentyFourGame state={view} mySeat={0} active={false} serverNowMs={nowMs} onAction={onAction} />);
+    expect(screen.getByRole('button', { name: '提交答案' })).toBeDisabled();
+    rerender(<TwentyFourGame state={view} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
+    choose('提交答案');
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'submit', expression: '(8/(3-(8/3)))' });
+    choose('重置算式');
+    expect(screen.getByRole('button', { name: '8♥，数值 8' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交答案' })).toBeDisabled();
   });
 
   it('24 点按光标与选区编辑，可点击牌面输入数值，计时刷新不抢焦点', () => {
@@ -199,6 +233,7 @@ describe('game components', () => {
     ], '1+6+11+12', nowMs);
     const onAction = vi.fn().mockResolvedValue(undefined);
     const { rerender } = render(<TwentyFourGame state={viewTwentyFourState(state, nowMs)} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: '键盘输入' }));
     const input = screen.getByLabelText('输入算式') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '12+3' } });
     input.focus();
@@ -237,6 +272,7 @@ describe('game components', () => {
     ], '1+6+11+12', nowMs);
     const onAction = vi.fn().mockResolvedValue(undefined);
     const { rerender } = render(<TwentyFourGame state={viewTwentyFourState(state, nowMs)} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: '键盘输入' }));
     const input = screen.getByLabelText('输入算式') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '1'.repeat(127) } });
     input.setSelectionRange(127, 127);
@@ -271,6 +307,7 @@ describe('game components', () => {
     ], '1+6+11+12', nowMs);
     const onAction = vi.fn().mockResolvedValue(undefined);
     render(<><TwentyFourGame state={viewTwentyFourState(state, nowMs)} mySeat={0} active serverNowMs={nowMs} onAction={onAction} /><input aria-label="聊天输入测试" /></>);
+    fireEvent.click(screen.getByRole('button', { name: '键盘输入' }));
     const input = screen.getByLabelText('输入算式') as HTMLInputElement;
     input.focus();
     for (const value of ['1', '12', '12+', '12+3']) fireEvent.input(input, { target: { value }, inputType: 'insertText' });
@@ -318,6 +355,7 @@ describe('game components', () => {
     ], '1+6+11+12', nowMs);
     const onAction = vi.fn().mockResolvedValue(undefined);
     const { rerender } = render(<TwentyFourGame state={viewTwentyFourState(state, nowMs)} mySeat={0} active serverNowMs={nowMs} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: '键盘输入' }));
     const input = screen.getByLabelText('输入算式') as HTMLInputElement;
     fireEvent.compositionStart(input);
     fireEvent.input(input, { target: { value: '1' }, inputType: 'insertCompositionText' });

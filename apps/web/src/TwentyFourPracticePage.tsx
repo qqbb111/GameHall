@@ -1,7 +1,8 @@
 import { PracticeHeader } from './PracticeHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { validateTwentyFourExpression } from '@gamehall/game-core';
-import { TwentyFourExpressionEditor } from './TwentyFourExpressionEditor';
+import { TwentyFourAnswer } from './TwentyFourAnswer';
+import { decodeAnswerDraft, formatOperand, replayCombinations, twentyFourCardLabel, type AnswerMode } from './twenty-four-combinations';
 import { PackGenerator } from './twenty-four-pack';
 import { solutionSteps } from './twenty-four-hints';
 import { answerSummary, newTwentyFourProgress, tickChallenge, type TwentyFourMode, type TwentyFourProgress } from './twenty-four-practice';
@@ -14,16 +15,18 @@ function summary(progress: TwentyFourProgress): string {
   return `${progress.mode === 'practice' ? '不限时练习' : '60 秒挑战'} · ${progress.answers.length}/10 题 · 独立解出 ${result.independent} 题 · 参考解出 ${result.assisted} 题`;
 }
 
-const previewSuits = { S: '♠', H: '♥', D: '♦', C: '♣' } as const;
 function ConflictPreview({ title, progress }: { title: string; progress: TwentyFourProgress }) {
   const hand = progress.phase === 'finished' ? null : progress.pack[progress.index];
+  const draft = hand ? decodeAnswerDraft(hand.cards, progress.draft) : null;
+  const remaining = hand && draft?.combinations.length ? replayCombinations(hand.cards, draft.combinations)?.map(formatOperand).join('、') : null;
   const phase = progress.phase === 'playing' ? '作答中' : progress.phase === 'answered' ? '已作答，待下一题'
     : progress.finishReason === 'time' ? '时间到，已结算' : '十题完成，已结算';
   return <section className="twenty-four-conflict-preview" aria-label={`${title}预览`}>
     <strong>{title}</strong><p>{summary(progress)}</p>
     <dl><div><dt>阶段</dt><dd>{phase}</dd></div>
-      {hand && <div><dt>当前题与牌</dt><dd>第 {progress.index + 1} 题 · {hand.cards.map((card) => `${card.rank === 1 ? 'A' : card.rank === 11 ? 'J' : card.rank === 12 ? 'Q' : card.rank === 13 ? 'K' : card.rank}${previewSuits[card.suit]}`).join('、')}</dd></div>}
-      {hand && <div><dt>草稿</dt><dd className="twenty-four-conflict-draft">{progress.draft || '（空）'}</dd></div>}
+      {hand && <div><dt>当前题与牌</dt><dd>第 {progress.index + 1} 题 · {hand.cards.map(twentyFourCardLabel).join('、')}</dd></div>}
+      {remaining && <div><dt>点牌草稿</dt><dd>{remaining}</dd></div>}
+      {hand && <div><dt>草稿</dt><dd className="twenty-four-conflict-draft">{draft?.expression || '（空）'}</dd></div>}
       {hand && <div><dt>提示</dt><dd>{progress.phase === 'playing' ? `已看 ${progress.hints}/3 步` : '本题已作答'}</dd></div>}
       {progress.mode === 'challenge' && <div><dt>剩余时间</dt><dd>{(progress.remainingMs / 1000).toFixed(1)} 秒</dd></div>}
     </dl>
@@ -35,6 +38,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
   const [mode, setMode] = useState<TwentyFourMode>('practice');
   const [progress, setProgress] = useState<TwentyFourProgress | null>(null);
   const [editorRevision, setEditorRevision] = useState(0);
+  const [answerMode, setAnswerMode] = useState<AnswerMode>('cards');
   const progressRef = useRef<TwentyFourProgress | null>(null);
   const mounted = useRef(true);
   const [running, setRunning] = useState(false);
@@ -63,6 +67,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
   const cancelRestart = useRef<HTMLButtonElement>(null);
   const restartDialog = useRef<HTMLDivElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
+  const answerSurface = useRef<HTMLElement>(null);
   const moveFocusToNext = useRef(false);
   const moveFocusToInput = useRef(false);
 
@@ -297,7 +302,8 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
     if (!validation.ok) { setError(validation.message); return; }
     const answered: TwentyFourProgress = { ...current, phase: 'answered', answers: [...current.answers,
       { kind: current.hints > 0 ? 'assisted' : 'independent', expression: validation.normalized, hints: current.hints }], hints: 0, draft: validation.normalized };
-    moveFocusToNext.current = document.activeElement?.id === 'twenty-four-expression' || document.activeElement?.textContent === '提交答案';
+    moveFocusToNext.current = true;
+    setAnswerMode(decodeAnswerDraft(current.pack[current.index]!.cards, current.draft, answerMode)?.mode ?? answerMode);
     setError(null); persist(answered, true);
   }
   function hint() {
@@ -311,6 +317,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
     const current = progressRef.current;
     if (!runningRef.current || !current || current.phase !== 'playing' || conflictRef.current) return;
     moveFocusToNext.current = document.activeElement?.textContent === '查看完整答案';
+    setAnswerMode(decodeAnswerDraft(current.pack[current.index]!.cards, current.draft, answerMode)?.mode ?? answerMode);
     persist({ ...current, phase: 'answered', answers: [...current.answers, { kind: 'revealed', expression: null, hints: current.hints }], hints: 0 }, true);
     setError(null);
   }
@@ -328,11 +335,12 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
   }
   useEffect(() => {
     if (moveFocusToNext.current && progress?.phase === 'answered') { moveFocusToNext.current = false; nextButton.current?.focus({ preventScroll: true }); }
-    if (moveFocusToInput.current && progress?.phase === 'playing') { moveFocusToInput.current = false; document.getElementById('twenty-four-expression')?.focus({ preventScroll: true }); }
+    if (moveFocusToInput.current && progress?.phase === 'playing') { moveFocusToInput.current = false; answerSurface.current?.querySelector<HTMLElement>('[data-answer-entry]:not(:disabled)')?.focus({ preventScroll: true }); }
   }, [progress?.phase, progress?.index, running]);
 
   function requestRestart(trigger: HTMLElement) {
-    if (!progress || progress.phase === 'finished' || progress.index === 0 && progress.draft === '' && progress.hints === 0 && progress.answers.length === 0) { void start(mode, trigger); return; }
+    const draft = progress?.phase === 'playing' ? decodeAnswerDraft(progress.pack[progress.index]!.cards, progress.draft) : null;
+    if (!progress || progress.phase === 'finished' || progress.index === 0 && !draft?.expression && !draft?.combinations.length && progress.hints === 0 && progress.answers.length === 0) { void start(mode, trigger); return; }
     pause(); setRestartOpen(true);
   }
   useEffect(() => {
@@ -460,11 +468,11 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
       </div>
 
       {progress.phase === 'finished' ? <section className="twenty-four-practice-result" aria-label="本组结果"><h3>{progress.finishReason === 'time' ? '时间到，本组结束' : '10 题完成'}</h3><p>答对 {stats?.solved} 题，其中独立解出 {stats?.independent} 题、参考解出 {stats?.assisted} 题；查看答案 {stats?.revealed} 题。</p><button className="ui-button" type="button" onClick={(event) => void start(mode, event.currentTarget)}>再来一组</button></section> :
-        <section className="game-surface twenty-four-surface" aria-label="24 点单人题面">
+        <section ref={answerSurface} className="game-surface twenty-four-surface" aria-label="24 点单人题面">
           {!running && <p className="twenty-four-paused" role="status">已暂停，点击继续后作答</p>}
-          <TwentyFourExpressionEditor key={`${editorRevision}-${progress.index}`} cards={current!.cards} canEdit={canOperate && progress.phase === 'playing'}
-            showPanel={progress.phase === 'playing'} initialValue={progress.draft} inputId="twenty-four-expression"
-            onChange={(draft) => { const old = progressRef.current; if (old?.phase === 'playing') persist({ ...old, draft }); }}
+          <TwentyFourAnswer key={`${editorRevision}-${progress.index}`} cards={current!.cards} canEdit={canOperate && progress.phase === 'playing'}
+            showPanel={progress.phase === 'playing'} initialValue={progress.draft} inputId="twenty-four-expression" defaultMode={answerMode} onModeChange={setAnswerMode}
+            onChange={(draft) => { const old = progressRef.current; if (old?.phase === 'playing') { setError(null); persist({ ...old, draft }); } }}
             onSubmit={submit} note="允许分数与负数中间结果；四张牌必须各用一次。" />
           {error && <p className="twenty-four-practice-error" role="alert">{error}</p>}
           {progress.phase === 'playing' && <div className="twenty-four-practice-hints"><div><button className="ui-button" type="button" disabled={!canOperate || progress.hints >= 3} onClick={hint}>{progress.hints ? '再看一步' : '提示一步'}</button><button className="ui-button" type="button" disabled={!canOperate} onClick={reveal}>查看完整答案</button></div>
