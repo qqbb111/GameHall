@@ -1,18 +1,97 @@
-import { execSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmdirSync, rmSync } from 'node:fs';
+import { execSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const serverEntry = new URL('../apps/server/dist/index.js', import.meta.url);
+const serverEntry = new URL('../apps/server/dist/server.js', import.meta.url);
 const webEntry = new URL('../apps/web/dist/index.html', import.meta.url);
+
+async function waitForPublicHealth(origin, signal, report) {
+  while (!signal.aborted) {
+    try {
+      const response = await fetch(`${origin}/healthz`, {
+        redirect: 'error',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      });
+      if (response.ok && (await response.json()).ok === true) return;
+      report(`public health check returned HTTP ${response.status}`);
+      if (!response.bodyUsed) await response.body?.cancel();
+    } catch (error) {
+      // DNS and the tunnel route can take a moment to become available.
+      report(error.cause?.code ?? error.message);
+    }
+    await delay(1000, undefined, { signal });
+  }
+  signal.throwIfAborted();
+}
+
+async function shareThroughTunnel(target, configPath, allowedOrigins, shutdown) {
+  console.log('Requesting a temporary public HTTPS link from Cloudflare…');
+  writeFileSync(configPath, '{}\n');
+  const tunnel = spawn('cloudflared', [
+    'tunnel', '--config', configPath, '--no-autoupdate', '--protocol', 'http2', '--url', target,
+  ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+
+  const discovered = Promise.withResolvers();
+  let spawnError;
+  let lastError;
+  let lastProbe;
+  let assignedOrigin;
+  tunnel.once('error', (error) => { spawnError = error; });
+  const closed = new Promise((resolve) => tunnel.once('close', (code, signal) => resolve({ code, signal })));
+  const ended = closed.then(({ code, signal }) => {
+    if (spawnError?.code === 'ENOENT') throw new Error('cloudflared is required. On Windows, run: winget install --id Cloudflare.cloudflared -e');
+    if (spawnError) throw spawnError;
+    throw new Error(`Cloudflare Tunnel exited (${signal ?? code}).${lastError ? ` ${lastError}` : ''}`);
+  });
+
+  for (const stream of [tunnel.stdout, tunnel.stderr]) {
+    createInterface({ input: stream }).on('line', (line) => {
+      const match = line.match(/\bhttps:\/\/[a-z0-9-]+\.trycloudflare\.com(?=[\s/|"']|$)/u);
+      if (match && !assignedOrigin) {
+        assignedOrigin = match[0];
+        discovered.resolve(assignedOrigin);
+      }
+      if (/\b(?:ERR|FTL)\b/u.test(line)) lastError = line;
+    });
+  }
+
+  const startup = AbortSignal.any([shutdown, AbortSignal.timeout(60_000)]);
+  const canceled = once(startup, 'abort').then(() => {
+    const details = lastError ?? lastProbe;
+    const stage = assignedOrigin ? 'The assigned link did not pass the public health check' : 'Cloudflare did not assign a public link';
+    throw new Error(`${stage} within 60 seconds.${details ? ` ${details}` : ''}`);
+  });
+  const stopTunnel = () => { tunnel.kill(); };
+  shutdown.addEventListener('abort', stopTunnel, { once: true });
+  try {
+    const origin = await Promise.race([discovered.promise, ended, canceled]);
+    allowedOrigins.add(origin);
+    console.log('Public address assigned. Checking that friends can reach GameHall…');
+    await Promise.race([waitForPublicHealth(origin, startup, (detail) => { lastProbe = detail; }), ended, canceled]);
+    console.log(`GameHall: ${origin}`);
+    console.log('Share this link with friends. Keep this terminal open and press Ctrl+C to stop.');
+    await ended;
+  } catch (error) {
+    if (!shutdown.aborted) throw error;
+  } finally {
+    shutdown.removeEventListener('abort', stopTunnel);
+    stopTunnel();
+    await closed;
+  }
+}
 
 async function main() {
   const { values } = parseArgs({
     options: {
-      port: { type: 'string', default: '3000' },
+      port: { type: 'string' },
+      local: { type: 'boolean' },
       lan: { type: 'string' },
       'public-origin': { type: 'string' },
       'skip-build': { type: 'boolean' },
@@ -21,20 +100,22 @@ async function main() {
   });
 
   if (values.help) {
-    console.log(`Usage: pnpm deploy:temp [--port 3000] [--lan <local IPv4> | --public-origin <https://host>] [--skip-build]
-  Default: listen on 127.0.0.1 with an isolated temporary database.
+    console.log(`Usage: pnpm deploy:temp [--port <port>] [--local | --lan <local IPv4> | --public-origin <https://host>] [--skip-build]
+  Default: create a shareable HTTPS link using cloudflared and choose a free loopback port.
+  --local: listen on 127.0.0.1 over HTTP without a public link.
   --lan: listen on the specified local network interface over HTTP.
   --public-origin: use an existing HTTPS reverse proxy forwarding to 127.0.0.1:<port>.
   --skip-build: reuse existing build artifacts.`);
     return;
   }
 
-  const port = Number(values.port);
-  if (!/^\d+$/.test(values.port) || port < 1 || port > 65535) {
+  const publicTunnel = !values.local && values.lan === undefined && values['public-origin'] === undefined;
+  const port = Number(values.port ?? (publicTunnel ? 0 : 3000));
+  if (values.port !== undefined && (!/^\d+$/.test(values.port) || port < 1 || port > 65535)) {
     throw new Error('--port must be an integer from 1 to 65535.');
   }
-  if (values.lan !== undefined && values['public-origin'] !== undefined) {
-    throw new Error('Choose either --lan or --public-origin.');
+  if ([values.local, values.lan !== undefined, values['public-origin'] !== undefined].filter(Boolean).length > 1) {
+    throw new Error('Choose only one of --local, --lan, or --public-origin.');
   }
 
   const host = values.lan ?? '127.0.0.1';
@@ -65,29 +146,47 @@ async function main() {
 
   const dataDir = mkdtempSync(join(tmpdir(), 'gamehall-deploy-'));
   const databasePath = join(dataDir, 'gamehall.sqlite');
+  const tunnelConfig = join(dataDir, 'tunnel.yml');
   process.once('exit', () => {
     try {
       for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(`${databasePath}${suffix}`, { force: true });
+      rmSync(tunnelConfig, { force: true });
       rmdirSync(dataDir);
     } catch (error) {
       console.error(`Could not remove temporary data at ${dataDir}: ${error.message}`);
     }
   });
 
+  const allowedOrigins = new Set(publicTunnel ? [] : [publicOrigin]);
   Object.assign(process.env, {
     HOST: host,
     PORT: String(port),
     DATABASE_PATH: databasePath,
-    NODE_ENV: behindProxy ? 'production' : 'development',
+    NODE_ENV: publicTunnel || behindProxy ? 'production' : 'development',
     PUBLIC_ORIGIN: publicOrigin,
     ALLOWED_ORIGINS: publicOrigin,
   });
 
-  // The server entry handles SIGINT/SIGTERM in this same foreground process.
-  await import(serverEntry.href);
-  console.log(`GameHall: ${publicOrigin}`);
-  if (behindProxy) console.log(`Proxy target: http://${host}:${port} (forward HTTP and WebSocket traffic)`);
-  console.log('Press Ctrl+C to stop and discard temporary rooms.');
+  const shutdown = new AbortController();
+  const requestStop = () => shutdown.abort();
+  process.once('SIGINT', requestStop);
+  process.once('SIGTERM', requestStop);
+  const { createGameHallServer } = await import(serverEntry.href);
+  const running = await createGameHallServer({ allowedOrigins }).start();
+
+  try {
+    if (shutdown.signal.aborted) return;
+    if (publicTunnel) {
+      await shareThroughTunnel(running.url, tunnelConfig, allowedOrigins, shutdown.signal);
+      return;
+    }
+    console.log(`GameHall: ${publicOrigin}`);
+    if (behindProxy) console.log(`Proxy target: http://${host}:${port} (forward HTTP and WebSocket traffic)`);
+    console.log('Press Ctrl+C to stop and discard temporary rooms.');
+    await once(shutdown.signal, 'abort');
+  } finally {
+    await running.close();
+  }
 }
 
 try {

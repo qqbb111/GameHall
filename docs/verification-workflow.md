@@ -43,6 +43,8 @@
 | 性能或连接规模 | 相关 integration test | server build；最终门禁包含 smoke-load |
 | 临时部署脚本 | `pnpm deploy:temp --help` | `pnpm build`、`pnpm test:deploy` |
 
+公网链接的自动化冒烟用模拟的 `cloudflared` 验证地址发现、就绪检查、Origin 校验与停止清理。修改公网部署时，另用 `pnpm deploy:temp --skip-build` 检查实际 HTTPS 链接及好友房连接。
+
 一个 commit 只运行受影响范围的验证。一个交付批次全部完成后，再运行一次：
 
 Web Vitest 以 `min(4, availableParallelism())` 限制并行 worker 数。若全量 Web 测试出现超时，先单跑失败文件，再用 `pnpm verify:web` 复核；不要降低断言或延长测试超时来掩盖资源竞争。

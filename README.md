@@ -387,24 +387,27 @@ Web 测试最多并行使用 4 个 worker，测试文件彼此隔离，避免同
 
 ### 临时试玩
 
-在装好 Node.js 和 pnpm 的机器上，从项目根目录运行：
+在装好 Node.js、pnpm 和 `cloudflared` 的机器上，从项目根目录运行：
 
 ```bash
 pnpm deploy:temp
 ```
 
-脚本按锁文件安装依赖、构建项目，并在 <http://127.0.0.1:3000> 提供大厅和好友房。终端会显示访问地址；按 Ctrl+C 停止。每次启动都使用独立的临时 SQLite 数据库，正常退出时会删除这次试玩的房间与对局数据。
+脚本按锁文件安装依赖、构建项目，然后通过 Cloudflare Quick Tunnel 申请临时 HTTPS 地址。看到终端打印 `GameHall: https://….trycloudflare.com` 后，直接把链接发给外网朋友。主机无需域名或 Cloudflare 账号，朋友只需浏览器。Windows 上可用 `winget install --id Cloudflare.cloudflared -e` 安装一次，其余系统见 [cloudflared 下载说明](https://developers.cloudflare.com/tunnel/downloads/)。
+
+保持电脑开机和终端运行，朋友就能访问。按 Ctrl+C 停止服务和隧道，链接随即失效，临时房间和对局数据会在正常退出时清理。下次启动会生成新的链接。若申请失败，检查主机能否连接 Cloudflare Tunnel 的出站 TCP 7844 端口。
 
 | 使用场景 | 命令 |
 | --- | --- |
+| 仅本机试玩 | `pnpm deploy:temp --local` |
 | 同一局域网的朋友一起玩 | `pnpm deploy:temp --lan 192.168.1.20` |
-| 默认端口被占用 | `pnpm deploy:temp --port 8080` |
+| 指定本地端口（公网模式默认选用空闲端口） | `pnpm deploy:temp --port 8080` |
 | 源码未改动，复用上一次构建 | `pnpm deploy:temp --skip-build` |
 | 已有 HTTPS 反向代理，给外网朋友试玩 | `pnpm deploy:temp --public-origin https://play.example.com` |
 
 局域网模式中，将 `192.168.1.20` 替换为这台机器的局域网 IPv4（Windows 可用 `ipconfig` 查看）。朋友打开终端给出的 `http://<局域网 IP>:3000`，或直接打开你分享的房间链接。如果打不开，检查双方是否在同一局域网，以及主机防火墙是否允许所选端口。
 
-外网模式需要已有域名和 HTTPS 反向代理。将 HTTP 和 WebSocket 流量都转发到脚本显示的本地地址，例如 `http://127.0.0.1:3000`。反向代理应覆盖客户端提供的 `X-Forwarded-For` 和 `X-Forwarded-Proto`，再分享 HTTPS 链接。没有反向代理时，可使用下面的 Render 配置。可访问 `/healthz` 查看服务状态。
+使用 `--public-origin` 时，将 HTTP 和 WebSocket 流量都转发到脚本显示的本地地址，例如 `http://127.0.0.1:3000`。反向代理应覆盖客户端提供的 `X-Forwarded-For` 和 `X-Forwarded-Proto`，再分享 HTTPS 链接。可访问 `/healthz` 查看服务状态。
 
 ### Render
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { execFile, fork } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readdir, rmdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -8,12 +8,45 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const deploy = fileURLToPath(new URL('./deploy-temp.mjs', import.meta.url));
+const quickOrigin = 'https://gamehall-deploy-test.trycloudflare.com';
+const dataModule = (source) => 'data:text/javascript,' + encodeURIComponent(source);
 // Send a signal event through IPC so Windows can exercise the same shutdown handler.
-const shutdownHook = 'data:text/javascript,' + encodeURIComponent(
+const shutdownHook = dataModule(
   "process.once('message', () => { process.disconnect(); process.emit('SIGTERM'); });",
 );
+
+function tunnelHook(fail = false) {
+  const childCode = fail
+    ? 'console.error("ERR provisioning failed"); process.exit(1);'
+    : `process.stderr.write('INF | https://gamehall-deploy-');
+       setTimeout(() => console.error('test.trycloudflare.com |'), 30);
+       setInterval(() => {}, 1000);`;
+
+  // Substitute only cloudflared and the public health route. The GameHall origin is real.
+  return dataModule(`
+    import cp from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    const { spawn } = cp;
+    cp.spawn = (file, args, options) => {
+      if (file !== 'cloudflared') return spawn(file, args, options);
+      const target = args.at(-1);
+      const fetchReal = globalThis.fetch;
+      let probes = 0;
+      globalThis.fetch = async (url, options) => {
+        if (url !== '${quickOrigin}/healthz') return fetchReal(url, options);
+        if (++probes === 1) return new Response(null, { status: 503 });
+        const response = await fetchReal(target + '/healthz', options);
+        console.log('Public health verified');
+        return response;
+      };
+      return spawn(process.execPath, ['-e', ${JSON.stringify(childCode)}], options);
+    };
+    syncBuiltinESMExports();
+  `);
+}
 
 async function availablePort(host) {
   const socket = createServer().listen(0, host);
@@ -25,14 +58,14 @@ async function availablePort(host) {
   return port;
 }
 
-async function checkDeployment(host, args, proxyOrigin) {
+async function checkDeployment(host, args, proxyOrigin, extraImports = []) {
   const port = await availablePort(host);
   const address = `http://${host}:${port}`;
   const origin = proxyOrigin ?? address;
   const temp = await mkdtemp(join(tmpdir(), 'gamehall-deploy-test-'));
   const child = fork(deploy, ['--skip-build', '--port', String(port), ...args], {
     silent: true,
-    execArgv: ['--import', shutdownHook],
+    execArgv: ['--import', shutdownHook, ...extraImports.flatMap((hook) => ['--import', hook])],
     env: {
       ...process.env,
       TMPDIR: temp,
@@ -56,6 +89,7 @@ async function checkDeployment(host, args, proxyOrigin) {
     const deadline = Date.now() + 5000;
     while (!logs.includes(`GameHall: ${origin}`) && child.exitCode === null && Date.now() < deadline) await delay(30);
     assert.ok(logs.includes(`GameHall: ${origin}`), logs);
+    if (extraImports.length) assert.match(logs, /Public health verified\r?\nGameHall:/u);
     const fetchLocal = (path, options) => fetch(`${address}${path}`, { signal: AbortSignal.timeout(3000), ...options });
     const health = await fetchLocal('/healthz');
     assert.deepEqual(await health.json(), { ok: true });
@@ -100,7 +134,7 @@ async function checkDeployment(host, args, proxyOrigin) {
   }
 }
 
-test('temporary deployment serves the built site over local HTTP', () => checkDeployment('127.0.0.1', []));
+test('temporary deployment serves the built site over local HTTP', () => checkDeployment('127.0.0.1', ['--local']));
 
 const lan = Object.values(networkInterfaces()).flat().find((entry) => entry.family === 'IPv4' && !entry.internal)?.address;
 test('temporary deployment accepts the configured LAN address', { skip: !lan }, () => checkDeployment(lan, ['--lan', lan]));
@@ -108,4 +142,28 @@ test('temporary deployment accepts the configured LAN address', { skip: !lan }, 
 test('temporary deployment behind an HTTPS proxy uses the public origin and secure cookies', () => {
   const origin = 'https://play.example.com';
   return checkDeployment('127.0.0.1', ['--public-origin', origin], origin);
+});
+
+test('default deployment advertises the verified tunnel URL and accepts that exact origin', () => {
+  return checkDeployment('127.0.0.1', [], quickOrigin, [tunnelHook()]);
+});
+
+test('tunnel provisioning failure exits with an explanation and cleans up', async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'gamehall-deploy-test-'));
+  try {
+    await assert.rejects(promisify(execFile)(process.execPath, [
+      '--import', tunnelHook(true), deploy, '--skip-build',
+    ], {
+      env: { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp },
+      timeout: 5000,
+    }), (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /Cloudflare Tunnel exited \(1\).*provisioning failed/u);
+      assert.doesNotMatch(error.stdout, /GameHall: https:/u);
+      return true;
+    });
+    assert.deepEqual(await readdir(temp), []);
+  } finally {
+    if ((await readdir(temp)).length === 0) await rmdir(temp);
+  }
 });
