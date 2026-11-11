@@ -86,7 +86,7 @@ export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, i
     if (next.length > 128) { input?.focus(); return; }
     replace(next, from + value.length);
   }
-  return <>
+  return <div className="twenty-four-answer">
     <div className="playing-cards" aria-label="本题四张牌">
       {cards.map((card) => <button type="button" className={`playing-card ${card.suit === 'H' || card.suit === 'D' ? 'red' : ''}`} key={card.id}
         aria-label={`${rankLabels[card.rank] ?? card.rank}${suits[card.suit]}，输入数值 ${card.rank}`} disabled={!canEdit}
@@ -138,5 +138,5 @@ export function TwentyFourExpressionEditor({ cards, canEdit, canSubmit = true, i
       </div>
       <p className={`cooldown-note ${noteAlert ? 'visible' : ''}`} aria-live="polite">{note}</p>
     </div>}
-  </>;
+  </div>;
 }

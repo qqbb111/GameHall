@@ -28,7 +28,11 @@
   background: var(--surface);
   font-size: .87rem;
 }
-.solo-toolbar > div { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); }
+.solo-match { display: grid; gap: var(--space-3); align-items: start; }
+.solo-match > .game-surface { min-width: 0; }
+.solo-match .surface-title h2 { display: none; }
+.solo-toolbar { margin: 0; }
+.solo-toolbar > span { color: var(--muted); }
 .solo-toolbar strong { color: var(--primary); }
 .solo-recovered { color: var(--primary); background: var(--surface-green); }
 .solo-error { border-color: #d9aa9d; color: var(--danger); background: var(--danger-soft); }
@@ -38,6 +42,9 @@
 .solo-hint-result p { margin: 0; line-height: 1.5; }
 .solo-hint-result > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .solo-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.solo-match-controls { min-width: 0; }
+.solo-match-controls .solo-actions { margin-top: 0; }
+.solo-match-save { margin: var(--space-2) 0 0; }
 .solo-settings { padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .solo-settings summary { min-height: 44px; padding-block: 12px; font-size: .9rem; font-weight: 700; }
 .solo-conflict { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid #d7be96; border-radius: var(--radius-panel); }
@@ -70,6 +77,12 @@
 .solo-dots-preview .box.mine { background:#f4c37680; }.solo-dots-preview .box.theirs { background:#e8877880; }
 .solo-dots-preview .is-different { box-shadow:inset 0 0 0 2px #f8cc70;background:#b7833440; }
 .solo-play .gomoku-cell.is-hint { background: radial-gradient(circle, #f8da76aa 0 42%, transparent 46%); outline: 2px solid #fff0a1; outline-offset: -2px; }
+@media (min-width: 761px) {
+  .solo-match { grid-template-columns: minmax(0, 1fr) minmax(240px, 280px); grid-template-rows: auto 1fr; }
+  .solo-match > .game-surface { grid-area: 1 / 1 / span 2; }
+  .solo-match > .solo-toolbar { grid-area: 1 / 2; }
+  .solo-match-controls { grid-area: 2 / 2; }
+}
 @media (max-width: 540px) {
   .solo-conflict-preview { padding: 6px; }
   .solo-preview-board { gap: 1px; padding: 3px; }

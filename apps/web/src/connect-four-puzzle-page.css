@@ -1,4 +1,9 @@
-.puzzle-intro { margin-bottom: var(--space-3); }
+.puzzle-match { display: grid; align-items: start; gap: var(--space-3); }
+@media (min-width: 900px) {
+  .puzzle-match { grid-template-columns: minmax(0, 1fr) minmax(215px, 255px); }
+  .puzzle-match > .puzzle-intro { grid-area: 1 / 2; }
+  .puzzle-match > .game-surface { grid-area: 1 / 1; }
+}
 .puzzle-intro h2 { margin: 4px 0; font-size: clamp(1.2rem, 3vw, 1.6rem); }
 .puzzle-intro > p { margin: 6px 0; line-height: 1.55; font-size: .86rem; }
 .puzzle-colors { display: flex; flex-wrap: wrap; gap: var(--space-2); }

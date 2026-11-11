@@ -32,7 +32,7 @@ export function ReversiGame({ state, mySeat, active, onAction, opponentLabel = '
   }
   const myColor = state.blackPlayer === mySeat ? '黑' : '白';
   return <section className="game-surface reversi-surface" aria-label="黑白棋对局">
-    <div className="surface-title"><div><span>你执{myColor} · 夹住对方棋子后翻转</span><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`)}</h2></div><div className="reversi-scores"><span>黑 <b>{state.counts[state.blackPlayer]}</b></span><span>白 <b>{state.counts[state.blackPlayer === 0 ? 1 : 0]}</b></span></div></div>
+    <div className="surface-title"><div><span>你执{myColor}</span><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`)}</h2></div><div className="reversi-scores"><span>黑 <b>{state.counts[state.blackPlayer]}</b></span><span>白 <b>{state.counts[state.blackPlayer === 0 ? 1 : 0]}</b></span></div></div>
     {state.lastPass !== null && state.phase === 'playing' && !availability && !actionPending && <p className="reversi-pass" role="status">{state.lastPass === mySeat ? `你暂无合法步，已自动跳过；${opponentLabel}继续落子。` : `${opponentLabel}暂无合法步，轮到你继续落子。`}</p>}
     <div className="reversi-board" role="grid" aria-label="8乘8黑白棋棋盘" aria-describedby="reversi-help">{state.board.map((cell, index) => {
       const row = Math.floor(index / 8), col = index % 8;
@@ -44,6 +44,6 @@ export function ReversiGame({ state, mySeat, active, onAction, opponentLabel = '
         {cell !== null ? <i className={cell === state.blackPlayer ? 'black' : 'white'} /> : mine && legal.has(index) ? <i className="legal-hint" /> : null}
       </button>;
     })}</div>
-    <p className="board-hint" id="reversi-help">高亮圆点是合法落子点。点击落子，或用方向键移动焦点、Enter/空格落子。横、竖、斜夹住的对方棋子全部翻面；无合法步自动跳过，双方都无步或满盘时棋子多者获胜。</p>
+    <details className="board-help"><summary>操作说明</summary><p id="reversi-help">高亮圆点是合法落子点。点击落子，或用方向键移动焦点、Enter/空格落子。横、竖、斜夹住的对方棋子全部翻面；无合法步自动跳过，双方都无步或满盘时棋子多者获胜。</p></details>
   </section>;
 }

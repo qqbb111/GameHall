@@ -128,51 +128,57 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
       {state.phase === 'return-tokens' && myTurn ? <><p>可以归还刚拿到的宝石或黄金，完成后才能结束回合。</p><div className="splendor-count-inputs">{tokenColors.map((color) => <label key={color}><GemMark color={color} />归还{gemNames[color]}<input type="number" min={0} max={me.tokens[color]} value={returned[color]} disabled={pending} onChange={(event) => setReturned((current) => ({ ...current, [color]: Number(event.target.value) }))} /></label>)}</div>
         <button className="splendor-confirm" type="button" disabled={pending || total(returned) !== total(me.tokens) - 10 || tokenColors.some((color) => !Number.isInteger(returned[color]) || returned[color] < 0 || returned[color] > me.tokens[color])} onClick={() => void send({ type: 'returnTokens', tokens: returned })}>确认归还</button></> : <p>{state.phase === 'choose-noble' ? '每回合只能获得一位贵族，完成选择后再切换玩家。' : '全桌等待这项必选操作完成。'}</p>}
     </section>}
-    <div className="splendor-table-heading"><h3>贵族来访</h3><span>永久奖励达标 · 每回合至多一位</span></div>
-    <div className="splendor-nobles" aria-label="公共贵族">{state.nobles.map((noble) => {
-      const eligible = gemColors.every((color) => me.bonuses[color] >= noble.requirement[color]);
-      return <button className={`splendor-noble ${eligible ? 'is-eligible' : ''}`} key={noble.id} type="button"
-        disabled={!myTurn || pending || state.phase !== 'choose-noble' || !eligible} onClick={() => void send({ type: 'chooseNoble', nobleId: noble.id })}
-        aria-label={`选择贵族 ${noble.id}，3分，${gemColors.filter((color) => noble.requirement[color]).map((color) => `${gemNames[color]}奖励 ${noble.requirement[color]}`).join('，')}`}>
-        <span className="splendor-noble-heading"><NobleSeal /><span>{noble.id}<strong>3 分</strong></span></span><span className="splendor-noble-cost">{gemColors.filter((color) => noble.requirement[color]).map((color) => <span key={color} title={gemNames[color]}><GemMark color={color} />{noble.requirement[color]}</span>)}</span>
-      </button>;
-    })}</div>
+    <div className="splendor-play">
+    <div className="splendor-market-area">
+      <div className="splendor-table-heading"><h3>贵族来访</h3><span>永久奖励达标 · 每回合至多一位</span></div>
+      <div className="splendor-nobles" aria-label="公共贵族">{state.nobles.map((noble) => {
+        const eligible = gemColors.every((color) => me.bonuses[color] >= noble.requirement[color]);
+        return <button className={`splendor-noble ${eligible ? 'is-eligible' : ''}`} key={noble.id} type="button"
+          disabled={!myTurn || pending || state.phase !== 'choose-noble' || !eligible} onClick={() => void send({ type: 'chooseNoble', nobleId: noble.id })}
+          aria-label={`选择贵族 ${noble.id}，3分，${gemColors.filter((color) => noble.requirement[color]).map((color) => `${gemNames[color]}奖励 ${noble.requirement[color]}`).join('，')}`}>
+          <span className="splendor-noble-heading"><NobleSeal /><span>{noble.id}<strong>3 分</strong></span></span><span className="splendor-noble-cost">{gemColors.filter((color) => noble.requirement[color]).map((color) => <span key={color} title={gemNames[color]}><GemMark color={color} />{noble.requirement[color]}</span>)}</span>
+        </button>;
+      })}</div>
 
-    <div className="splendor-table-heading"><h3>发展卡市场</h3><span>点击卡牌购买或保留</span></div>
-    {([3, 2, 1] as const).map((tier) => <div className="splendor-market" key={tier} aria-label={`${tier} 阶市场`}>
-      <button type="button" className={`splendor-deck tier-${tier}`} disabled={!canAct || me.reservedCount >= 3 || !state.deckCounts[tier]}
-        onClick={() => setBlindTier(tier)} aria-label={`盲抽保留 ${tier} 阶顶牌，剩余 ${state.deckCounts[tier]} 张`}>
-        <strong>{'◆'.repeat(tier)}</strong><span>{tier} 阶</span><small>盲抽保留 · {state.deckCounts[tier]}</small>
-      </button>
-      <div className="splendor-market-cards">{state.market[tier].map(cardButton)}{Array.from({ length: 4 - state.market[tier].length }, (_, index) => <span className="splendor-card-empty" key={`empty-${index}`}>已售罄</span>)}</div>
-    </div>)}
+      <div className="splendor-table-heading"><h3>发展卡市场</h3><span>点击卡牌购买或保留</span></div>
+      {([3, 2, 1] as const).map((tier) => <div className="splendor-market" key={tier} aria-label={`${tier} 阶市场`}>
+        <button type="button" className={`splendor-deck tier-${tier}`} disabled={!canAct || me.reservedCount >= 3 || !state.deckCounts[tier]}
+          onClick={() => setBlindTier(tier)} aria-label={`盲抽保留 ${tier} 阶顶牌，剩余 ${state.deckCounts[tier]} 张`}>
+          <strong>{'◆'.repeat(tier)}</strong><span>{tier} 阶</span><small>盲抽保留 · {state.deckCounts[tier]}</small>
+        </button>
+        <div className="splendor-market-cards">{state.market[tier].map(cardButton)}{Array.from({ length: 4 - state.market[tier].length }, (_, index) => <span className="splendor-card-empty" key={`empty-${index}`}>已售罄</span>)}</div>
+      </div>)}
+    </div>
 
-    <section className="splendor-supply" aria-label="公共宝石供应" ref={supply} tabIndex={-1}>
-      <div className="splendor-tool-heading"><h3>宝石供应</h3><div role="group" aria-label="拿取方式">
-        <button type="button" aria-pressed={takeMode === 'different'} onClick={() => { setTakeMode('different'); setColors([]); }}>拿不同颜色</button>
-        <button type="button" aria-pressed={takeMode === 'same'} onClick={() => { setTakeMode('same'); setColors([]); }}>拿两枚同色</button></div></div>
-      <div className="splendor-token-bank">{tokenColors.map((color) => <button key={color} type="button"
-        aria-label={`${gemNames[color]} ${state.supply[color]}`}
-        className={`splendor-token ${colors.includes(color as GemColor) ? 'is-selected' : ''}`} aria-pressed={colors.includes(color as GemColor)}
-        disabled={!canAct || color === 'gold' || state.supply[color] < (takeMode === 'same' ? 4 : 1)}
-        onClick={() => { if (color === 'gold') return; setColors((current) => takeMode === 'same' ? [color, color] : current.includes(color) ? current.filter((item) => item !== color) : current.length < 3 ? [...current, color] : current); }}>
-        <GemMark color={color} detailed /><span>{gemNames[color]}</span><strong>{state.supply[color]}</strong>
-      </button>)}</div>
-      <div className="splendor-action-bar"><span>{colors.length ? `已选择 ${colors.map((color) => gemNames[color]).join('、')}` : '黄金通过保留卡牌获得'}</span>
-        <button type="button" className="splendor-confirm" disabled={!canAct || !legalTake} onClick={() => void send({ type: 'takeTokens', colors })}>{pending ? '正在确认…' : '确认拿取'}</button>
-        {!hasAction && <button type="button" disabled={!canAct} onClick={() => void send({ type: 'pass' })}>无合法行动，跳过</button>}</div>
-    </section>
+    <div className="splendor-tools">
+      <section className="splendor-supply" aria-label="公共宝石供应" ref={supply} tabIndex={-1}>
+        <div className="splendor-tool-heading"><h3>宝石供应</h3><div role="group" aria-label="拿取方式">
+          <button type="button" aria-pressed={takeMode === 'different'} onClick={() => { setTakeMode('different'); setColors([]); }}>拿不同颜色</button>
+          <button type="button" aria-pressed={takeMode === 'same'} onClick={() => { setTakeMode('same'); setColors([]); }}>拿两枚同色</button></div></div>
+        <div className="splendor-token-bank">{tokenColors.map((color) => <button key={color} type="button"
+          aria-label={`${gemNames[color]} ${state.supply[color]}`}
+          className={`splendor-token ${colors.includes(color as GemColor) ? 'is-selected' : ''}`} aria-pressed={colors.includes(color as GemColor)}
+          disabled={!canAct || color === 'gold' || state.supply[color] < (takeMode === 'same' ? 4 : 1)}
+          onClick={() => { if (color === 'gold') return; setColors((current) => takeMode === 'same' ? [color, color] : current.includes(color) ? current.filter((item) => item !== color) : current.length < 3 ? [...current, color] : current); }}>
+          <GemMark color={color} detailed /><span>{gemNames[color]}</span><strong>{state.supply[color]}</strong>
+        </button>)}</div>
+        <div className="splendor-action-bar"><span>{colors.length ? `已选择 ${colors.map((color) => gemNames[color]).join('、')}` : '黄金通过保留卡牌获得'}</span>
+          <button type="button" className="splendor-confirm" disabled={!canAct || !legalTake} onClick={() => void send({ type: 'takeTokens', colors })}>{pending ? '正在确认…' : '确认拿取'}</button>
+          {!hasAction && <button type="button" disabled={!canAct} onClick={() => void send({ type: 'pass' })}>无合法行动，跳过</button>}</div>
+      </section>
 
-    <section className="splendor-personal" aria-label="你的商会" ref={personal} tabIndex={-1}><h3>你的商会 <small>{total(me.tokens)}/10 枚宝石 · {me.score} 分</small></h3>
-      <div className="splendor-inventory">{tokenColors.map((color) => <section className="splendor-holding" key={color} aria-label={`${gemNames[color]}持有数量`}>
-        <h4>{gemNames[color]}</h4><div className="splendor-holding-pair">
-          <div><span>永久</span><span className="splendor-holding-value"><GemMark color={color} /><b>{color === 'gold' ? '—' : me.bonuses[color]}</b></span></div>
-          <div><span>临时</span><span className="splendor-holding-value"><GemMark color={color} /><b>{me.tokens[color]}</b></span></div>
-        </div>
-      </section>)}</div>
-      <p className="splendor-inventory-help">永久用于每次购买折扣，临时支付后归还供应区。黄金没有永久奖励；十枚上限只统计临时宝石与黄金。</p>
-      <h4>你的保留牌 <small>{me.reservedCount}/3 · 仅自己可见</small></h4><div className="splendor-reserved">{reserved.map(cardButton)}{!reserved.length && <p>保留一张明牌或盲抽顶牌，若供应尚有黄金即可获得一枚。</p>}</div>
-    </section>
+      <section className="splendor-personal" aria-label="你的商会" ref={personal} tabIndex={-1}><h3>你的商会 <small>{total(me.tokens)}/10 枚宝石 · {me.score} 分</small></h3>
+        <div className="splendor-inventory">{tokenColors.map((color) => <section className="splendor-holding" key={color} aria-label={`${gemNames[color]}持有数量`}>
+          <h4>{gemNames[color]}</h4><div className="splendor-holding-pair">
+            <div><span>永久</span><span className="splendor-holding-value"><GemMark color={color} /><b>{color === 'gold' ? '—' : me.bonuses[color]}</b></span></div>
+            <div><span>临时</span><span className="splendor-holding-value"><GemMark color={color} /><b>{me.tokens[color]}</b></span></div>
+          </div>
+        </section>)}</div>
+        <p className="splendor-inventory-help">永久用于每次购买折扣，临时支付后归还供应区。黄金没有永久奖励；十枚上限只统计临时宝石与黄金。</p>
+        <h4>你的保留牌 <small>{me.reservedCount}/3 · 仅自己可见</small></h4><div className="splendor-reserved">{reserved.map(cardButton)}{!reserved.length && <p>保留一张明牌或盲抽顶牌，若供应尚有黄金即可获得一枚。</p>}</div>
+      </section>
+    </div>
+    </div>
 
     {(selected || blindTier) && <div className="ui-backdrop splendor-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !pending) { setSelected(null); setBlindTier(null); } }}><section className="ui-dialog splendor-card-detail" role="dialog" aria-modal="true" aria-label="卡牌操作面板" ref={dialog} tabIndex={-1} onKeyDown={dialogKeys}>
       <div className="splendor-tool-heading"><span className="splendor-eyebrow">商会 · 卡牌交易</span><button type="button" disabled={pending} onClick={() => { setSelected(null); setBlindTier(null); }}>关闭卡牌详情</button></div>

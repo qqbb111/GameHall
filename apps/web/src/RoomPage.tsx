@@ -317,7 +317,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
         <section className="room-main">
           <div className="room-heading">
             <div>
-              <span>{room.status === 'waiting' ? gameNames[room.gameId] : statusText}</span>
+              {room.status === 'waiting' && <span>{gameNames[room.gameId]}</span>}
               <h1 ref={roomHeadingRef} tabIndex={-1}>{room.status === 'waiting' ? statusText : gameNames[room.gameId]}</h1>
             </div>
             <div className="invite-code" aria-label={`房间邀请码 ${room.code}`}>
@@ -359,14 +359,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                   {me?.ready ? '已准备，点击取消' : '我准备好了'}
                 </button>}
             </section>
-          ) : (
-            <div className="active-seats" aria-label="座位">
-              {multiplayer ? room.members.map((member) => <PlayerCard key={member.seat} member={member} mine={member.seat === room.mySeat} host={member.seat === room.hostSeat} playing />) : <>
-                <PlayerCard member={me} mine playing />
-                <PlayerCard member={opponent} mine={false} playing />
-              </>}
-            </div>
-          )}
+          ) : null}
 
           {game && room.status !== 'waiting' && (
             <div key={room.roomId} className={`game-stage ${result ? 'has-result' : ''}`}>
@@ -401,6 +394,14 @@ export function RoomPage({ client }: { client: GameHallClient }) {
         </section>
 
         <aside className="room-sidebar" aria-label="房间信息与操作">
+          {room.status !== 'waiting' && (
+            <div className="active-seats" aria-label="座位">
+              {multiplayer ? room.members.map((member) => <PlayerCard key={member.seat} member={member} mine={member.seat === room.mySeat} host={member.seat === room.hostSeat} playing />) : <>
+                <PlayerCard member={me} mine playing />
+                <PlayerCard member={opponent} mine={false} playing />
+              </>}
+            </div>
+          )}
           <details className="room-messages-panel" open={expandRoomNotes} onToggle={(event) => {
             const list = messageListRef.current;
             if (event.currentTarget.open && followMessagesRef.current && list) list.scrollTop = list.scrollHeight;

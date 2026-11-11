@@ -1,5 +1,6 @@
 .lights-feedback, .lights-result { display: grid; gap: 3px; margin: 0 0 var(--space-3); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface-green); font-size: .86rem; line-height: 1.55; }
 .lights-result span { color: var(--muted); }
+.practice-level-controls > .practice-actions { margin: 0 0 var(--space-3); }
 .lights-board-wrap { display: flex; justify-content: center; width: 100%; min-width: 0; padding: 6px 0; }
 .lights-board { width: min(100%,360px); display: grid; gap: 4px; padding: 6px; border: 3px solid #bd965a; border-radius: 8px; background: #17372d; box-shadow: 0 3px 0 #70502e, 0 5px 9px #04181244; }
 .lights-row { display: grid; grid-template-columns: repeat(var(--lights-size), minmax(0,1fr)); gap: 4px; }

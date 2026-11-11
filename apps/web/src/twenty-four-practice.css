@@ -1,14 +1,17 @@
+.twenty-four-practice-match { display: grid; align-items: start; gap: var(--space-3); }
 .twenty-four-practice-top, .twenty-four-practice-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
-.twenty-four-practice-top h2 { margin: 4px 0 0; font-size: clamp(1.3rem, 4vw, 1.8rem); }
-.twenty-four-practice-timer { display: grid; text-align: right; color: var(--accent); font-size: .85rem; }
-.twenty-four-practice-timer strong { font: 700 clamp(1.5rem, 6vw, 2.4rem)/1 var(--font-mono); }
-.twenty-four-practice-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: var(--space-3) 0; color: var(--muted); font-size: .83rem; font-variant-numeric: tabular-nums; }
-.twenty-four-practice-controls { margin-bottom: var(--space-3); padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface-green); font-size: .85rem; }
+.twenty-four-practice-top { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.twenty-four-practice-top h2 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.6rem); }
+.twenty-four-practice-timer { text-align: right; color: var(--accent); }
+.twenty-four-practice-timer strong { font: 700 clamp(1.2rem, 4vw, 1.7rem)/1 var(--font-mono); }
+.twenty-four-practice-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--muted); font-size: .83rem; font-variant-numeric: tabular-nums; }
+.twenty-four-practice-tools { min-width: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.twenty-four-paused { margin: 0 0 var(--space-2); color: var(--primary); font-size: .85rem; }
 .twenty-four-practice-overview { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin: 0 0 var(--space-2); padding: 0; list-style: none; }
 .twenty-four-practice-overview li { display: grid; min-width: 0; padding: 5px 2px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); background: var(--surface); text-align: center; font-variant-numeric: tabular-nums; }
 .twenty-four-practice-overview li.current { border-color: var(--primary); color: var(--primary); background: var(--surface-green); }
@@ -31,6 +34,11 @@
 .twenty-four-conflict-preview dt { color: var(--muted); }
 .twenty-four-conflict-preview dd { min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--ink); }
 .twenty-four-conflict-draft { white-space: pre-wrap; }
+@media (min-width: 900px) {
+  .twenty-four-practice-match { grid-template-columns: minmax(0, 1fr) minmax(190px, 220px); }
+  .twenty-four-practice-top { grid-column: 1 / -1; }
+  .twenty-four-practice-tools .twenty-four-practice-overview { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 @media (max-width: 640px) {
   .twenty-four-conflict-previews { grid-template-columns: minmax(0, 1fr); }
   .twenty-four-practice-overview { grid-template-columns: repeat(5, minmax(0, 1fr)); }

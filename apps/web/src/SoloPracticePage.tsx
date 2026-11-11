@@ -862,11 +862,6 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   }
 
   const name = names[gameId];
-  const color = state?.kind === 'connect-four'
-    ? state.firstPlayer === 0 ? '金色' : '珊瑚色'
-    : state?.kind === 'reversi' || state?.kind === 'gomoku' ? state.blackPlayer === 0 ? '黑色' : '白色' : state?.kind === 'dots-and-boxes' ? '金色' : '';
-  const opponentColor = state?.kind === 'connect-four' ? color === '金色' ? '珊瑚色' : '金色'
-    : state?.kind === 'dots-and-boxes' ? '珊瑚色' : color === '黑色' ? '白色' : '黑色';
   const hint = hintState.kind === 'ready' ? hintState.hint : null;
   const hintSpot = hint?.action.type === 'drop' ? `第 ${hint.action.col + 1} 列`
     : hint?.action.type === 'placeDisc' ? `第 ${hint.action.row + 1} 行第 ${hint.action.col + 1} 列`
@@ -884,7 +879,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     <PracticeHeader title={`与电脑练习 · ${name}`} onBack={exit} backLabel={recoveredRoom && boot ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
     {!boot ? <section className="solo-setup" aria-label="读取练习"><p role="status">正在读取上次练习…</p></section> : <>
     {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
-    {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}
+    {saveNotice && !state && <p className="solo-save-note" role="status">{saveNotice}</p>}
     {unsaved && <p className="solo-save-note is-warning" role="status">当前浏览器无法保存，刷新后会重新开始。</p>}
     {shareLimited && !unsaved && state && <p className="solo-save-note is-warning" role="status">此浏览器暂不能安全同步多窗口；这盘只保存在当前标签，刷新仍可继续。<button className="ui-button" ref={retrySaveButton} type="button" onClick={retrySaving}>重试保存</button></p>}
     {localOnly && !shareLimited && !unsaved && !conflict && <p className="solo-save-note is-warning" role="status">暂时未能同步到其他窗口，这盘仍保存在当前标签。<button className="ui-button" ref={retrySaveButton} type="button" onClick={retrySaving}>重试保存</button></p>}
@@ -904,30 +899,33 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <fieldset><legend>谁先手</legend><label><input type="radio" name="solo-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="solo-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
       <p>{gameId === 'connect-four' ? '先手执金色，点击整列投放，先连成四子获胜。' : gameId === 'reversi' ? '先手执黑色，夹住对方棋子才能落子；无合法步会自动跳过。' : gameId === 'gomoku' ? '先手执黑色，在 15 路棋盘上轮流落子，先连成五子获胜。' : '轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。'}</p>
       <button type="button" className="ui-button is-primary solo-primary" onClick={start}>开始练习</button>
-    </section> : <div className="solo-play">
+    </section> : <div className="solo-play solo-match">
       <div className="solo-toolbar">
-        <div><span>你 · {color}</span><span>电脑 · {opponentColor}</span><span>{activeStarter === 'human' ? '你先手' : '电脑先手'} · {activeDifficulty === 'easy' ? '轻松' : '认真'}</span></div>
         <strong ref={playStatus} tabIndex={-1} role="status" aria-live="polite">{error ? '电脑这步遇到问题' : resultText(state)}</strong>
+        <span>{activeStarter === 'human' ? '你先手' : '电脑先手'} · {activeDifficulty === 'easy' ? '轻松' : '认真'}</span>
       </div>
-      {error && <div className="solo-error" role="alert">{error}<button className="ui-button" type="button" onClick={retryComputer}>重试这步</button></div>}
-      {state.phase === 'playing' && state.turn === 0 && <div className="solo-hint-bar">
-        {hintState.kind === 'ready' ? <div className="solo-hint-result" role="status"><p><strong>建议：{hintSpot}</strong> · {hintState.hint.reason}</p><div><button className="ui-button" ref={adoptButtonRef} type="button" onClick={adoptHint}>采用这步</button><button className="ui-button" type="button" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}>取消提示</button></div></div>
-          : <><button className="ui-button" ref={hintButtonRef} type="button" onClick={requestHint} disabled={hintState.kind === 'pending'}>{hintState.kind === 'pending' ? '正在寻找落点…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>{hintState.kind === 'error' && <span role="status">{hintState.message}</span>}</>}
-      </div>}
       {state.kind === 'connect-four'
         ? <ConnectFourGame key={round} state={state as ConnectFourState} mySeat={0} active={!thinking} opponentLabel="电脑" hintColumn={hint?.action.type === 'drop' ? hint.action.col : null} onAction={humanAction} />
         : state.kind === 'reversi' ? <ReversiGame key={round} state={state as ReversiState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'placeDisc' ? hint.action : null} onAction={humanAction} />
           : state.kind === 'gomoku' ? <GomokuGame key={round} state={state as GomokuState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'place' ? hint.action : null} onAction={humanAction} />
             : <DotsAndBoxesGame key={round} state={state as DotsAndBoxesState} mySeat={0} active={!thinking} opponentLabel="电脑" hintEdge={hint?.action.type === 'drawEdge' ? hint.action : null} onAction={humanAction} />}
-      <div className="solo-actions">
-        <button className="ui-button" type="button" onClick={undo} disabled={!historyLength} title={!historyLength ? '还没有可以悔的棋' : '撤回上一轮你的落子和电脑应手'}>悔棋</button>
-        <button className="ui-button" ref={restartButtonRef} type="button" onClick={requestRestart}>重新开始</button>
-
+      <div className="solo-match-controls">
+        {error && <div className="solo-error" role="alert">{error}<button className="ui-button" type="button" onClick={retryComputer}>重试这步</button></div>}
+        <div className="solo-actions">
+          <button className="ui-button" type="button" onClick={undo} disabled={!historyLength} title={!historyLength ? '还没有可以悔的棋' : '撤回上一轮你的落子和电脑应手'}>悔棋</button>
+          <button className="ui-button" ref={restartButtonRef} type="button" onClick={requestRestart}>重新开始</button>
+          {state.phase === 'playing' && state.turn === 0 && hintState.kind !== 'ready' && <button className="ui-button" ref={hintButtonRef} type="button" onClick={requestHint} disabled={hintState.kind === 'pending'}>{hintState.kind === 'pending' ? '正在寻找落点…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>}
+        </div>
+        {hintState.kind === 'error' && <p className="solo-hint-bar" role="status">{hintState.message}</p>}
+        {state.phase === 'playing' && state.turn === 0 && hintState.kind === 'ready' && <div className="solo-hint-bar">
+          <div className="solo-hint-result" role="status"><p><strong>建议：{hintSpot}</strong> · {hintState.hint.reason}</p><div><button className="ui-button" ref={adoptButtonRef} type="button" onClick={adoptHint}>采用这步</button><button className="ui-button" type="button" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}>取消提示</button></div></div>
+        </div>}
+        <details className="solo-settings"><summary>新一局设置</summary><p>更改选项后，点击“重新开始”才会生效；当前棋局继续保留。</p>
+          <fieldset><legend>难度</legend><label><input type="radio" name="next-difficulty" checked={difficulty === 'easy'} onChange={() => setDifficulty('easy')} />轻松</label><label><input type="radio" name="next-difficulty" checked={difficulty === 'thoughtful'} onChange={() => setDifficulty('thoughtful')} />认真</label></fieldset>
+          <fieldset><legend>谁先手</legend><label><input type="radio" name="next-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="next-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
+        </details>
+        {saveNotice && <p className="solo-save-note solo-match-save" role="status">{saveNotice}</p>}
       </div>
-      <details className="solo-settings"><summary>新一局设置</summary><p>更改选项后，点击“重新开始”才会生效；当前棋局继续保留。</p>
-        <fieldset><legend>难度</legend><label><input type="radio" name="next-difficulty" checked={difficulty === 'easy'} onChange={() => setDifficulty('easy')} />轻松</label><label><input type="radio" name="next-difficulty" checked={difficulty === 'thoughtful'} onChange={() => setDifficulty('thoughtful')} />认真</label></fieldset>
-        <fieldset><legend>谁先手</legend><label><input type="radio" name="next-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="next-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
-      </details>
     </div>}</>}
   </main>{confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
     <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">

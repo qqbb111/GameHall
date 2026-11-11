@@ -9,7 +9,7 @@
 .gomoku-surface .board-scroll { max-width: 100%; overflow: hidden; }
 .gomoku-surface .board-scroll.is-zoomed { max-height: min(70dvh, 600px); overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
 .gomoku-surface .board-scroll.is-zoomed .gomoku-board { width: 720px; min-width: 720px; max-width: none; height: 720px; margin: 0; }
-.gomoku-board { --gomoku-padding: clamp(9px, 2.9%, 16px); width: min(558px, 100%); aspect-ratio: 1; margin: 0 auto; padding: var(--gomoku-padding); display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: repeat(15, minmax(0, 1fr)); position: relative; border: 3px solid #7b5830; border-radius: 3px; background: linear-gradient(125deg, #cfaa6d, #bd9154 68%, #b18149); box-shadow: inset 0 0 0 1px #ffebc13f, 0 4px 12px #5338212e; }
+.gomoku-board { --gomoku-padding: clamp(9px, 2.9%, 16px); width: min(100%, clamp(280px, calc(100dvh - 215px), 540px)); aspect-ratio: 1; margin: 0 auto; padding: var(--gomoku-padding); display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: repeat(15, minmax(0, 1fr)); position: relative; border: 3px solid #7b5830; border-radius: 3px; background: linear-gradient(125deg, #cfaa6d, #bd9154 68%, #b18149); box-shadow: inset 0 0 0 1px #ffebc13f, 0 4px 12px #5338212e; }
 .gomoku-cell { min-width: 0; min-height: 0; position: relative; z-index: 2; appearance: none; border: 0; padding: 0; background: transparent; }
 .gomoku-cell.is-playable:hover, .gomoku-cell:focus-visible { background: radial-gradient(circle, rgba(45,42,32,.22) 0 31%, transparent 33%); }
 .stone { position: absolute; z-index: 2; inset: 8%; border-radius: 50%; box-shadow: 2px 5px 8px rgba(0,0,0,.38); }
@@ -20,16 +20,15 @@
 .gomoku-cell.is-last .stone { animation: stone-place var(--motion-step) var(--motion-ease) both; }
 .gomoku-cell.is-last .stone::after { content: ''; position: absolute; inset: -12%; border: 1px solid rgba(240,206,139,.42); border-radius: 50%; animation: last-move-ring .7s ease-out both; }
 .gomoku-cell.is-winning .stone { outline: 3px solid rgba(255,215,128,.72); outline-offset: 1px; }
-.gomoku-view-tip { margin: 12px 0 0; color: var(--muted); font-size: .78rem; line-height: 1.55; }
 
 .wall-counts { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wall-counts b { color: var(--accent); font: 700 .95rem var(--font-mono); }
 .wall-counts span { font-size: .76rem; }
-.quoridor-tools { margin: -5px 0 18px; display: flex; gap: 7px; justify-content: center; }
+.quoridor-tools { margin: 0 0 var(--space-2); display: flex; gap: 7px; justify-content: center; }
 .quoridor-tools button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--ink); background: var(--surface); font-size: .8rem; }
 .quoridor-tools button.active { color: var(--primary); border-color: var(--primary); background: var(--surface-green); font-weight: 700; }
 .quoridor-wrap { width: 100%; overflow: visible; }
-.quoridor-board { width: min(570px, 100%); aspect-ratio: 1; margin: 0 auto; padding: clamp(8px, 2.6vw, 15px); display: grid; position: relative; border: clamp(5px, 1.3vw, 8px) solid #5b4025; border-radius: 9px; background: #372b1c; box-shadow: inset 0 0 24px #0005, 0 4px 12px #5338212e; }
+.quoridor-board { width: min(100%, clamp(280px, calc(100dvh - 275px), 530px)); aspect-ratio: 1; margin: 0 auto; padding: clamp(8px, 2.6vw, 15px); display: grid; position: relative; border: clamp(5px, 1.3vw, 8px) solid #5b4025; border-radius: 9px; background: #372b1c; box-shadow: inset 0 0 24px #0005, 0 4px 12px #5338212e; }
 .quoridor-cell { min-width: 0; min-height: 0; position: relative; z-index: 1; padding: 0; border: 1px solid #8d6c3e; border-radius: 3px; background: linear-gradient(145deg, #c69d5d, #a87941); box-shadow: inset 0 1px rgba(255,255,255,.2); }
 .quoridor-cell.is-legal::after { content: ''; width: 12px; height: 12px; position: absolute; inset: 50% auto auto 50%; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(42,111,79,.64); box-shadow: 0 0 0 4px rgba(70,159,117,.14); }
 .quoridor-cell.is-legal:hover { filter: brightness(1.12); }
@@ -55,21 +54,23 @@
 .score-board b { color: var(--muted); font: 700 1.35rem var(--font-mono); }
 .score-board b.mine { color: var(--primary); }
 .score-board span { color: var(--muted); }
-.round-clock { margin: -7px 0 24px; display: grid; grid-template-columns: 1fr 49px; gap: 11px; align-items: center; }
+.round-clock { margin: 0 0 var(--space-3); display: grid; grid-template-columns: 1fr 49px; gap: 11px; align-items: center; }
 .round-clock > div { height: 5px; overflow: hidden; border-radius: 4px; background: var(--surface-soft); }
 .round-clock > div span { height: 100%; display: block; border-radius: inherit; background: var(--primary); transition: width var(--motion-step) linear; }
 .round-clock strong { color: var(--ink); font: 700 12px var(--font-mono); }
-.playing-cards { display: grid; grid-template-columns: repeat(4, minmax(72px, 120px)); justify-content: center; gap: clamp(8px, 2vw, 17px); margin: 32px 0 35px; }
-.playing-card { width: 100%; min-width: 0; min-height: 44px; aspect-ratio: .7; max-height: 148px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--line-strong); border-radius: var(--radius); color: #14221e; background: linear-gradient(145deg, #fffdf7, #f2e9d6); box-shadow: var(--shadow-paper); animation: deal-card var(--motion-step) var(--motion-ease) both; }
+.twenty-four-answer { display: grid; align-items: start; gap: var(--space-3); }
+.twenty-four-surface { container-type: inline-size; }
+.playing-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 74px)); justify-content: center; gap: clamp(4px, 1vw, 9px); margin: 0; }
+.playing-card { width: 100%; min-width: 0; min-height: 44px; aspect-ratio: .73; padding: 7px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--line-strong); border-radius: var(--radius); color: #14221e; background: linear-gradient(145deg, #fffdf7, #f2e9d6); box-shadow: var(--shadow-paper); animation: deal-card var(--motion-step) var(--motion-ease) both; }
 .playing-card:disabled { cursor: default; }
 .playing-card:not(:disabled):hover { filter: brightness(1.06); }
 .playing-card.red { color: #a53c34; }
-.playing-card span, .playing-card b { font: 700 clamp(16px, 3.5vw, 23px) Georgia, serif; }
-.playing-card i { align-self: center; font: normal clamp(24px, 4.5vw, 34px) Georgia, serif; }
+.playing-card span, .playing-card b { font: 700 16px Georgia, serif; }
+.playing-card i { align-self: center; font: normal 23px Georgia, serif; }
 .playing-card b { align-self: flex-end; transform: rotate(180deg); }
-.expression-panel { max-width: 700px; margin: 0 auto; }
+.expression-panel { min-width: 0; width: min(100%, 540px); margin: 0 auto; }
 .expression-panel > label { display: block; margin-bottom: 8px; color: var(--muted); font-size: .85rem; font-weight: 700; }
-.expression-row { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
+.expression-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .expression-row input { font: 600 16px var(--font-mono); }
 .math-pad { margin-top: 9px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .math-pad button { min-width: 0; padding-inline: 4px; }
@@ -79,6 +80,9 @@
 .solution-card span { display: block; color: var(--muted); }
 .solution-card strong { display: block; margin: 8px 0; color: var(--primary); font: 700 clamp(18px, 4vw, 27px) var(--font-mono); overflow-wrap: anywhere; }
 .solution-card p { margin: 0; color: var(--muted); font-size: .85rem; }
+@container (min-width: 520px) {
+  .twenty-four-answer:has(.expression-panel) { grid-template-columns: minmax(200px, .9fr) minmax(0, 1.1fr); align-items: center; }
+}
 .gomoku-grid-lines { position: absolute; z-index: 1; inset: var(--gomoku-padding); pointer-events: none; }
 .gomoku-grid-lines svg { width: 100%; height: 100%; display: block; overflow: visible; shape-rendering: geometricPrecision; }
 .gomoku-grid-lines path { fill: none; stroke: rgba(66,45,27,.72); stroke-width: .82; vector-effect: non-scaling-stroke; }
@@ -94,7 +98,7 @@
 .poker-pot-summary small { color: #e9cf92; font-size: .72rem; }
 .poker-pot-summary strong { font: 700 1.35rem/1 Georgia,serif; color: #fff2bf; }
 .poker-pot-summary strong, .poker-seat, .poker-wager-summary, .poker-pot-results { font-variant-numeric: tabular-nums; }
-.poker-community { position: relative; z-index: 2; display: flex; justify-content: center; gap: 10px; min-height: 90px; margin: 15px 0 19px; align-items: center; perspective: 700px; }
+.poker-community { position: relative; z-index: 2; display: flex; justify-content: center; gap: 10px; min-height: 82px; margin: 8px 0 12px; align-items: center; perspective: 700px; }
 .poker-card { position: relative; display: inline-grid; flex: 0 0 auto; place-items: center; width: 54px; height: 76px; padding: 5px; box-sizing: border-box; overflow: hidden; border: 1px solid rgba(80,57,30,.3); border-radius: 9px; background: linear-gradient(145deg,#fffdf3 0%,#f5ecd8 64%,#d9c9aa 100%); color: #182523; box-shadow: inset 0 0 0 2px rgba(255,255,255,.72), inset 0 -7px 13px rgba(110,80,39,.1), 0 7px 13px rgba(0,0,0,.3); font-family: Georgia,serif; transform-style: preserve-3d; animation: none; }
 .poker-card.is-dealing { will-change: transform,opacity; animation: poker-card-deal 230ms cubic-bezier(.2,.76,.25,1) both; }
 .texas-holdem-surface.is-runout .poker-card.is-dealing { animation-duration: 230ms; }
@@ -126,7 +130,7 @@
 .poker-pot-chips .poker-chip { margin-left: -9px; }
 .poker-pot-stack > strong { color: #ffe6a7; font: 800 .82rem/1 Georgia,serif; letter-spacing: .04em; }
 .poker-pot-stack.is-paying-out { animation: poker-pot-payout 260ms cubic-bezier(.4,0,1,1) both; }
-.poker-seats { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 12px; }
+.poker-seats { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 146px),1fr)); gap: 8px; }
 .poker-seat { min-width: 0; padding: 12px; border: 1px solid rgba(255,255,255,.13); border-radius: var(--radius-panel); background: linear-gradient(145deg,rgba(8,30,27,.54),rgba(5,22,21,.34)); box-shadow: inset 0 1px rgba(255,255,255,.05); transition: border-color .2s ease,transform .2s ease; }
 .poker-seat.is-mine { border-color: rgba(240,206,139,.62); }
 .poker-seat.is-turn { border-color: #f0ce8b; transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.18),0 0 18px rgba(240,206,139,.12); }
@@ -134,15 +138,15 @@
 .poker-seat.is-folded:not(.is-eliminated) { opacity: .56; }
 .poker-seat.is-eliminated { opacity: .44; filter: grayscale(.7); }
 .poker-seat-heading { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.poker-seat-heading span,.poker-seat small,.poker-help { color: rgba(247,239,216,.7); font-size: .76rem; }
+.poker-seat-heading span,.poker-seat small { color: rgba(247,239,216,.7); font-size: .76rem; }
 .poker-hole-cards { display: flex; align-items: center; gap: 7px; min-height: 76px; }
 .poker-eliminated-mark { color: rgba(255,255,255,.5); font: 700 1.05rem/1 Georgia,serif; letter-spacing: .2em; }
-.poker-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 9px; margin-top: 24px; }
+.poker-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 9px; margin-top: 12px; }
 .poker-actions > button,.poker-wager-control button,.poker-next-hand button { border: 0; border-radius: 10px; padding: 10px 15px; background: linear-gradient(#f5d898,#dfb96d); color: #173a34; box-shadow: inset 0 1px rgba(255,255,255,.56),0 5px 12px rgba(0,0,0,.2); font-weight: 800; cursor: pointer; }
 .poker-actions > button.is-muted { background: rgba(255,255,255,.15); color: #fff5dc; box-shadow: inset 0 1px rgba(255,255,255,.08); }
 .poker-actions > button.is-danger { background: linear-gradient(#d66e5f,#a94139); color: #fff8e6; }
 .poker-actions button:disabled,.poker-next-hand button:disabled { opacity: .42; cursor: not-allowed; }
-.poker-wager-control { display: grid; grid-template-columns: auto 1fr auto; gap: 9px 12px; width: min(100%,690px); margin-left: auto; padding: 13px; border: 1px solid rgba(255,255,255,.12); border-radius: 15px; background: rgba(3,21,18,.5); }
+.poker-wager-control { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 10px; flex: 1 1 min(100%, 460px); min-width: 0; max-width: 690px; margin-left: auto; padding: 9px; border: 1px solid rgba(255,255,255,.12); border-radius: 15px; background: rgba(3,21,18,.5); }
 .poker-wager-summary { display: grid; align-content: center; gap: 3px; min-width: 112px; color: rgba(247,239,216,.72); font-size: .74rem; }
 .poker-wager-summary span { display: flex; justify-content: space-between; gap: 10px; }
 .poker-wager-summary b { color: #ffe8ad; font-size: .88rem; }
@@ -158,7 +162,6 @@
 .poker-wager-buttons { grid-column: 1/-1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .poker-wager-buttons button.is-secondary { padding: 8px 10px; color: #f7efd8; background: rgba(255,255,255,.1); box-shadow: inset 0 1px rgba(255,255,255,.07); }
 .poker-wager-hint { grid-column: 1/-1; color: #f4c98b; text-align: right; }
-.poker-help { position: relative; z-index: 2; margin: 18px 0 0; }
 .poker-settlement { position: relative; z-index: 3; margin: 20px 0 8px; padding: clamp(15px,2vw,22px); border: 1px solid rgba(240,206,139,.38); border-radius: var(--radius-panel); background: #183e33; }
 .poker-settlement-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .poker-settlement-heading span { color:#ebd2a2; font-size:.75rem; font-weight:700; }.poker-settlement-heading h3 { margin:5px 0 0; font-size:1.14rem; }.poker-settlement-heading > strong { color:#ffe4a3; font-size:.82rem; text-align:right; }
@@ -179,10 +182,7 @@
 @media (max-width: 680px) {
   .quoridor-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .quoridor-tools button { padding-inline: 5px; }
-  .playing-cards { grid-template-columns: repeat(4, minmax(0, 100px)); margin: 16px 0 20px; }
-  .playing-card { padding: 7px; }
   .expression-row { grid-template-columns: minmax(0, 1fr); }
-  .math-pad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width:620px) {
   .poker-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }

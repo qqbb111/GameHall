@@ -55,7 +55,7 @@ export function DotsAndBoxesGame({ state, mySeat, active, onAction, opponentLabe
     boardRef.current?.querySelector<HTMLButtonElement>(`button[data-grid-index="${next}"]`)?.focus();
   }
   return <section className="game-surface dots-surface" aria-label="点格棋对局">
-    <div className="surface-title"><div><span>连点成格 · 画完第四边得分并继续</span><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? state.lastBoxes.length && state.lastEdge?.player === mySeat ? `你获得 ${state.lastBoxes.length} 分，继续画边` : '轮到你画边' : `等待${opponentLabel}画边`)}</h2></div><div className="dots-scores"><span>你 <b>{state.scores[mySeat]}</b></span><span>{opponentLabel} <b>{state.scores[mySeat === 0 ? 1 : 0]}</b></span></div></div>
+    <div className="surface-title"><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? state.lastBoxes.length && state.lastEdge?.player === mySeat ? `你获得 ${state.lastBoxes.length} 分，继续画边` : '轮到你画边' : `等待${opponentLabel}画边`)}</h2><div className="dots-scores"><span>你 · 金色<b>{state.scores[mySeat]}</b></span><span>{opponentLabel} · 珊瑚色<b>{state.scores[mySeat === 0 ? 1 : 0]}</b></span></div></div>
     <div ref={boardRef} className="dots-board" role="group" aria-label="4乘4点、3乘3格子的点格棋棋盘" onKeyDownCapture={onKeyDownCapture} onPointerDownCapture={onPointerDownCapture}>{Array.from({ length: 49 }, (_, index) => {
       const gridRow = Math.floor(index / 7), gridCol = index % 7;
       if (gridRow % 2 === 0 && gridCol % 2 === 0) return <span key={index} className="dots-point" aria-hidden="true"><i /></span>;

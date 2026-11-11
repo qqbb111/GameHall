@@ -243,11 +243,8 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
       <div className="practice-layout">
         <nav className="practice-levels" aria-label="连灯解谜关卡选择"><div className="practice-level-summary"><strong>关卡 · 12 关</strong></div><div ref={trackRef} className="practice-level-track">{lightsOutLevels.map((item, index) => <button className="ui-button" key={item.id} type="button" aria-current={item.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: item.id })}><small>第 {index + 1} 关 · {item.size} × {item.size}</small><strong>{levelTitles[index]}</strong>{bests[item.id] && <span>已通关</span>}</button>)}</div></nav>
-        <section className="practice-panel practice-level-main" aria-labelledby="lights-level-title">
-          <div className="practice-intro"><span className="practice-eyebrow">第 {levelIndex + 1} / 12 关</span><h2 ref={headingRef} id="lights-level-title" tabIndex={-1}>{levelTitles[levelIndex]} · 第 {levelIndex + 1} 关</h2></div>
-          <div className="practice-stats"><span>亮灯 <strong>{remaining}</strong></span><span>点击 <strong>{attempt.history.length}</strong></span><span>本关最佳 <strong>{best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</strong></span></div>
-          {solved && <p className="lights-result" role="status"><strong>{levelIndex === 11 && allCompleted ? '十二关都已通关！' : '本关灯光已熄灭！'}</strong><span>你点击了 {attempt.history.length} 次。{levelIndex === 11 ? '可以重试挑战，或从第一关再玩。' : '可手动选择下一关，也可以重试。'}</span></p>}
-          {feedback && <p className="lights-feedback" role="status">{feedback}</p>}
+        <section className="practice-panel practice-level-main practice-level-match" aria-labelledby="lights-level-title">
+          <div className="practice-intro"><h2 ref={headingRef} id="lights-level-title" tabIndex={-1}>{levelTitles[levelIndex]} · 第 {levelIndex + 1} 关</h2></div>
           <div className="lights-board-wrap"><div className="lights-board" role="grid" style={{ '--lights-size': level.size } as CSSProperties} aria-label={`第 ${levelIndex + 1} 关灯阵，亮灯 ${remaining} 盏，点击 ${attempt.history.length} 次`}>
             {Array.from({ length: level.size }, (_, row) => <div key={row} role="row" className="lights-row">{Array.from({ length: level.size }, (_, col) => {
               const index = row * level.size + col;
@@ -256,8 +253,13 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
             })}</div>)}
           </div></div>
 
-          <div className="practice-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history.length}>撤销一步</button><button className="ui-button" type="button" onClick={hint} disabled={solved}>提示一步</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重新开始</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: lightsOutLevels[levelIndex + 1]?.id ?? lightsOutLevels[0]!.id })}>{levelIndex === 11 ? '从第一关再玩' : '下一关'}</button>}</div>
-          <details className="practice-help"><summary>玩法规则</summary><p>点击灯格会翻转自身和相邻的上下左右。让所有灯都熄灭。也可以用方向键选格、Enter / 空格翻转。</p></details>
+          <div className="practice-level-controls">
+            <div className="practice-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history.length}>撤销一步</button><button className="ui-button" type="button" onClick={hint} disabled={solved}>提示一步</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重新开始</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: lightsOutLevels[levelIndex + 1]?.id ?? lightsOutLevels[0]!.id })}>{levelIndex === 11 ? '从第一关再玩' : '下一关'}</button>}</div>
+            <div className="practice-stats"><span>亮灯 <strong>{remaining}</strong></span><span>点击 <strong>{attempt.history.length}</strong></span><span>本关最佳 <strong>{best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</strong></span></div>
+            {solved && <p className="lights-result" role="status"><strong>{levelIndex === 11 && allCompleted ? '十二关都已通关！' : '本关灯光已熄灭！'}</strong><span>你点击了 {attempt.history.length} 次。{levelIndex === 11 ? '可以重试挑战，或从第一关再玩。' : '可手动选择下一关，也可以重试。'}</span></p>}
+            {feedback && <p className="lights-feedback" role="status">{feedback}</p>}
+            <details className="practice-help"><summary>玩法规则</summary><p>点击灯格会翻转自身和相邻的上下左右。让所有灯都熄灭。也可以用方向键选格、Enter / 空格翻转。</p></details>
+          </div>
         </section>
       </div>
     </main>

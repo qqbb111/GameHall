@@ -148,15 +148,15 @@ h1, h2, h3, h4 { font-family: var(--font-heading); }
 }
 :where(.game-surface) {
   min-width: 0;
-  padding: clamp(12px, 2.8vw, 26px);
+  padding: clamp(10px, 1.45vw, 18px);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-paper);
 }
-.surface-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+.surface-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 .surface-title span { color: var(--muted); font-size: .79rem; }
-.surface-title h2 { margin: 4px 0 0; font-size: clamp(1.15rem, 3.2vw, 1.56rem); line-height: 1.3; }
+.surface-title h2 { margin: 2px 0 0; font-size: clamp(1.1rem, 2.5vw, 1.38rem); line-height: 1.3; }
 
 .board-help { margin-top: var(--space-3); border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
 .board-help summary { min-height: 44px; padding-block: 12px; }

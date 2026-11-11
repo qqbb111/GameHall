@@ -200,7 +200,7 @@ export function ConnectFourPuzzlePage({ recoveredRoom, onExit }: { recoveredRoom
           </button>)}
         </div>
       </nav>
-      <div className="practice-level-main">
+      <div className="practice-level-main puzzle-match">
         <section className="practice-panel puzzle-intro" aria-label="本关目标">
           <div><span className="practice-eyebrow">第 {index + 1} / {connectFourPuzzles.length} 关 · {kindLabel[puzzle.kind]}</span><h2 ref={goalHeading} tabIndex={-1}>{puzzle.title}</h2></div>
           <p>{goalLabel[puzzle.kind]}</p>

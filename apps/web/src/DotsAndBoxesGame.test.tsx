@@ -30,7 +30,7 @@ describe('点格棋棋盘', () => {
     fireEvent.keyDown(first, { key: 'ArrowRight' });
     expect(screen.getByRole('button', { name: '竖边，第 1 行第 2 列，可画' })).toHaveFocus();
     expect(document.querySelectorAll('.dots-edge[tabindex="0"]')).toHaveLength(1);
-    expect(screen.getByText('电脑')).toBeInTheDocument();
+    expect(screen.getByText('电脑 · 珊瑚色')).toBeInTheDocument();
     rerender(<DotsAndBoxesGame state={state} mySeat={0} active opponentLabel="电脑" hintEdge={null} onAction={onAction} />);
     expect(first).not.toHaveClass('is-hint');
   });
