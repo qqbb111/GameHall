@@ -1,5 +1,5 @@
 import { PracticeHeader } from './PracticeHeader';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { hasSokobanCornerTrap, isSokobanSolved, MAX_SOKOBAN_HISTORY, moveSokoban, replaySokobanHistory, sokobanLevels, type SokobanDirection, type SokobanLevel } from '@gamehall/game-core';
 import { mergeSokobanBests, readSokobanAttempt, readSokobanBests, SOKOBAN_BEST_PREFIX, writeSokobanAttempt, writeSokobanBests, type SokobanAttempt, type SokobanBests } from './sokoban-progress';
@@ -227,13 +227,21 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
     setFeedback('');
   }
 
-  function onMoveKey(event: KeyboardEvent<HTMLElement>) {
-    if (event.altKey || event.ctrlKey || event.metaKey || pendingChange || solved) return;
+  const onMoveKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || pendingChange || document.hidden) return;
+    const target = event.target instanceof Element ? event.target : document.activeElement;
+    if (target?.closest('input, textarea, select, [role="textbox"]') || (target instanceof HTMLElement && target.isContentEditable)) return;
     const direction = directionFromKey(event.key);
     if (!direction) return;
     event.preventDefault();
-    move(direction);
-  }
+    if (!solved) move(direction);
+  });
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => onMoveKey(event);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
 
   function undo() {
     if (!attempt.history) return;
@@ -288,7 +296,7 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
           {cornerTrap && <p className="sokoban-corner" role="status">有箱子卡在非目标墙角。可以悔棋，重新安排推送顺序。</p>}
           {feedback && <p className="sokoban-feedback" role="status">{feedback}</p>}
           <div ref={boardWrapRef} className="sokoban-board-wrap">
-            <div ref={boardRef} className="sokoban-board" role="grid" tabIndex={0} aria-label={`${level.title}棋盘，${state.steps}步，${state.pushes}次推箱`} style={boardStyle} onKeyDown={onMoveKey}>
+            <div ref={boardRef} className="sokoban-board" role="grid" tabIndex={0} aria-label={`${level.title}棋盘，${state.steps}步，${state.pushes}次推箱`} style={boardStyle}>
               {level.rows.map((row, y) => <div key={y} className="sokoban-row" role="row">{[...row].map((_, x) => {
                 const cell = y * level.width + x;
                 const wall = level.walls.has(cell);
@@ -304,12 +312,12 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
             </div>
           </div>
           <div className="sokoban-control-row">
-            <div className="sokoban-pad" role="group" aria-label="方向控制区" onKeyDown={onMoveKey}>
+            <div className="sokoban-pad" role="group" aria-label="方向控制区">
               {directions.map(({ move: direction, label, arrow }) => <button key={direction} className={`ui-button direction-${direction.toLowerCase()}`} type="button" aria-label={label} onClick={() => move(direction)} disabled={solved}>{arrow}</button>)}
             </div>
             <div className="practice-actions sokoban-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history}>悔棋</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重试本关</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: sokobanLevels[levelIndex + 1]?.id ?? sokobanLevels[0]!.id })}>{levelIndex === sokobanLevels.length - 1 ? '从第一关再练' : '下一关'}</button>}</div>
           </div>
-          <details className="practice-help"><summary>玩法规则</summary><p>把箱子推到目标格。聚焦棋盘或方向按钮后，可用方向键 / WASD 移动。</p></details>
+          <details className="practice-help"><summary>玩法规则</summary><p>把箱子推到目标格。可用方向键 / WASD 移动。</p></details>
         </section>
       </div>
     </main>

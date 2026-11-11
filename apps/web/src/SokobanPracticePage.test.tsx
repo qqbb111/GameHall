@@ -11,17 +11,18 @@ function choose(index: number) {
 describe('推箱子单人界面', () => {
   afterEach(() => { vi.restoreAllMocks(); window.sessionStorage.clear(); window.localStorage.clear(); });
 
-  it('仅棋盘与方向控制区接受方向键，墙壁不计步，悔棋同时回退推箱统计', () => {
+  it('进入即可用方向键与 WASD 移动，墙壁不计步，悔棋同时回退推箱统计', () => {
     render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
     expect(within(screen.getByRole('navigation', { name: '推箱子关卡选择' })).getAllByRole('button')).toHaveLength(10);
     const board = screen.getByRole('grid', { name: /推到终点棋盘/ });
+    expect(fireEvent.keyDown(document.body, { key: 'w' })).toBe(false);
     const exit = screen.getByRole('button', { name: '返回大厅' });
     exit.focus();
-    fireEvent.keyDown(exit, { key: 'ArrowRight' });
-    expect(screen.getByText('步数').parentElement).toHaveTextContent('0');
+    expect(fireEvent.keyDown(exit, { key: 'ArrowUp' })).toBe(false);
+    expect(board).toHaveAccessibleName(/1步，0次推箱/);
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     board.focus();
-    fireEvent.keyDown(board, { key: 'ArrowUp' });
-    fireEvent.keyDown(board, { key: 'ArrowUp' });
+    fireEvent.keyDown(board, { key: 'ArrowRight' });
     expect(screen.getByText('步数').parentElement).toHaveTextContent('1');
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     const right = screen.getByRole('button', { name: '向右移动' });
@@ -33,6 +34,23 @@ describe('推箱子单人界面', () => {
     expect(screen.getByText('步数').parentElement).toHaveTextContent('0');
     expect(screen.getByText('推箱').parentElement).toHaveTextContent('0');
     expect(right).toHaveFocus();
+  });
+
+  it('确认期间、文本输入、组合键及卸载后保留按键原语义', () => {
+    const view = render(<><input aria-label="测试输入" /><SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} /></>);
+    const board = screen.getByRole('grid');
+    const input = screen.getByRole('textbox');
+    expect(fireEvent.keyDown(input, { key: 'd' })).toBe(true);
+    expect(fireEvent.keyDown(board, { key: 'd', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(board, { key: 'd', isComposing: true })).toBe(true);
+    expect(board).toHaveAccessibleName(/0步，0次推箱/);
+    fireEvent.keyDown(document.body, { key: 'd' });
+    fireEvent.click(screen.getByRole('button', { name: '重试本关' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(fireEvent.keyDown(within(dialog).getByRole('button', { name: '继续当前尝试' }), { key: 'ArrowUp' })).toBe(true);
+    expect(board).toHaveAccessibleName(/1步，1次推箱/);
+    view.unmount();
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowUp' })).toBe(true);
   });
 
   it('快速移动、反向和悔棋保持同一视觉实体，阻挡步不动且方向标记跟随实际移动', () => {
