@@ -12,13 +12,14 @@ import { promisify } from 'node:util';
 
 const deploy = fileURLToPath(new URL('./deploy-temp.mjs', import.meta.url));
 const quickOrigin = 'https://gamehall-deploy-test.trycloudflare.com';
+const timedOutOrigin = 'https://gamehall-deploy-timeout.trycloudflare.com';
 const dataModule = (source) => 'data:text/javascript,' + encodeURIComponent(source);
 // Send a signal event through IPC so Windows can exercise the same shutdown handler.
 const shutdownHook = dataModule(
   "process.once('message', () => { process.disconnect(); process.emit('SIGTERM'); });",
 );
 
-function tunnelHook(fail = false) {
+function tunnelHook({ fail = false, retry = false } = {}) {
   const childCode = fail
     ? 'console.error("ERR provisioning failed"); process.exit(1);'
     : `process.stderr.write('INF | https://gamehall-deploy-');
@@ -30,19 +31,39 @@ function tunnelHook(fail = false) {
     import cp from 'node:child_process';
     import { syncBuiltinESMExports } from 'node:module';
     const { spawn } = cp;
+    const fetchReal = globalThis.fetch;
+    const realTimeout = AbortSignal.timeout;
+    let attempts = 0;
+    let expireFirstAttempt;
+    AbortSignal.timeout = (ms) => {
+      if (${retry} && ms === 60_000 && attempts === 1) {
+        const deadline = new AbortController();
+        expireFirstAttempt = () => deadline.abort();
+        return deadline.signal;
+      }
+      return realTimeout(ms);
+    };
     cp.spawn = (file, args, options) => {
       if (file !== 'cloudflared') return spawn(file, args, options);
+      attempts++;
       const target = args.at(-1);
-      const fetchReal = globalThis.fetch;
+      const firstAttempt = ${retry} && attempts === 1;
       let probes = 0;
       globalThis.fetch = async (url, options) => {
+        if (firstAttempt && url === '${timedOutOrigin}/healthz') {
+          setImmediate(expireFirstAttempt);
+          return new Response(null, { status: 530 });
+        }
         if (url !== '${quickOrigin}/healthz') return fetchReal(url, options);
         if (++probes === 1) return new Response(null, { status: 503 });
         const response = await fetchReal(target + '/healthz', options);
         console.log('Public health verified');
         return response;
       };
-      return spawn(process.execPath, ['-e', ${JSON.stringify(childCode)}], options);
+      const code = firstAttempt
+        ? 'console.error("ERR TLS handshake with edge error: EOF"); console.error("INF | ${timedOutOrigin} |"); setInterval(() => {}, 1000);'
+        : ${JSON.stringify(childCode)};
+      return spawn(process.execPath, ['-e', code], options);
     };
     syncBuiltinESMExports();
   `);
@@ -58,7 +79,7 @@ async function availablePort(host) {
   return port;
 }
 
-async function checkDeployment(host, args, proxyOrigin, extraImports = []) {
+async function checkDeployment(host, args, proxyOrigin, extraImports = [], rejectedOrigin = 'https://unrelated.example') {
   const port = await availablePort(host);
   const address = `http://${host}:${port}`;
   const origin = proxyOrigin ?? address;
@@ -90,6 +111,10 @@ async function checkDeployment(host, args, proxyOrigin, extraImports = []) {
     while (!logs.includes(`GameHall: ${origin}`) && child.exitCode === null && Date.now() < deadline) await delay(30);
     assert.ok(logs.includes(`GameHall: ${origin}`), logs);
     if (extraImports.length) assert.match(logs, /Public health verified\r?\nGameHall:/u);
+    if (rejectedOrigin === timedOutOrigin) {
+      assert.match(logs, /TLS handshake with edge error: EOF[\s\S]*HTTP 530[\s\S]*Retrying once/u);
+      assert.doesNotMatch(logs, /GameHall: https:\/\/gamehall-deploy-timeout/u);
+    }
     const fetchLocal = (path, options) => fetch(`${address}${path}`, { signal: AbortSignal.timeout(3000), ...options });
     const health = await fetchLocal('/healthz');
     assert.deepEqual(await health.json(), { ok: true });
@@ -111,7 +136,7 @@ async function checkDeployment(host, args, proxyOrigin, extraImports = []) {
     assert.equal(/; Secure(?:;|$)/u.test(cookie), Boolean(proxyOrigin));
     assert.ok((await session.json()).sessionId);
     const polling = '/socket.io/?EIO=4&transport=polling';
-    const blocked = await fetchLocal(polling, { headers: { Cookie: cookie.split(';')[0], Origin: 'https://unrelated.example' } });
+    const blocked = await fetchLocal(polling, { headers: { Cookie: cookie.split(';')[0], Origin: rejectedOrigin } });
     assert.equal(blocked.ok, false);
     assert.equal(blocked.headers.get('access-control-allow-origin'), null);
     await blocked.arrayBuffer();
@@ -148,11 +173,15 @@ test('default deployment advertises the verified tunnel URL and accepts that exa
   return checkDeployment('127.0.0.1', [], quickOrigin, [tunnelHook()]);
 });
 
+test('a tunnel startup timeout retries once and removes the old origin', () => {
+  return checkDeployment('127.0.0.1', [], quickOrigin, [tunnelHook({ retry: true })], timedOutOrigin);
+});
+
 test('tunnel provisioning failure exits with an explanation and cleans up', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'gamehall-deploy-test-'));
   try {
     await assert.rejects(promisify(execFile)(process.execPath, [
-      '--import', tunnelHook(true), deploy, '--skip-build',
+      '--import', tunnelHook({ fail: true }), deploy, '--skip-build',
     ], {
       env: { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp },
       timeout: 5000,

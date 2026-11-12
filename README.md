@@ -395,7 +395,9 @@ pnpm deploy:temp
 
 脚本按锁文件安装依赖、构建项目，然后通过 Cloudflare Quick Tunnel 申请临时 HTTPS 地址。看到终端打印 `GameHall: https://….trycloudflare.com` 后，直接把链接发给外网朋友。主机无需域名或 Cloudflare 账号，朋友只需浏览器。Windows 上可用 `winget install --id Cloudflare.cloudflared -e` 安装一次，其余系统见 [cloudflared 下载说明](https://developers.cloudflare.com/tunnel/downloads/)。
 
-保持电脑开机和终端运行，朋友就能访问。按 Ctrl+C 停止服务和隧道，链接随即失效，临时房间和对局数据会在正常退出时清理。下次启动会生成新的链接。若申请失败，检查主机能否连接 Cloudflare Tunnel 的出站 TCP 7844 端口。
+保持电脑开机和终端运行，朋友就能访问。按 Ctrl+C 停止服务和隧道，链接随即失效，临时房间和对局数据会在正常退出时清理。下次启动会生成新的链接。
+
+公网链接在 60 秒内未就绪时，脚本会关闭旧隧道并重新申请一次，复用本次启动的服务和构建。如果两次都失败，尤其是日志出现 `TLS handshake with edge error: EOF`，可换一个网络，或检查代理的 TUN 路由是否能稳定连接 Cloudflare 的出站 TCP 7844。切换网络后用 `pnpm deploy:temp --skip-build` 重试即可。等终端打印通过健康检查的 `GameHall:` 地址再分享。[Cloudflare 隧道排查](https://developers.cloudflare.com/tunnel/troubleshooting/)
 
 | 使用场景 | 命令 |
 | --- | --- |

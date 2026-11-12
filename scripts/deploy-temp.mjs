@@ -11,6 +11,9 @@ import { parseArgs } from 'node:util';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const serverEntry = new URL('../apps/server/dist/server.js', import.meta.url);
 const webEntry = new URL('../apps/web/dist/index.html', import.meta.url);
+const tunnelStartupMs = 60_000;
+
+class TunnelStartupTimeout extends Error {}
 
 async function waitForPublicHealth(origin, signal, report) {
   while (!signal.aborted) {
@@ -31,9 +34,7 @@ async function waitForPublicHealth(origin, signal, report) {
   signal.throwIfAborted();
 }
 
-async function shareThroughTunnel(target, configPath, allowedOrigins, shutdown) {
-  console.log('Requesting a temporary public HTTPS link from Cloudflare…');
-  writeFileSync(configPath, '{}\n');
+async function runTunnelAttempt(target, configPath, allowedOrigins, shutdown) {
   const tunnel = spawn('cloudflared', [
     'tunnel', '--config', configPath, '--no-autoupdate', '--protocol', 'http2', '--url', target,
   ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -62,11 +63,12 @@ async function shareThroughTunnel(target, configPath, allowedOrigins, shutdown) 
     });
   }
 
-  const startup = AbortSignal.any([shutdown, AbortSignal.timeout(60_000)]);
+  const finished = new AbortController();
+  const startup = AbortSignal.any([shutdown, finished.signal, AbortSignal.timeout(tunnelStartupMs)]);
   const canceled = once(startup, 'abort').then(() => {
-    const details = lastError ?? lastProbe;
     const stage = assignedOrigin ? 'The assigned link did not pass the public health check' : 'Cloudflare did not assign a public link';
-    throw new Error(`${stage} within 60 seconds.${details ? ` ${details}` : ''}`);
+    const details = [lastError, lastProbe].filter(Boolean).join('\n');
+    throw new TunnelStartupTimeout(`${stage} within ${tunnelStartupMs / 1000} seconds.${details ? `\n${details}` : ''}`);
   });
   const stopTunnel = () => { tunnel.kill(); };
   shutdown.addEventListener('abort', stopTunnel, { once: true });
@@ -81,9 +83,29 @@ async function shareThroughTunnel(target, configPath, allowedOrigins, shutdown) 
   } catch (error) {
     if (!shutdown.aborted) throw error;
   } finally {
+    finished.abort();
+    if (assignedOrigin) allowedOrigins.delete(assignedOrigin);
     shutdown.removeEventListener('abort', stopTunnel);
     stopTunnel();
     await closed;
+  }
+}
+
+async function shareThroughTunnel(target, configPath, allowedOrigins, shutdown) {
+  writeFileSync(configPath, '{}\n');
+  console.log('Requesting a temporary public HTTPS link from Cloudflare…');
+  try {
+    await runTunnelAttempt(target, configPath, allowedOrigins, shutdown);
+  } catch (error) {
+    if (!(error instanceof TunnelStartupTimeout)) throw error;
+    if (shutdown.aborted) return;
+    console.warn(`${error.message}\nRetrying once with a fresh Cloudflare tunnel…`);
+    try {
+      await runTunnelAttempt(target, configPath, allowedOrigins, shutdown);
+    } catch (retryError) {
+      if (!(retryError instanceof TunnelStartupTimeout)) throw retryError;
+      throw new Error(`${retryError.message}\nCheck outbound TCP 7844 or try another network, then run: pnpm deploy:temp --skip-build`);
+    }
   }
 }
 
