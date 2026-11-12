@@ -336,6 +336,8 @@ pnpm --filter @gamehall/web test -- solo-ai
 pnpm --filter @gamehall/web test -- dots-solo solo-progress SoloPracticePage DotsAndBoxesGame HomePage App.practice
 ```
 
+四子连线的棋孔随列宽保持正圆。验证落点预览时，运行 `pnpm dev:web`，打开 `/?practice=connect-four` 并选电脑先手。在桌面与手机宽度下，将鼠标从空列移到已有棋子的列，再移出棋盘，确认预览从底行移到棋子上方后消失，棋孔的尺寸和位置始终稳定。
+
 **大厅界面与交互**
 
 ```bash

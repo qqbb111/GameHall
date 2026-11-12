@@ -29,6 +29,25 @@ describe('四子连线棋盘', () => {
     expect(cell).toHaveClass('preview-coral');
   });
 
+  it('指针从空列移到已有棋子的列时，预览切换到该列最低空格，移出棋盘后消失', () => {
+    const firstMove = applyConnectFourAction(createConnectFourState(0), 0, { type: 'drop', col: 3 });
+    if (!firstMove.ok) throw new Error('setup failed');
+    render(<ConnectFourGame state={firstMove.state} mySeat={1} active onAction={vi.fn()} />);
+    const bottom = screen.getByRole('gridcell', { name: '第 6 行第 3 列，空位' });
+    const stacked = screen.getByRole('gridcell', { name: '第 5 行第 4 列，空位' });
+
+    fireEvent.pointerEnter(screen.getByRole('gridcell', { name: '第 1 行第 3 列，空位' }));
+    expect(bottom).toHaveClass('is-preview');
+    expect(stacked).not.toHaveClass('is-preview');
+
+    fireEvent.pointerEnter(screen.getByRole('gridcell', { name: '第 1 行第 4 列，空位' }));
+    expect(stacked).toHaveClass('is-preview');
+    expect(bottom).not.toHaveClass('is-preview');
+
+    fireEvent.pointerLeave(screen.getByRole('grid'));
+    expect(stacked).not.toHaveClass('is-preview');
+  });
+
   it('列选择只有一个 Tab 入口，方向键跳过满列，Home/End 到两端', () => {
     let state = createConnectFourState(0);
     for (let move = 0; move < 6; move += 1) {

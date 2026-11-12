@@ -6,8 +6,8 @@
 .four-columns button:not(:disabled):is(:hover,:focus-visible) { background: var(--surface-green); outline: 2px solid var(--accent); outline-offset: 2px; }
 .four-columns button:disabled { opacity: .48; cursor: default; }
 .four-columns button span { display: inline-block; margin-left: 3px; }
-.four-board { aspect-ratio: 7/6; padding: clamp(6px,1.5vw,13px); border: 3px solid #d8ba75; border-radius: var(--radius-panel); background: linear-gradient(145deg,#39756f,#194e4c); box-shadow: inset 0 4px 14px #072e2f,0 4px 8px #061f2240; }
-.four-hole { display: grid; place-items: center; min-width: 0; min-height: 0; border-radius: 50%; background: #072e31; box-shadow: inset 0 4px 8px #061c208c; }
+.four-board { padding: clamp(6px,1.5vw,13px); border: 3px solid #d8ba75; border-radius: var(--radius-panel); background: linear-gradient(145deg,#39756f,#194e4c); box-shadow: inset 0 4px 14px #072e2f,0 4px 8px #061f2240; }
+.four-hole { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; min-height: 0; border-radius: 50%; background: #072e31; box-shadow: inset 0 4px 8px #061c208c; }
 .four-board.is-interactive .four-hole { cursor: pointer; }
 .four-hole.is-preview i { background: #f1c77a77; border: 2px dashed #f7dfad; box-sizing: border-box; }
 .four-hole.is-preview.preview-coral i { background: #e77d6b77; border-color: #f5aa9b; }
