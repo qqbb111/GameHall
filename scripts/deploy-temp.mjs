@@ -34,9 +34,9 @@ async function waitForPublicHealth(origin, signal, report) {
   signal.throwIfAborted();
 }
 
-async function runTunnelAttempt(target, configPath, allowedOrigins, shutdown) {
+async function runTunnelAttempt(target, configPath, allowedOrigins, shutdown, protocol) {
   const tunnel = spawn('cloudflared', [
-    'tunnel', '--config', configPath, '--no-autoupdate', '--protocol', 'http2', '--url', target,
+    'tunnel', '--config', configPath, '--no-autoupdate', '--protocol', protocol, '--url', target,
   ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
   const discovered = Promise.withResolvers();
@@ -93,18 +93,18 @@ async function runTunnelAttempt(target, configPath, allowedOrigins, shutdown) {
 
 async function shareThroughTunnel(target, configPath, allowedOrigins, shutdown) {
   writeFileSync(configPath, '{}\n');
-  console.log('Requesting a temporary public HTTPS link from Cloudflare…');
+  console.log('Requesting a temporary public HTTPS link from Cloudflare using QUIC…');
   try {
-    await runTunnelAttempt(target, configPath, allowedOrigins, shutdown);
+    await runTunnelAttempt(target, configPath, allowedOrigins, shutdown, 'quic');
   } catch (error) {
     if (!(error instanceof TunnelStartupTimeout)) throw error;
     if (shutdown.aborted) return;
-    console.warn(`${error.message}\nRetrying once with a fresh Cloudflare tunnel…`);
+    console.warn(`${error.message}\nRetrying once with a fresh Cloudflare tunnel using HTTP/2…`);
     try {
-      await runTunnelAttempt(target, configPath, allowedOrigins, shutdown);
+      await runTunnelAttempt(target, configPath, allowedOrigins, shutdown, 'http2');
     } catch (retryError) {
       if (!(retryError instanceof TunnelStartupTimeout)) throw retryError;
-      throw new Error(`${retryError.message}\nCheck outbound TCP 7844 or try another network, then run: pnpm deploy:temp --skip-build`);
+      throw new Error(`${retryError.message}\nCheck outbound UDP/TCP 7844 or try another network, then run: pnpm deploy:temp --skip-build`);
     }
   }
 }

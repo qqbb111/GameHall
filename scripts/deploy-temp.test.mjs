@@ -46,6 +46,8 @@ function tunnelHook({ fail = false, retry = false } = {}) {
     cp.spawn = (file, args, options) => {
       if (file !== 'cloudflared') return spawn(file, args, options);
       attempts++;
+      const protocol = args[args.indexOf('--protocol') + 1];
+      console.log('Tunnel transport:', protocol);
       const target = args.at(-1);
       const firstAttempt = ${retry} && attempts === 1;
       let probes = 0;
@@ -112,6 +114,7 @@ async function checkDeployment(host, args, proxyOrigin, extraImports = [], rejec
     assert.ok(logs.includes(`GameHall: ${origin}`), logs);
     if (extraImports.length) assert.match(logs, /Public health verified\r?\nGameHall:/u);
     if (rejectedOrigin === timedOutOrigin) {
+      assert.deepEqual([...logs.matchAll(/Tunnel transport: (\w+)/gu)].map((match) => match[1]), ['quic', 'http2']);
       assert.match(logs, /TLS handshake with edge error: EOF[\s\S]*HTTP 530[\s\S]*Retrying once/u);
       assert.doesNotMatch(logs, /GameHall: https:\/\/gamehall-deploy-timeout/u);
     }
@@ -173,7 +176,7 @@ test('default deployment advertises the verified tunnel URL and accepts that exa
   return checkDeployment('127.0.0.1', [], quickOrigin, [tunnelHook()]);
 });
 
-test('a tunnel startup timeout retries once and removes the old origin', () => {
+test('a QUIC startup timeout retries over HTTP/2 and removes the old origin', () => {
   return checkDeployment('127.0.0.1', [], quickOrigin, [tunnelHook({ retry: true })], timedOutOrigin);
 });
 
