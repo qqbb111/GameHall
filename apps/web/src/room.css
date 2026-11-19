@@ -13,6 +13,10 @@
 .room-top-actions { display: flex; align-items: center; gap: var(--space-1); }
 .room-utilities { display: flex; flex: none; align-items: center; gap: var(--space-1); }
 .room-top-action { white-space: nowrap; }
+.room-action-label { display: inline-grid; text-align: center; white-space: nowrap; }
+.room-action-label > span, .room-action-label::before { grid-area: 1 / 1; }
+/* Both labels size the same grid track. Only the current label is visible and announced. */
+.room-action-label::before { content: attr(data-alternate); visibility: hidden; }
 .room-top-action[aria-disabled='true'] { cursor: wait; opacity: .58; }
 .room-top-action small { font-size: .76rem; font-variant-numeric: tabular-nums; }
 .room-top-action.is-ready { border-color: var(--line-selected); background: var(--surface-green); }

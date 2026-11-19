@@ -78,6 +78,8 @@ describe('online game turn headings', () => {
     rendered.rerender(<RoomPage client={client} />);
     expect(screen.getByText('连接已中断，对局暂时不可操作')).toBeInTheDocument();
     const retry = screen.getByRole('button', { name: '重新连接' });
+    const retryLabel = retry.querySelector('.room-action-label');
+    expect(retryLabel).toHaveAttribute('data-alternate', '正在连接…');
     expect(retry).toBeEnabled();
     fireEvent.click(retry);
     fireEvent.click(retry);
@@ -89,6 +91,7 @@ describe('online game turn headings', () => {
     client.connection = 'connecting';
     rendered.rerender(<RoomPage client={client} />);
     expect(screen.getByRole('button', { name: '正在连接…' })).toBeDisabled();
+    expect(retryLabel).toHaveAttribute('data-alternate', '重新连接');
     fireEvent.click(screen.getByRole('button', { name: '正在连接…' }));
     expect(client.reconnect).toHaveBeenCalledTimes(1);
     client.connection = 'offline';
@@ -477,7 +480,13 @@ describe('RoomPage result copy', () => {
       client.room = { ...client.room, members: [{ ...host!, ready: false }, { ...guest!, ready: false }] };
       rerender(<RoomPage client={client} />);
       expect(screen.getByRole('region', { name: '两位玩家已经到齐' })).toBe(waiting);
-      expect(screen.getByRole('button', { name: '我准备好了' })).toBeEnabled();
+      const ready = screen.getByRole('button', { name: '我准备好了' });
+      expect(ready).toBeEnabled();
+      expect(ready.querySelector('.room-action-label')).toHaveAttribute('data-alternate', '已准备，点击取消');
+      client.room = { ...client.room, members: [{ ...host!, ready: true }, guest!] };
+      rerender(<RoomPage client={client} />);
+      expect(screen.getByRole('button', { name: '已准备，点击取消' })).toBe(ready);
+      expect(ready.querySelector('.room-action-label')).toHaveAttribute('data-alternate', '我准备好了');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -495,6 +504,21 @@ describe('RoomPage result copy', () => {
     client.room = active;
     rerender(<RoomPage client={client} />);
     expect(screen.getByLabelText('房间消息记录').scrollTop).toBe(110);
+  });
+
+  it('轮转执子标记时保留两个玩家的标记位置，仅公布当前执子的一方', () => {
+    const client = playableClient('gomoku');
+    const { rerender } = render(<RoomPage client={client} />);
+    const seats = screen.getByRole('region', { name: '对局双方' });
+    const badges = seats.querySelectorAll('.gomoku-seat > span');
+    expect(badges).toHaveLength(2);
+    expect(badges[0]).not.toHaveAttribute('aria-hidden');
+    expect(badges[1]).toHaveAttribute('aria-hidden', 'true');
+    client.game = { ...client.game!, view: { ...playableViews.gomoku, turn: 1 } } as GameSnapshot;
+    rerender(<RoomPage client={client} />);
+    expect(badges[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(badges[1]).not.toHaveAttribute('aria-hidden');
+    expect(seats.querySelectorAll('.gomoku-seat > span')[1]).toBe(badges[1]);
   });
 
   it('五子棋窄屏切换消息保留棋盘、输入草稿和键盘焦点', () => {
@@ -597,6 +621,9 @@ describe('RoomPage result copy', () => {
     requestRematch.mockImplementationOnce(() => new Promise<void>((resolve) => { acknowledge = resolve; }));
     const rendered = render(<RoomPage client={finishedClient('gomoku', [false, false], requestRematch)} />);
     const initialButton = screen.getByRole('button', { name: /再来一局.*同意人数 0\/2/ });
+    const rematchLabel = initialButton.querySelector('.room-action-label');
+    expect(rematchLabel).toHaveAttribute('data-alternate', '已同意');
+    expect(rematchLabel).toHaveTextContent('再来一局');
     expect(initialButton).toHaveAttribute('aria-pressed', 'false');
     initialButton.focus();
     fireEvent.click(initialButton);
@@ -613,6 +640,9 @@ describe('RoomPage result copy', () => {
 
     rendered.rerender(<RoomPage client={finishedClient('gomoku', [true, false], requestRematch)} />);
     const readyButton = screen.getByRole('button', { name: /已同意再来一局.*同意人数 1\/2/ });
+    expect(readyButton).toBe(initialButton);
+    expect(rematchLabel).toHaveAttribute('data-alternate', '再来一局');
+    expect(rematchLabel).toHaveTextContent('已同意');
     expect(readyButton).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(readyButton);
     await waitFor(() => expect(requestRematch).toHaveBeenLastCalledWith(false));
@@ -673,8 +703,13 @@ describe('RoomPage result copy', () => {
     } as GameHallClient;
 
     render(<RoomPage client={client} />);
-    fireEvent.click(screen.getByRole('button', { name: '复制邀请链接' }));
+    const invite = screen.getByRole('button', { name: '复制邀请链接' });
+    const inviteLabel = invite.querySelector('.room-action-label');
+    expect(inviteLabel).toHaveAttribute('data-alternate', '链接已复制');
+    fireEvent.click(invite);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${window.location.pathname}?room=ABC234`));
+    await waitFor(() => expect(inviteLabel).toHaveTextContent('链接已复制'));
+    expect(inviteLabel).toHaveAttribute('data-alternate', '邀请好友');
     fireEvent.click(screen.getByRole('button', { name: '复制六位房间码' }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('ABC234'));
   });

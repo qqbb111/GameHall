@@ -34,6 +34,12 @@ function connectionLabel(connection: GameHallClient['connection']): string {
   return '连接中断';
 }
 
+function RoomActionLabel({ active, idleText, activeText }: { active: boolean; idleText: string; activeText: string }) {
+  return <span className="room-action-label" data-alternate={active ? idleText : activeText}>
+    <span>{active ? activeText : idleText}</span>
+  </span>;
+}
+
 function PlayerCard({ member, mine, host = false, playing = false }: { member: RoomMemberView | undefined; mine: boolean; host?: boolean; playing?: boolean }) {
   if (!member) {
     return (
@@ -361,7 +367,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
         <strong>{client.connection === 'offline' ? '连接已中断，对局暂时不可操作' : client.connection === 'connecting' ? '正在恢复连接与对局…' : room.pauseReason === 'restart' ? multiplayer ? '服务恢复后等待全员回来' : '服务恢复后等待双方回来' : '好友暂时断线，对局已暂停'}</strong>
         <span>{pauseSeconds === null ? '你的座位和对局状态会保留。' : `${pauseSeconds} 秒内重连即可继续本局。`}</span>
       </div>
-      {client.connection !== 'online' && <button className="ui-button pause-reconnect" type="button" disabled={client.connection === 'connecting'} onClick={reconnectRoom}>{client.connection === 'connecting' ? '正在连接…' : '重新连接'}</button>}
+      {client.connection !== 'online' && <button className="ui-button pause-reconnect" type="button" disabled={client.connection === 'connecting'} onClick={reconnectRoom}>
+        <RoomActionLabel active={client.connection === 'connecting'} idleText="重新连接" activeText="正在连接…" />
+      </button>}
     </div>
   );
   const invite = (
@@ -369,7 +377,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       <small>房间邀请码</small><strong>{room.code}</strong>
       <div className="invite-actions" aria-live="polite">
         <button className={`ui-button copy-button ${room.status === 'waiting' ? 'is-primary' : 'is-icon'} ${copiedTarget === 'link' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('link')} title="复制邀请链接" aria-label="复制邀请链接">
-          {copiedTarget === 'link' ? <Check size={17} /> : <Link2 size={17} />}{room.status === 'waiting' && (copiedTarget === 'link' ? '链接已复制' : '邀请好友')}
+          {copiedTarget === 'link' ? <Check size={17} /> : <Link2 size={17} />}
+          {room.status === 'waiting' && <RoomActionLabel active={copiedTarget === 'link'} idleText="邀请好友" activeText="链接已复制" />}
         </button>
         <button className={`ui-button copy-button is-icon ${copiedTarget === 'code' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('code')} title="复制六位房间码" aria-label="复制六位房间码">
           {copiedTarget === 'code' ? <Check size={15} /> : <Clipboard size={15} />}
@@ -388,7 +397,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   } else if (result) {
     resultAction = room.members.length === 2 ? (
       <button ref={resultActionRef} className={`ui-button room-top-action ${me?.rematchReady ? 'is-ready' : 'is-primary'}`} type="button" aria-pressed={Boolean(me?.rematchReady)} aria-label={`${me?.rematchReady ? '已同意再来一局' : '再来一局'}，同意人数 ${rematchCount}/2`} title="双方确认后自动交换阵营" disabled={client.connection !== 'online'} aria-disabled={pending || undefined} onClick={() => { if (!pending) void run(() => client.requestRematch(!me?.rematchReady)); }}>
-        <RotateCcw size={18} aria-hidden="true" /><span>{me?.rematchReady ? '已同意' : '再来一局'}</span><small>{rematchCount}/2</small>
+        <RotateCcw size={18} aria-hidden="true" /><RoomActionLabel active={Boolean(me?.rematchReady)} idleText="再来一局" activeText="已同意" /><small>{rematchCount}/2</small>
       </button>
     ) : <span className="room-result-wait" title="好友已离开，本房间无法复赛。">无法复赛</span>;
   }
@@ -466,7 +475,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 ? <button className="ui-button is-primary ready-button" type="button" disabled={pending || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>{pending ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}{hostStartLabel}</button>
                 : <button className={`ui-button ready-button ${me?.ready ? 'is-ready' : 'is-primary'}`} type="button" aria-pressed={Boolean(me?.ready)} disabled={pending || room.members.length < 2 || client.connection !== 'online'} onClick={() => void run(() => client.setReady(!me?.ready))}>
                   {pending ? <LoaderCircle className="spin" size={18} /> : me?.ready ? <Check size={18} /> : <ShieldCheck size={18} />}
-                  {me?.ready ? '已准备，点击取消' : '我准备好了'}
+                  <RoomActionLabel active={Boolean(me?.ready)} idleText="我准备好了" activeText="已准备，点击取消" />
                 </button>}
             </section>
           ) : null}
@@ -506,7 +515,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 <i className={`turn-stone ${seat === gomoku.blackPlayer ? 'black' : 'white'}`} aria-hidden="true" />
                 <div><strong title={member?.nickname}>{member?.nickname ?? '好友已离开'}</strong>
                   <small>{side}方{seat === room.mySeat && ' · 你'}{member && !member.online && ' · 暂时离线'}</small></div>
-                {canPlay && gomoku.turn === seat && gomoku.phase === 'playing' && <span>执子中</span>}
+                {gomoku.phase === 'playing' && <span aria-hidden={!canPlay || gomoku.turn !== seat || undefined}>执子中</span>}
               </div>;
             })}</div>
           </section>}
