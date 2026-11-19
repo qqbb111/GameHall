@@ -1,5 +1,5 @@
 import { ClipboardList } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   canPlaceQuoridorWall,
   GOMOKU_SIZE,
@@ -128,8 +128,12 @@ function GomokuBoard({ state, myTurn, onAction, hintCell, coordinates }: {
   );
 }
 
-export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '对手', hintCell = null, availability, actionPending, roomTable }: {
-  roomTable?: { roomId: string; heading: ReactNode; actions: ReactNode; opponentName?: string | undefined };
+export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '对手', hintCell = null, availability, actionPending, roomTable, statusRef }: {
+  statusRef?: Ref<HTMLDivElement>;
+  roomTable?: {
+    roomId: string; heading: ReactNode; actions: ReactNode; opponentName?: string | undefined;
+    result: string | null; resultAction: ReactNode;
+  };
   state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
 }) {
   const myTurn = active && state.phase === 'playing' && state.turn === mySeat;
@@ -141,7 +145,12 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
       {roomTable ? <>
         <div className="surface-title room-heading">
           {roomTable.heading}
-          <h2 className="gomoku-turn" aria-live="polite">{turnLabel}</h2>
+          <div className={roomTable.result ? 'gomoku-outcome' : undefined}>
+            <div ref={statusRef} role="status" tabIndex={roomTable.result ? -1 : undefined}>
+              <h2 className={roomTable.result ? 'room-result-status' : 'gomoku-turn'}>{roomTable.result ?? turnLabel}</h2>
+            </div>
+            {roomTable.resultAction}
+          </div>
           <small className="gomoku-identity">你执{state.blackPlayer === mySeat ? '黑' : '白'}{roomTable.opponentName && ' · 对手 ' + roomTable.opponentName}</small>
         </div>
         <div className="gomoku-board-space">{board}</div>

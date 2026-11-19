@@ -348,6 +348,13 @@ describe('RoomPage result copy', () => {
     expect(resultMessage('texas-holdem', { result: { type: 'aborted', reason: 'disconnect' } }, 0)).toContain('整局中止');
   });
 
+  it('五子棋结果说明谁连成五子，和棋也保留独立结果', () => {
+    const win = { phase: 'finished', result: { type: 'win', winner: 1, reason: 'line' } };
+    expect(resultMessage('gomoku', win, 1)).toBe('你连成五子，赢得本局。');
+    expect(resultMessage('gomoku', win, 0)).toBe('对手连成五子，赢得本局。');
+    expect(resultMessage('gomoku', { phase: 'finished', result: { type: 'draw' } }, 0)).toBe('本局和棋。');
+  });
+
   it.each([
     ['gomoku', '五子棋对局'],
     ['connect-four', '四子连线对局'],
@@ -355,18 +362,28 @@ describe('RoomPage result copy', () => {
     ['dots-and-boxes', '点格棋对局'],
     ['quoridor', '路墙棋对局'],
     ['twenty-four', '24点速度对决'],
-  ] as const)('%s 终局复用标题和顶部操作区，棋盘舞台保持原节点', (gameId, surfaceLabel) => {
+  ] as const)('%s 终局保留棋盘舞台，并在对应位置提供唯一的复赛入口', (gameId, surfaceLabel) => {
     const rendered = render(<RoomPage client={playableClient(gameId)} />);
     const surface = screen.getByLabelText(surfaceLabel);
     const stage = surface.closest('.game-stage');
     const title = rendered.container.querySelector('.room-heading');
+    const turnStatus = title?.querySelector('[role="status"]');
     const finished = finishedClient(gameId);
     rendered.rerender(<RoomPage client={finished} />);
-    expect(title).toContainElement(screen.getByText(resultMessage(gameId, finished.game!.view, 0)!));
+    const result = screen.getByText(resultMessage(gameId, finished.game!.view, 0)!);
+    expect(title).toContainElement(result);
     expect(screen.getByLabelText(surfaceLabel)).toBe(surface);
     expect(surface.closest('.game-stage')).toBe(stage);
     expect(Array.from(stage!.children)).toEqual([surface]);
-    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: /再来一局/ }));
+    const rematch = screen.getByRole('button', { name: /再来一局/ });
+    if (gameId === 'gomoku') {
+      expect(result.closest('[role="status"]')).toBe(turnStatus);
+      expect(result.closest('.gomoku-outcome')).toContainElement(rematch);
+      expect(surface).toContainElement(rematch);
+      expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByRole('banner')).toContainElement(rematch);
+    }
   });
 
   it('进入新房间时回到顶部并聚焦状态标题，后续快照不抢回焦点', () => {
@@ -546,11 +563,20 @@ describe('RoomPage result copy', () => {
 
   it('复赛按钮常驻显示双方同意人数，并支持本端同意与撤回', async () => {
     const requestRematch = vi.fn().mockResolvedValue({ ok: true });
+    let acknowledge!: () => void;
+    requestRematch.mockImplementationOnce(() => new Promise<void>((resolve) => { acknowledge = resolve; }));
     const rendered = render(<RoomPage client={finishedClient('gomoku', [false, false], requestRematch)} />);
     const initialButton = screen.getByRole('button', { name: /再来一局.*同意人数 0\/2/ });
     expect(initialButton).toHaveAttribute('aria-pressed', 'false');
+    initialButton.focus();
     fireEvent.click(initialButton);
-    await waitFor(() => expect(requestRematch).toHaveBeenLastCalledWith(true));
+    expect(initialButton).toBeEnabled();
+    expect(initialButton).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(initialButton);
+    expect(requestRematch).toHaveBeenCalledTimes(1);
+    expect(requestRematch).toHaveBeenLastCalledWith(true);
+    await act(async () => acknowledge());
+    expect(initialButton).toHaveFocus();
 
     rendered.rerender(<RoomPage client={finishedClient('gomoku', [false, true], requestRematch)} />);
     expect(screen.getByRole('button', { name: /再来一局.*同意人数 1\/2/ })).toHaveAttribute('aria-pressed', 'false');

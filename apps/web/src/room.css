@@ -13,6 +13,7 @@
 .room-top-actions { display: flex; align-items: center; gap: var(--space-1); }
 .room-utilities { display: flex; flex: none; align-items: center; gap: var(--space-1); }
 .room-top-action { white-space: nowrap; }
+.room-top-action[aria-disabled='true'] { cursor: wait; opacity: .58; }
 .room-top-action small { font-size: .76rem; font-variant-numeric: tabular-nums; }
 .room-top-action.is-ready { border-color: var(--line-selected); background: var(--surface-green); }
 .room-top-action.is-resign { color: var(--danger); }

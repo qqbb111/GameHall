@@ -378,12 +378,26 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       </div>
     </div>
   );
+  let resultAction = null;
+  if (result && multiplayer) {
+    resultAction = isHost ? (
+      <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" aria-label="保留邀请码，返回等待区" disabled={pending || client.connection !== 'online'} onClick={() => void run(client.reopenRoom)}>
+        <RotateCcw size={18} aria-hidden="true" /><span>返回等待区</span>
+      </button>
+    ) : <span className="room-result-wait" title="等待房主返回等待区">等待房主</span>;
+  } else if (result) {
+    resultAction = room.members.length === 2 ? (
+      <button ref={resultActionRef} className={`ui-button room-top-action ${me?.rematchReady ? 'is-ready' : 'is-primary'}`} type="button" aria-pressed={Boolean(me?.rematchReady)} aria-label={`${me?.rematchReady ? '已同意再来一局' : '再来一局'}，同意人数 ${rematchCount}/2`} title="双方确认后自动交换阵营" disabled={client.connection !== 'online'} aria-disabled={pending || undefined} onClick={() => { if (!pending) void run(() => client.requestRematch(!me?.rematchReady)); }}>
+        <RotateCcw size={18} aria-hidden="true" /><span>{me?.rematchReady ? '已同意' : '再来一局'}</span><small>{rematchCount}/2</small>
+      </button>
+    ) : <span className="room-result-wait" title="好友已离开，本房间无法复赛。">无法复赛</span>;
+  }
   const heading = (
     <div className="room-heading-title">
       {room.status === 'waiting' && <span>{gameNames[room.gameId]}</span>}
       <h1 ref={roomHeadingRef} className={result && !gomokuMatch ? 'sr-only' : undefined} tabIndex={-1}>{room.status === 'waiting' ? statusText : gameNames[room.gameId]}</h1>
       {gomokuMatch && !result && <span className="gomoku-match-label">好友对局</span>}
-      <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>
+      {!gomokuMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
     </div>
   );
   const resign = (
@@ -391,6 +405,12 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       <Flag size={18} /><span>认输</span>
     </button>
   );
+  const leave = <button className="ui-button room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间" title="离开房间">
+    <DoorOpen size={18} aria-hidden="true" /><span>离开房间</span>
+  </button>;
+  const connectionBadge = <div className={`connection-badge is-${client.connection}`} aria-live="polite">
+    {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
+  </div>;
   const gomoku = gomokuMatch ? game.view as GomokuState : null;
   const draftLength = countVisibleCharacters(messageDraft);
   const MessagePanel = gomokuMatch ? 'section' : 'details';
@@ -415,30 +435,17 @@ export function RoomPage({ client }: { client: GameHallClient }) {
             <strong>GameHall</strong>
           </button>
           {gomokuMatch && !narrowRoom && invite}
-          <div className="room-top-actions">
-            {result ? multiplayer ? isHost ? (
-              <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" aria-label="保留邀请码，返回等待区" disabled={pending || client.connection !== 'online'} onClick={() => void run(client.reopenRoom)}>
-                <RotateCcw size={18} aria-hidden="true" /><span>返回等待区</span>
-              </button>
-            ) : <span className="room-result-wait" title="等待房主返回等待区">等待房主</span> : room.members.length === 2 ? (
-              <button ref={resultActionRef} className={`ui-button room-top-action ${me?.rematchReady ? 'is-ready' : 'is-primary'}`} type="button" aria-pressed={Boolean(me?.rematchReady)} aria-label={`${me?.rematchReady ? '已同意再来一局' : '再来一局'}，同意人数 ${rematchCount}/2`} title="双方确认后自动交换阵营" disabled={pending || client.connection !== 'online'} onClick={() => void run(() => client.requestRematch(!me?.rematchReady))}>
-                <RotateCcw size={18} aria-hidden="true" /><span>{me?.rematchReady ? '已同意' : '再来一局'}</span><small>{rematchCount}/2</small>
-              </button>
-            ) : <span className="room-result-wait" title="好友已离开，本房间无法复赛。">无法复赛</span> : (room.status === 'active' || room.status === 'paused') && !pokerBetweenHands && (
-              !gomokuMatch && resign
-            )}
-            <button className="ui-button room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间" title="离开房间">
-              <DoorOpen size={18} /><span>离开房间</span>
-            </button>
-          </div>
+          {gomokuMatch ? connectionBadge : <div className="room-top-actions">
+            {result ? resultAction : (room.status === 'active' || room.status === 'paused') && !pokerBetweenHands && resign}
+            {leave}
+          </div>}
         </div>
         <div className="room-utilities">
+          {gomokuMatch && leave}
           <GameGuide key={room.roomId} gameId={room.gameId} />
           <ThemeToggle />
         </div>
-        <div className={`connection-badge is-${client.connection}`} aria-live="polite">
-          {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
-        </div>
+        {!gomokuMatch && connectionBadge}
       </header>
 
       {gomokuMatch && pauseBanner}
@@ -467,8 +474,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
               {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
-              {room.gameId === 'gomoku' && <GomokuGame roomTable={{
+              {room.gameId === 'gomoku' && <GomokuGame statusRef={resultStatusRef} roomTable={{
                 roomId: room.roomId, heading, opponentName: opponent?.nickname,
+                result, resultAction,
                 actions: <>{chatSwitch}{!result && resign}</>,
               }} state={game.view as GomokuState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'connect-four' && <ConnectFourGame state={game.view as ConnectFourState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}

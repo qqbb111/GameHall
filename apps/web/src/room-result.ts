@@ -36,6 +36,10 @@ export function resultMessage(gameId: GameId, view: unknown, mySeat: number): st
   }
   const state = view as GomokuState | ConnectFourState | ReversiState | DotsAndBoxesState | QuoridorView;
   if (state.phase !== 'finished' || !state.result) return null;
+  if (gameId === 'gomoku') {
+    if (state.result.type === 'draw') return '本局和棋。';
+    if (state.result.reason === 'line') return state.result.winner === mySeat ? '你连成五子，赢得本局。' : '对手连成五子，赢得本局。';
+  }
   if (state.result.type === 'draw') return '棋盘战成和局，再来一场？';
   if (gameId === 'reversi' && state.result.reason === 'score') return state.result.winner === mySeat ? '你的棋子更多，赢下本局！' : '好友棋子更多，再来一场？';
   if (gameId === 'dots-and-boxes' && state.result.reason === 'score') return state.result.winner === mySeat ? '你封住更多格子，赢下本局！' : '好友封住更多格子，再来一场？';
