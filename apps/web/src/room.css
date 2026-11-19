@@ -135,6 +135,7 @@
 .message-composer > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .message-composer > small { text-align: right; font-variant-numeric: tabular-nums; }
 .message-composer .ui-input { width: 100%; font-size: .85rem; }
+.message-composer .ui-input:focus { outline: none; border-color: var(--muted); }
 .message-composer button { padding-inline: 10px; }
 
 .game-stage { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
