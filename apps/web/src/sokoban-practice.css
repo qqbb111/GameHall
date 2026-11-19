@@ -41,3 +41,5 @@
   .sokoban-pieces { inset: 3px; }
 }
 @media (prefers-reduced-motion: reduce) { .sokoban-piece { transition: none; will-change: auto; } }
+.sokoban-practice .practice-header h1, #sokoban-level-title { outline: none; user-select: none; }
+.sokoban-practice button { user-select: none; }
