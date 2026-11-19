@@ -25,6 +25,13 @@ const GOMOKU_GRID_PATH = Array.from({ length: GOMOKU_SIZE }, (_, index) => (
   `M 0 ${index} H ${GOMOKU_SIZE - 1} M ${index} 0 V ${GOMOKU_SIZE - 1}`
 )).join(' ');
 
+function VictoryLaurel() {
+  return <svg className="gomoku-laurel" viewBox="0 0 34 36" aria-hidden="true" focusable="false">
+    <path d="M31 32C15 29 7 19 6 5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    <path fill="currentColor" d="M7 13Q1 10 3 2Q9 5 7 13ZM10 20Q3 20 1 12Q9 13 10 20ZM15 26Q7 28 3 21Q11 19 15 26ZM23 30Q16 35 9 29Q16 25 23 30ZM9 17Q7 10 12 6Q15 13 9 17ZM14 24Q11 17 16 12Q19 19 14 24ZM22 30Q17 24 21 18Q26 24 22 30Z" />
+  </svg>;
+}
+
 function playerName(player: Player): string {
   return player === 0 ? '玩家一' : '玩家二';
 }
@@ -41,6 +48,9 @@ function GomokuBoard({ state, myTurn, onAction, hintCell, coordinates }: {
   const nearestEmpty = state.board[focusIndex] === null ? focusIndex : state.board.findIndex((cell, index) => cell === null && index >= focusIndex);
   const focusTarget = nearestEmpty >= 0 ? nearestEmpty : state.board.findIndex((cell) => cell === null);
   const { boardRef, onKeyDownCapture, onPointerDownCapture } = useBoardKeyboardContinuity(myTurn, focusTarget >= 0 ? `[data-cell-index="${focusTarget}"]` : null);
+  const showLine = coordinates && state.phase === 'finished' && state.result?.type === 'win' && state.result.reason === 'line';
+  const lineStart = state.winningLine[0];
+  const lineEnd = state.winningLine.at(-1);
 
   useLayoutEffect(() => { gestureEpoch.current++; }, [state, myTurn]);
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -88,6 +98,11 @@ function GomokuBoard({ state, myTurn, onAction, hintCell, coordinates }: {
           <rect x="0" y="0" width="14" height="14" />
         </svg>
       </span>
+      {showLine && lineStart && lineEnd && <span className="gomoku-winning-trace" aria-hidden="true">
+        <svg viewBox="-0.5 -0.5 15 15" focusable="false">
+          <line pathLength="1" x1={lineStart.col} y1={lineStart.row} x2={lineEnd.col} y2={lineEnd.row} />
+        </svg>
+      </span>}
       {state.board.map((cell, index) => {
         const row = Math.floor(index / GOMOKU_SIZE);
         const col = index % GOMOKU_SIZE;
@@ -137,27 +152,40 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
 }) {
   const myTurn = active && state.phase === 'playing' && state.turn === mySeat;
+  const roomId = roomTable?.roomId;
+  const playing = state.phase === 'playing';
+  const [observed, setObserved] = useState({ roomId, sawPlay: playing });
+  if (roomId !== observed.roomId || (playing && !observed.sawPlay)) {
+    setObserved({ roomId, sawPlay: playing });
+  }
+  const outcome = state.result?.type === 'win' ? (state.result.winner === mySeat ? 'win' : 'loss') : state.result?.type;
   const myColor = state.blackPlayer === mySeat ? '黑方' : '白方';
   const turnLabel = onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`);
-  const board = <GomokuBoard key={roomTable?.roomId} state={state} myTurn={myTurn} onAction={onAction} hintCell={hintCell} coordinates={!!roomTable} />;
+  const board = <GomokuBoard key={roomId} state={state} myTurn={myTurn} onAction={onAction} hintCell={hintCell} coordinates={!!roomTable} />;
   return (
-    <section className="game-surface gomoku-surface" aria-label="五子棋对局">
+    <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-outcome={roomTable && outcome} data-live-finish={roomTable && outcome && observed.sawPlay || undefined}>
       {roomTable ? <>
         <div className="surface-title room-heading">
           {roomTable.heading}
-          <div className={roomTable.result ? 'gomoku-outcome' : undefined}>
-            <div ref={statusRef} role="status" tabIndex={roomTable.result ? -1 : undefined}>
-              <h2 className={roomTable.result ? 'room-result-status' : 'gomoku-turn'}>{roomTable.result ?? turnLabel}</h2>
-            </div>
-            {roomTable.resultAction}
-          </div>
           <small className="gomoku-identity">你执{state.blackPlayer === mySeat ? '黑' : '白'}{roomTable.opponentName && ' · 对手 ' + roomTable.opponentName}</small>
         </div>
-        <div className="gomoku-board-space">{board}</div>
+        <div className="gomoku-board-space">
+          <div className={outcome ? 'gomoku-verdict' : 'gomoku-turn-slot'} ref={statusRef} role="status" tabIndex={outcome ? -1 : undefined}>
+            {outcome ? <>
+              <h2 className="gomoku-verdict-title">
+                {outcome === 'win' && <VictoryLaurel />}
+                {outcome === 'win' ? '你赢了' : outcome === 'loss' ? '对手获胜' : '和棋'}
+                {outcome === 'win' && <VictoryLaurel />}
+              </h2>
+              <p>{roomTable.result}</p>
+            </> : <h2 className="gomoku-turn">{turnLabel}</h2>}
+          </div>
+          {board}
+        </div>
         <footer className="gomoku-foot">
           <div className="gomoku-moves"><span>已落 <b>{state.moveCount}</b> 手</span>
             {state.lastMove && <span>上一手 <b>{gomokuFiles[state.lastMove.col]}{GOMOKU_SIZE - state.lastMove.row}</b></span>}</div>
-          <div className="gomoku-foot-actions">{roomTable.actions}</div>
+          <div className="gomoku-foot-actions">{roomTable.actions}{roomTable.resultAction}</div>
         </footer>
       </> : <>
         <div className="surface-title">

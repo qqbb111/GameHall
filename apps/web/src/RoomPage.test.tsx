@@ -112,7 +112,7 @@ describe('online game turn headings', () => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
-    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector('.surface-title h2');
+    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : '.surface-title h2');
     for (const turn of [0, 1] as const) {
       client.game = { ...client.game!, view: { ...original, turn } } as GameSnapshot;
       rendered.rerender(<RoomPage client={client} />);
@@ -349,10 +349,10 @@ describe('RoomPage result copy', () => {
   });
 
   it('五子棋结果说明谁连成五子，和棋也保留独立结果', () => {
-    const win = { phase: 'finished', result: { type: 'win', winner: 1, reason: 'line' } };
-    expect(resultMessage('gomoku', win, 1)).toBe('你连成五子，赢得本局。');
-    expect(resultMessage('gomoku', win, 0)).toBe('对手连成五子，赢得本局。');
-    expect(resultMessage('gomoku', { phase: 'finished', result: { type: 'draw' } }, 0)).toBe('本局和棋。');
+    const win = { ...createGomokuState(0), phase: 'finished', result: { type: 'win', winner: 1, reason: 'line' } };
+    expect(resultMessage('gomoku', win, 1)).toBe('白方五子连珠');
+    expect(resultMessage('gomoku', { ...win, blackPlayer: 1 }, 0)).toBe('黑方五子连珠');
+    expect(resultMessage('gomoku', { ...win, moveCount: 225, result: { type: 'draw' } }, 0)).toBe('共落 225 手');
   });
 
   it.each([
@@ -367,21 +367,23 @@ describe('RoomPage result copy', () => {
     const surface = screen.getByLabelText(surfaceLabel);
     const stage = surface.closest('.game-stage');
     const title = rendered.container.querySelector('.room-heading');
-    const turnStatus = title?.querySelector('[role="status"]');
+    const turnStatus = surface.querySelector('[role="status"]');
     const finished = finishedClient(gameId);
     rendered.rerender(<RoomPage client={finished} />);
     const result = screen.getByText(resultMessage(gameId, finished.game!.view, 0)!);
-    expect(title).toContainElement(result);
     expect(screen.getByLabelText(surfaceLabel)).toBe(surface);
     expect(surface.closest('.game-stage')).toBe(stage);
     expect(Array.from(stage!.children)).toEqual([surface]);
     const rematch = screen.getByRole('button', { name: /再来一局/ });
     if (gameId === 'gomoku') {
       expect(result.closest('[role="status"]')).toBe(turnStatus);
-      expect(result.closest('.gomoku-outcome')).toContainElement(rematch);
-      expect(surface).toContainElement(rematch);
+      expect(turnStatus).toContainElement(screen.getByRole('heading', { name: '你赢了' }));
+      expect(surface.querySelector('footer')).toContainElement(rematch);
+      expect(surface).toHaveAttribute('data-live-finish');
+      expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
     } else {
+      expect(title).toContainElement(result);
       expect(screen.getByRole('banner')).toContainElement(rematch);
     }
   });
@@ -401,6 +403,34 @@ describe('RoomPage result copy', () => {
     client.room = { ...client.room!, roomId: 'next-room', code: 'XYZ789' };
     rendered.rerender(<RoomPage client={client} />);
     expect(heading).toHaveFocus();
+  });
+
+  it('五子棋恢复终局时静态显示整条长连，聊天快照与复赛投票沿用同一条线', () => {
+    const client = finishedClient('gomoku');
+    const state = createGomokuState(0);
+    const winningLine = Array.from({ length: 6 }, (_, i) => ({ row: 9 - i, col: 3 + i }));
+    for (const { row, col } of winningLine) state.board[row * 15 + col] = 1;
+    client.game = { ...client.game!, view: { ...state, phase: 'finished', winningLine, result: { type: 'win', winner: 1, reason: 'line' } } } as GameSnapshot;
+    const { rerender } = render(<RoomPage client={client} />);
+    const table = screen.getByLabelText('五子棋对局');
+    expect(table).not.toHaveAttribute('data-live-finish');
+    expect(table).toContainElement(screen.getByRole('heading', { name: '对手获胜' }));
+    expect(table).toHaveTextContent('白方五子连珠');
+    const trace = table.querySelector('.gomoku-winning-trace line');
+    expect(trace).toHaveAttribute('x1', '3');
+    expect(trace).toHaveAttribute('y1', '9');
+    expect(trace).toHaveAttribute('x2', '8');
+    expect(trace).toHaveAttribute('y2', '4');
+    const vote = finishedClient('gomoku', [false, true]);
+    vote.game = structuredClone(client.game);
+    vote.messages = [{ roomId: 'room', messageId: 'next', seat: 1, nickname: '好友', content: '再来', sentAtMs: 1000 }];
+    rerender(<RoomPage client={vote} />);
+    expect(table.querySelector('.gomoku-winning-trace line')).toBe(trace);
+    expect(table).not.toHaveAttribute('data-live-finish');
+    rerender(<RoomPage client={playableClient('gomoku')} />);
+    expect(table.querySelector('.gomoku-winning-trace')).toBeNull();
+    rerender(<RoomPage client={client} />);
+    expect(table).toHaveAttribute('data-live-finish');
   });
 
   it('空闲房间不启动时钟，规则与操作由顶栏的同一个浮层提供', () => {

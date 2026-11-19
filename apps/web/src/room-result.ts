@@ -34,12 +34,20 @@ export function resultMessage(gameId: GameId, view: unknown, mySeat: number): st
       ? `你赢得了整局，共完成 ${result.handsPlayed} 手！`
       : `整局结束，玩家 ${result.winner + 1} 成为最终冠军。`;
   }
-  const state = view as GomokuState | ConnectFourState | ReversiState | DotsAndBoxesState | QuoridorView;
-  if (state.phase !== 'finished' || !state.result) return null;
   if (gameId === 'gomoku') {
-    if (state.result.type === 'draw') return '本局和棋。';
-    if (state.result.reason === 'line') return state.result.winner === mySeat ? '你连成五子，赢得本局。' : '对手连成五子，赢得本局。';
+    const state = view as GomokuState;
+    if (state.phase !== 'finished' || !state.result) return null;
+    if (state.result.type === 'draw') return `共落 ${state.moveCount} 手`;
+    const blackWon = state.result.winner === state.blackPlayer;
+    const losingSide = blackWon ? '白方' : '黑方';
+    if (state.result.reason === 'line') return (blackWon ? '黑方' : '白方') + '五子连珠';
+    if (state.result.reason === 'disconnect') return losingSide + '断线超时';
+    if (state.result.reason === 'resign') return losingSide + '认输';
+    if (state.result.reason === 'leave') return losingSide + '离开房间';
+    return blackWon ? '黑方获胜' : '白方获胜';
   }
+  const state = view as ConnectFourState | ReversiState | DotsAndBoxesState | QuoridorView;
+  if (state.phase !== 'finished' || !state.result) return null;
   if (state.result.type === 'draw') return '棋盘战成和局，再来一场？';
   if (gameId === 'reversi' && state.result.reason === 'score') return state.result.winner === mySeat ? '你的棋子更多，赢下本局！' : '好友棋子更多，再来一场？';
   if (gameId === 'dots-and-boxes' && state.result.reason === 'score') return state.result.winner === mySeat ? '你封住更多格子，赢下本局！' : '好友封住更多格子，再来一场？';

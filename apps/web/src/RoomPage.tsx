@@ -421,8 +421,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       if (event.currentTarget.open && followMessagesRef.current && list) list.scrollTop = list.scrollHeight;
     },
   };
-  const chatSwitch = narrowRoom && <button ref={chatButton} type="button" className="gomoku-chat-switch" aria-controls="gomoku-room-sidebar" aria-description={chatUnread ? '有未读消息' : undefined} onClick={() => setChatRoomId(room.roomId)}>
-    <MessageCircle size={17} aria-hidden="true" />房间消息
+  const chatSwitch = narrowRoom && <button ref={chatButton} type="button" className="gomoku-chat-switch" title="房间消息" aria-label="房间消息" aria-controls="gomoku-room-sidebar" aria-description={chatUnread ? '有未读消息' : undefined} onClick={() => setChatRoomId(room.roomId)}>
+    <MessageCircle size={17} aria-hidden="true" /><span>房间消息</span>
     {chatUnread && <i aria-hidden="true" />}
   </button>;
 
