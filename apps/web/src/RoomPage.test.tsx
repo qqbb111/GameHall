@@ -436,6 +436,80 @@ describe('RoomPage result copy', () => {
     }
   });
 
+  it('五子棋开局后接着显示等待区正在回看的聊天位置', () => {
+    const client = playableClient('gomoku');
+    const active = client.room!;
+    client.room = { ...active, status: 'waiting' };
+    const { rerender } = render(<RoomPage client={client} />);
+    const history = screen.getByLabelText('房间消息记录');
+    Object.defineProperties(history, { scrollHeight: { value: 600 }, clientHeight: { value: 200 } });
+    history.scrollTop = 110;
+    fireEvent.scroll(history);
+    client.room = active;
+    rerender(<RoomPage client={client} />);
+    expect(screen.getByLabelText('房间消息记录').scrollTop).toBe(110);
+  });
+
+  it('五子棋窄屏切换消息保留棋盘、输入草稿和键盘焦点', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      const client = playableClient('gomoku');
+      const { rerender } = render(<RoomPage client={client} />);
+      const board = screen.getByRole('grid');
+      const open = screen.getByRole('button', { name: '房间消息' });
+      expect(board.querySelectorAll('[role="gridcell"]')).toHaveLength(225);
+      expect(board.querySelectorAll('.gomoku-file')).toHaveLength(15);
+      expect(board.querySelectorAll('.gomoku-rank')).toHaveLength(15);
+      fireEvent.click(open);
+      const close = screen.getByRole('button', { name: '返回棋盘' });
+      expect(close).toHaveFocus();
+      expect(board.closest('.room-main')).toHaveAttribute('inert');
+      const field = screen.getByLabelText('发一条消息');
+      expect(field.closest('details')).toBeNull();
+      fireEvent.change(field, { target: { value: '这一步我再想想' } });
+      client.messages = [{ roomId: client.room!.roomId, messageId: 'new', seat: 1, nickname: '好友', content: '棋'.repeat(100), sentAtMs: 1000 }];
+      rerender(<RoomPage client={client} />);
+      expect(screen.getByText('棋'.repeat(100))).toBeInTheDocument();
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(open).toHaveFocus();
+      expect(open).not.toHaveAccessibleDescription('有未读消息');
+      expect(screen.getByRole('grid')).toBe(board);
+      expect(board.closest('.room-main')).not.toHaveAttribute('inert');
+      client.messages = [...client.messages, { ...client.messages[0]!, messageId: 'next' }];
+      rerender(<RoomPage client={client} />);
+      expect(open).toHaveAccessibleDescription('有未读消息');
+      fireEvent.click(open);
+      expect(screen.getByLabelText('发一条消息')).toBe(field);
+      expect(field).toHaveValue('这一步我再想想');
+      client.connection = 'offline';
+      rerender(<RoomPage client={client} />);
+      expect(screen.getByRole('button', { name: '重新连接' }).closest('[inert]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('输入法提交后应用字数限制，发送回执保留随后输入的草稿', async () => {
+    const client = playableClient('gomoku');
+    let acknowledge!: (value: CommandAck) => void;
+    client.sendMessage = vi.fn(() => new Promise<CommandAck>((resolve) => { acknowledge = resolve; }));
+    render(<RoomPage client={client} />);
+    const input = screen.getByLabelText('发一条消息');
+    const form = input.closest('form')!;
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: '棋'.repeat(99) + 'luo' } });
+    fireEvent.submit(form);
+    expect(client.sendMessage).not.toHaveBeenCalled();
+    expect(input).toHaveValue('棋'.repeat(99) + 'luo');
+    fireEvent.compositionEnd(input, { target: { value: '棋'.repeat(99) + '落子' } });
+    expect(input).toHaveValue('棋'.repeat(99) + '落');
+    fireEvent.submit(form);
+    expect(client.sendMessage).toHaveBeenCalledWith('棋'.repeat(99) + '落');
+    fireEvent.change(input, { target: { value: '下一步' } });
+    await act(async () => acknowledge({ ok: true }));
+    expect(input).toHaveValue('下一步');
+  });
+
   it('聊天新消息只跟随记录区，回看时不拉走当前位置', () => {
     const client = playableClient('quoridor');
     const { rerender } = render(<RoomPage client={client} />);

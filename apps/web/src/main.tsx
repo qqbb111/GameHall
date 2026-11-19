@@ -6,6 +6,7 @@ import './font-faces.css';
 import './styles.css';
 import './room.css';
 import './table-games.css';
+import './gomoku-room.css';
 import './practice.css';
 import './motion.css';
 

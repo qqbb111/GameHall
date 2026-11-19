@@ -1,5 +1,5 @@
 import { ClipboardList } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   canPlaceQuoridorWall,
   GOMOKU_SIZE,
@@ -20,6 +20,7 @@ import { useMediaQuery } from './useMediaQuery';
 
 type ActionHandler = (action: GameActionCommand['action']) => Promise<unknown>;
 const GOMOKU_STAR_POINTS = new Set(['3,3', '3,11', '7,7', '11,3', '11,11']);
+const gomokuFiles = 'ABCDEFGHIJKLMNO';
 const GOMOKU_GRID_PATH = Array.from({ length: GOMOKU_SIZE }, (_, index) => (
   `M 0 ${index} H ${GOMOKU_SIZE - 1} M ${index} 0 V ${GOMOKU_SIZE - 1}`
 )).join(' ');
@@ -28,21 +29,20 @@ function playerName(player: Player): string {
   return player === 0 ? '玩家一' : '玩家二';
 }
 
-export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '对手', hintCell = null, availability, actionPending }: {
-  state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
+function GomokuBoard({ state, myTurn, onAction, hintCell, coordinates }: {
+  state: GomokuState; myTurn: boolean; onAction: ActionHandler;
+  hintCell: { row: number; col: number } | null; coordinates: boolean;
 }) {
   const [focusIndex, setFocusIndex] = useState(7 * GOMOKU_SIZE + 7);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const gestureEpoch = useRef(0);
   const gesture = useRef<{ pointerId: number; x: number; y: number; epoch: number; scrollY: number; moved: boolean } | null>(null);
   const suppressPointerClick = useRef(false);
-  const myTurn = active && state.phase === 'playing' && state.turn === mySeat;
-  const myColor = state.blackPlayer === mySeat ? '黑方' : '白方';
   const nearestEmpty = state.board[focusIndex] === null ? focusIndex : state.board.findIndex((cell, index) => cell === null && index >= focusIndex);
   const focusTarget = nearestEmpty >= 0 ? nearestEmpty : state.board.findIndex((cell) => cell === null);
   const { boardRef, onKeyDownCapture, onPointerDownCapture } = useBoardKeyboardContinuity(myTurn, focusTarget >= 0 ? `[data-cell-index="${focusTarget}"]` : null);
 
-  useLayoutEffect(() => { gestureEpoch.current++; }, [state, active]);
+  useLayoutEffect(() => { gestureEpoch.current++; }, [state, myTurn]);
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     onPointerDownCapture();
     if (!(event.target instanceof HTMLElement) || !event.target.closest('.gomoku-cell')) return;
@@ -81,53 +81,82 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   }
 
   return (
+    <div ref={boardRef} onKeyDownCapture={onKeyDownCapture} onPointerDownCapture={handlePointerDown} onPointerMoveCapture={handlePointerMove} onPointerUpCapture={(event) => handlePointerEnd(event, false)} onPointerCancelCapture={(event) => handlePointerEnd(event, true)} className="gomoku-board" role="grid" aria-label="15乘15五子棋棋盘" aria-describedby="gomoku-keyboard-help">
+      <span className="gomoku-grid-lines" aria-hidden="true">
+        <svg viewBox="-0.5 -0.5 15 15" preserveAspectRatio="none" focusable="false">
+          <path d={GOMOKU_GRID_PATH} />
+          <rect x="0" y="0" width="14" height="14" />
+        </svg>
+      </span>
+      {state.board.map((cell, index) => {
+        const row = Math.floor(index / GOMOKU_SIZE);
+        const col = index % GOMOKU_SIZE;
+        const isLast = state.lastMove?.row === row && state.lastMove.col === col;
+        const isWin = state.winningLine.some((coord) => coord.row === row && coord.col === col);
+        const isStar = GOMOKU_STAR_POINTS.has(`${row},${col}`);
+        const color = cell === null ? '空位' : cell === state.blackPlayer ? '黑子' : '白子';
+        return (
+          <button
+            ref={(element) => { buttons.current[index] = element; }}
+            className={`gomoku-cell ${isStar ? 'is-star' : ''} ${myTurn && cell === null ? 'is-playable' : ''} ${isLast ? 'is-last' : ''} ${isWin ? 'is-winning' : ''} ${hintCell?.row === row && hintCell.col === col ? 'is-hint' : ''}`}
+            data-cell-index={index}
+            data-row={row}
+            data-col={col}
+            key={index}
+            type="button"
+            role="gridcell"
+            tabIndex={index === focusIndex ? 0 : -1}
+            aria-label={`第 ${row + 1} 行第 ${col + 1} 列，${color}${isLast ? '，最近一步' : ''}${isWin ? '，获胜连线' : ''}${hintCell?.row === row && hintCell.col === col ? '，建议落点' : ''}${coordinates ? '，' + gomokuFiles[col] + (GOMOKU_SIZE - row) : ''}`}
+            aria-disabled={!myTurn || cell !== null}
+            onFocus={() => setFocusIndex(index)}
+            onKeyDown={(event) => handleKey(event, index)}
+            onClick={(event) => {
+              const blocked = event.detail > 0 && (suppressPointerClick.current || gesture.current?.moved || gesture.current?.epoch !== undefined && gesture.current.epoch !== gestureEpoch.current);
+              gesture.current = null;
+              suppressPointerClick.current = false;
+              if (!blocked && myTurn && cell === null) void onAction({ type: 'place', row, col });
+            }}
+          >
+            {coordinates && row === 0 && <span className="gomoku-file" aria-hidden="true">{gomokuFiles[col]}</span>}
+            {coordinates && col === 0 && <span className="gomoku-rank" aria-hidden="true">{GOMOKU_SIZE - row}</span>}
+            {isStar && <span className="board-star" aria-hidden="true" />}
+            {cell !== null && <span className={`stone ${cell === state.blackPlayer ? 'black' : 'white'}`}><i /></span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '对手', hintCell = null, availability, actionPending, roomTable }: {
+  roomTable?: { roomId: string; heading: ReactNode; actions: ReactNode; opponentName?: string | undefined };
+  state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
+}) {
+  const myTurn = active && state.phase === 'playing' && state.turn === mySeat;
+  const myColor = state.blackPlayer === mySeat ? '黑方' : '白方';
+  const turnLabel = onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`);
+  const board = <GomokuBoard key={roomTable?.roomId} state={state} myTurn={myTurn} onAction={onAction} hintCell={hintCell} coordinates={!!roomTable} />;
+  return (
     <section className="game-surface gomoku-surface" aria-label="五子棋对局">
-      <div className="surface-title">
-        <div><span>你执 {myColor}</span><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`)}</h2></div>
-        <div className={`turn-stone ${state.turn === state.blackPlayer ? 'black' : 'white'}`} aria-label={state.turn === state.blackPlayer ? '当前黑方回合' : '当前白方回合'} />
-      </div>
-      <div ref={boardRef} onKeyDownCapture={onKeyDownCapture} onPointerDownCapture={handlePointerDown} onPointerMoveCapture={handlePointerMove} onPointerUpCapture={(event) => handlePointerEnd(event, false)} onPointerCancelCapture={(event) => handlePointerEnd(event, true)} className="gomoku-board" role="grid" aria-label="15乘15五子棋棋盘" aria-describedby="gomoku-keyboard-help">
-        <span className="gomoku-grid-lines" aria-hidden="true">
-          <svg viewBox="-0.5 -0.5 15 15" preserveAspectRatio="none" focusable="false">
-            <path d={GOMOKU_GRID_PATH} />
-            <rect x="0" y="0" width="14" height="14" />
-          </svg>
-        </span>
-        {state.board.map((cell, index) => {
-          const row = Math.floor(index / GOMOKU_SIZE);
-          const col = index % GOMOKU_SIZE;
-          const isLast = state.lastMove?.row === row && state.lastMove.col === col;
-          const isWin = state.winningLine.some((coord) => coord.row === row && coord.col === col);
-          const isStar = GOMOKU_STAR_POINTS.has(`${row},${col}`);
-          const color = cell === null ? '空位' : cell === state.blackPlayer ? '黑子' : '白子';
-          return (
-            <button
-              ref={(element) => { buttons.current[index] = element; }}
-              className={`gomoku-cell ${isStar ? 'is-star' : ''} ${myTurn && cell === null ? 'is-playable' : ''} ${isLast ? 'is-last' : ''} ${isWin ? 'is-winning' : ''} ${hintCell?.row === row && hintCell.col === col ? 'is-hint' : ''}`}
-              data-cell-index={index}
-              data-row={row}
-              data-col={col}
-              key={index}
-              type="button"
-              role="gridcell"
-              tabIndex={index === focusIndex ? 0 : -1}
-              aria-label={`第 ${row + 1} 行第 ${col + 1} 列，${color}${isLast ? '，最近一步' : ''}${isWin ? '，获胜连线' : ''}${hintCell?.row === row && hintCell.col === col ? '，建议落点' : ''}`}
-              aria-disabled={!myTurn || cell !== null}
-              onFocus={() => setFocusIndex(index)}
-              onKeyDown={(event) => handleKey(event, index)}
-              onClick={(event) => {
-                const blocked = event.detail > 0 && (suppressPointerClick.current || gesture.current?.moved || gesture.current?.epoch !== undefined && gesture.current.epoch !== gestureEpoch.current);
-                gesture.current = null;
-                suppressPointerClick.current = false;
-                if (!blocked && myTurn && cell === null) void onAction({ type: 'place', row, col });
-              }}
-            >
-              {isStar && <span className="board-star" aria-hidden="true" />}
-              {cell !== null && <span className={`stone ${cell === state.blackPlayer ? 'black' : 'white'}`}><i /></span>}
-            </button>
-          );
-        })}
-      </div>
+      {roomTable ? <>
+        <div className="surface-title room-heading">
+          {roomTable.heading}
+          <h2 className="gomoku-turn" aria-live="polite">{turnLabel}</h2>
+          <small className="gomoku-identity">你执{state.blackPlayer === mySeat ? '黑' : '白'}{roomTable.opponentName && ' · 对手 ' + roomTable.opponentName}</small>
+        </div>
+        <div className="gomoku-board-space">{board}</div>
+        <footer className="gomoku-foot">
+          <div className="gomoku-moves"><span>已落 <b>{state.moveCount}</b> 手</span>
+            {state.lastMove && <span>上一手 <b>{gomokuFiles[state.lastMove.col]}{GOMOKU_SIZE - state.lastMove.row}</b></span>}</div>
+          <div className="gomoku-foot-actions">{roomTable.actions}</div>
+        </footer>
+      </> : <>
+        <div className="surface-title">
+          <div><span>你执 {myColor}</span><h2 aria-live="polite">{turnLabel}</h2></div>
+          <div className={`turn-stone ${state.turn === state.blackPlayer ? 'black' : 'white'}`} aria-label={state.turn === state.blackPlayer ? '当前黑方回合' : '当前白方回合'} />
+        </div>
+        {board}
+      </>}
       <p className="sr-only" id="gomoku-keyboard-help">方向键移动焦点，Enter 或空格落子。最近一步以金色圆点标记。</p>
     </section>
   );
