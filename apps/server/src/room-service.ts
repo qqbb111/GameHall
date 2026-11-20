@@ -7,6 +7,10 @@ import {
   reversiDefinition,
   dotsAndBoxesDefinition,
   expireTwentyFourRound,
+  createGomokuRoomState,
+  expireGomokuTurn,
+  GOMOKU_TURN_MS,
+  gomokuRoomState,
   gomokuDefinition,
   otherPlayer,
   requireBinaryPlayer,
@@ -126,7 +130,7 @@ function parseGameState(room: RoomRow): GameState | null {
   if (!room.state_json) return null;
   const currentSchemaVersion = gameStateSchemaVersion(room.game_id);
   if (room.state_schema_version > currentSchemaVersion) throw new Error(`unsupported ${room.game_id} state schema`);
-  if (room.game_id === 'gomoku') return gomokuDefinition.deserialize(room.state_json);
+  if (room.game_id === 'gomoku') return gomokuRoomState(gomokuDefinition.deserialize(room.state_json));
   if (room.game_id === 'connect-four') return connectFourDefinition.deserialize(room.state_json);
   if (room.game_id === 'reversi') return reversiDefinition.deserialize(room.state_json);
   if (room.game_id === 'dots-and-boxes') return dotsAndBoxesDefinition.deserialize(room.state_json);
@@ -165,7 +169,7 @@ function serializeGameState(state: GameState): string {
 }
 
 function createInitialGame(gameId: GameId, nowMs: number, role?: Player, seats?: PlayerSeat[]): GameState {
-  if (gameId === 'gomoku') return gomokuDefinition.initialize(role ?? randomInt(2) as Player);
+  if (gameId === 'gomoku') return createGomokuRoomState(role ?? randomInt(2) as Player, nowMs);
   if (gameId === 'connect-four') return connectFourDefinition.initialize(role ?? randomInt(2) as Player);
   if (gameId === 'reversi') return reversiDefinition.initialize(role ?? randomInt(2) as Player);
   if (gameId === 'dots-and-boxes') return dotsAndBoxesDefinition.initialize(role ?? randomInt(2) as Player);
@@ -193,7 +197,8 @@ function gameResult(state: GameState): GameResult | SplendorResult | TexasHoldem
 }
 
 function viewForPlayer(state: GameState, player: PlayerSeat, nowMs: number, pausedRemainingMs: number | null = null): unknown {
-  if (state.kind === 'gomoku') return gomokuDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
+  if (state.kind === 'gomoku') return pausedRemainingMs !== null
+    ? { ...state, deadlineAtMs: nowMs + pausedRemainingMs } : state;
   if (state.kind === 'connect-four') return connectFourDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
   if (state.kind === 'reversi') return reversiDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
   if (state.kind === 'dots-and-boxes') return dotsAndBoxesDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
@@ -271,11 +276,13 @@ function finishStateByForfeit(state: GameState, loser: PlayerSeat, reason: 'disc
   if (state.kind === 'texas-holdem') return { ...state, phase: 'finished', turn: null, result: { type: 'aborted', reason } };
   if (loser > 1) throw new Error('binary game contains invalid seat');
   const winner = otherPlayer(requireBinaryPlayer(loser));
+  if (state.kind === 'gomoku') return { ...state, phase: 'finished', deadlineAtMs: null, undoRequest: null, result: { type: 'win', winner, reason } };
   if (state.kind === 'twenty-four') return { ...state, phase: 'finished', winner, finishReason: reason };
   return { ...state, phase: 'finished', result: { type: 'win', winner, reason } };
 }
 
 function finishStateAfterRestartTimeout(state: GameState): GameState {
+  if (state.kind === 'gomoku') return { ...state, phase: 'finished', deadlineAtMs: null, undoRequest: null, result: { type: 'draw' } };
   if (state.kind === 'splendor') return abortSplendorState(state, 'restart_timeout');
   if (state.kind === 'texas-holdem') return { ...state, phase: 'finished', turn: null, result: { type: 'aborted', reason: 'restart_timeout' } };
   if (state.kind === 'twenty-four') return { ...state, phase: 'finished', winner: null, finishReason: 'restart_timeout' };
@@ -293,6 +300,13 @@ export class RoomService {
       for (const room of rooms) {
         const state = parseGameState(room);
         let remaining = room.paused_remaining_ms;
+        if (state?.kind === 'gomoku') {
+          if (this.finishExpiredGomoku(room, state, nowMs, lastKnownRunningAtMs)) continue;
+          if (room.status === 'active' && state.deadlineAtMs != null) {
+            remaining = Math.min(GOMOKU_TURN_MS, state.deadlineAtMs - lastKnownRunningAtMs);
+          }
+          remaining ??= GOMOKU_TURN_MS;
+        }
         if (room.status === 'active' && room.pause_reason !== 'restart' && state?.kind === 'twenty-four') {
           // The persisted process heartbeat is the last instant the timer was
           // definitely running. Downtime is not charged, while elapsed play
@@ -406,6 +420,10 @@ export class RoomService {
       }
       const state = parseGameState(room);
       let remaining: number | null = room.paused_remaining_ms;
+      if (room.status === 'active' && state?.kind === 'gomoku') {
+        if (this.finishExpiredGomoku(room, state, nowMs)) { this.emitSnapshots(room.id); continue; }
+        remaining = state.deadlineAtMs == null ? GOMOKU_TURN_MS : state.deadlineAtMs - nowMs;
+      }
       if (room.status === 'active' && state?.kind === 'twenty-four') {
         if (state.phase === 'answering') remaining = Math.max(0, state.deadlineAtMs - nowMs);
         if (state.phase === 'revealing' && room.next_round_at_ms !== null) {
@@ -509,8 +527,8 @@ export class RoomService {
         const state = createInitialGame(room.game_id, nowMs);
         this.database.raw.prepare(`
           UPDATE rooms SET status='active', version=?, round_no=1, state_json=?, state_schema_version=?, pause_reason=NULL,
-            finish_reason=NULL, last_activity_ms=?, cleanup_at_ms=? WHERE id=?
-        `).run(resultingVersion, serializeGameState(state), gameStateSchemaVersion(room.game_id), nowMs, nowMs + WAITING_TTL_MS, room.id);
+            finish_reason=NULL, next_round_at_ms=?, last_activity_ms=?, cleanup_at_ms=? WHERE id=?
+        `).run(resultingVersion, serializeGameState(state), gameStateSchemaVersion(room.game_id), state.kind === 'gomoku' ? state.deadlineAtMs! : null, nowMs, nowMs + WAITING_TTL_MS, room.id);
       } else {
         this.database.raw.prepare('UPDATE rooms SET version=?, last_activity_ms=?, cleanup_at_ms=? WHERE id=?')
           .run(resultingVersion, nowMs, nowMs + WAITING_TTL_MS, room.id);
@@ -660,9 +678,9 @@ export class RoomService {
         const state = createInitialGame(room.game_id, nowMs, role);
         this.database.raw.prepare(`
           UPDATE rooms SET status='active', version=?, round_no=round_no+1, state_json=?, state_schema_version=?, pause_reason=NULL,
-            paused_remaining_ms=NULL, restart_deadline_ms=NULL, next_round_at_ms=NULL, finish_reason=NULL,
+            paused_remaining_ms=NULL, restart_deadline_ms=NULL, next_round_at_ms=?, finish_reason=NULL,
             last_activity_ms=?, cleanup_at_ms=? WHERE id=?
-        `).run(newVersion, serializeGameState(state), gameStateSchemaVersion(room.game_id), nowMs, nowMs + WAITING_TTL_MS, room.id);
+        `).run(newVersion, serializeGameState(state), gameStateSchemaVersion(room.game_id), state.kind === 'gomoku' ? state.deadlineAtMs! : null, nowMs, nowMs + WAITING_TTL_MS, room.id);
         this.database.raw.prepare(`
           UPDATE room_members SET ready=1, rematch_ready=0, disconnected_at_ms=NULL,
             disconnect_deadline_ms=NULL, disconnect_order=NULL WHERE room_id=?
@@ -719,7 +737,8 @@ export class RoomService {
                 throw new Error('game result and phase disagree');
               }
               const status = finished ? 'finished' : 'active';
-              const nextRoundAt = nextState.kind === 'twenty-four' && nextState.phase === 'revealing' ? nowMs + REVEAL_MS : null;
+              const nextRoundAt = nextState.kind === 'gomoku' ? nextState.deadlineAtMs ?? null
+                : nextState.kind === 'twenty-four' && nextState.phase === 'revealing' ? nowMs + REVEAL_MS : null;
               const cleanupAt = finished ? nowMs + FINISHED_TTL_MS : room.cleanup_at_ms;
               const updated = this.database.raw.prepare(`
                 UPDATE rooms SET state_json=?, state_schema_version=?, status=?, version=?, next_round_at_ms=?, finish_reason=?,
@@ -817,6 +836,13 @@ export class RoomService {
     `).all(nowMs) as Array<{ id: string }>;
     for (const item of restartExpired) this.resolveExpiredRestart(item.id, nowMs);
 
+    // The same scheduled wake-up column covers a Gomoku turn and a 24-point round.
+    const timedOut = this.database.raw.prepare(`SELECT * FROM rooms WHERE game_id='gomoku'
+      AND status='active' AND next_round_at_ms<=?`).all(nowMs) as RoomRow[];
+    for (const room of timedOut) {
+      const state = parseGameState(room);
+      if (state && this.finishExpiredGomoku(room, state, nowMs)) this.emitSnapshots(room.id);
+    }
     const activeTwentyFour = this.database.raw.prepare("SELECT * FROM rooms WHERE status='active' AND game_id='twenty-four'").all() as RoomRow[];
     for (const room of activeTwentyFour) {
       const state = parseGameState(room);
@@ -974,6 +1000,10 @@ export class RoomService {
       if (room.pause_reason === 'restart' && !members.every((member) => member.restart_rejoined_at_ms !== null)) return;
       let state = parseGameState(room);
       let nextRoundAtMs: number | null = null;
+      if (state?.kind === 'gomoku') {
+        nextRoundAtMs = nowMs + (room.paused_remaining_ms ?? GOMOKU_TURN_MS);
+        state = { ...state, deadlineAtMs: nextRoundAtMs };
+      }
       if (state?.kind === 'twenty-four') {
         if (state.phase === 'answering') {
           state = { ...state, deadlineAtMs: nowMs + (room.paused_remaining_ms ?? 30_000) };
@@ -1032,8 +1062,19 @@ export class RoomService {
     this.emitSnapshots(roomId);
   }
 
+  private finishExpiredGomoku(room: RoomRow, state: GameState, nowMs: number, asOf = nowMs): boolean {
+    if (room.status !== 'active' || state.kind !== 'gomoku') return false;
+    const expired = expireGomokuTurn(state, asOf);
+    if (expired === state) return false;
+    this.database.raw.prepare(`UPDATE rooms SET status='finished', state_json=?, state_schema_version=?,
+      finish_reason='game_result', next_round_at_ms=NULL, version=version+1, last_activity_ms=?, cleanup_at_ms=? WHERE id=?`)
+      .run(serializeGameState(expired), gomokuDefinition.stateSchemaVersion, nowMs, nowMs + FINISHED_TTL_MS, room.id);
+    return true;
+  }
+
   private finishWithLoser(room: RoomRow, loser: PlayerSeat, reason: string, nowMs: number): void {
     const state = parseGameState(room);
+    if (state && this.finishExpiredGomoku(room, state, nowMs)) return;
     const finishedState = state ? finishStateByForfeit(state, loser, reason === 'left_room' ? 'leave' : 'disconnect') : null;
     this.database.transaction(() => {
       this.database.raw.prepare(`

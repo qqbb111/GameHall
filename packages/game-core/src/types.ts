@@ -6,7 +6,7 @@ export function requireBinaryPlayer(seat: number): Player {
 }
 
 export type GameResult =
-  | { type: 'win'; winner: Player; reason: 'line' | 'goal' | 'score' | 'resign' | 'disconnect' | 'leave' }
+  | { type: 'win'; winner: Player; reason: 'line' | 'goal' | 'score' | 'resign' | 'disconnect' | 'leave' | 'timeout' }
   | { type: 'draw' };
 
 export type RuleError = {

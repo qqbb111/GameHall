@@ -54,6 +54,46 @@ afterEach(async () => {
 });
 
 describe('GameHall realtime rooms', () => {
+  it('五子棋双方确认悔棋，暂停冻结棋钟，恢复后按服务端截止时间判负', async () => {
+    const running = await startServer();
+    const { host, guest, roomId } = await startTwoPlayerRoom(running.url, 'gomoku');
+    track(host, guest);
+    const view = () => host.game!.view as GomokuState;
+    const initial = view();
+    const [black, white] = initial.blackPlayer === 0 ? [host, guest] : [guest, host];
+    expect(initial.deadlineAtMs! - host.game!.serverTimeMs).toBeGreaterThan(117_000);
+    expect(initial.deadlineAtMs! - host.game!.serverTimeMs).toBeLessThanOrEqual(120_000);
+    const placed = await gameAction(black, roomId, host.room!.version, { type: 'place', row: 7, col: 7 });
+    if (!placed.ok) throw new Error(placed.error.message);
+    const requested = await gameAction(black, roomId, placed.version!, { type: 'requestUndo' });
+    if (!requested.ok) throw new Error(requested.error.message);
+    await waitFor(() => view().undoRequest?.requestedBy === initial.blackPlayer);
+    const id = randomUUID();
+    const accepted = await gameAction(white, roomId, requested.version!, { type: 'respondUndo', accept: true }, id);
+    expect(accepted.ok).toBe(true);
+    expect(await gameAction(white, roomId, requested.version!, { type: 'respondUndo', accept: true }, id)).toEqual(accepted);
+    await waitFor(() => view().moveCount === 0 && view().undoRequest === null);
+
+    const nearDeadline = Date.now() + 8_000;
+    running.database.raw.prepare('UPDATE rooms SET state_json=?, next_round_at_ms=? WHERE id=?')
+      .run(JSON.stringify({ ...view(), deadlineAtMs: nearDeadline }), nearDeadline, roomId);
+    guest.socket.disconnect();
+    await waitFor(() => host.game?.status === 'paused');
+    const remaining = view().deadlineAtMs! - host.game!.serverTimeMs;
+    expect(remaining).toBeGreaterThan(0); expect(remaining).toBeLessThanOrEqual(8_000);
+    running.roomService.sweep(nearDeadline + 1);
+    expect(host.game?.status).toBe('paused');
+    await reconnectPeer(guest);
+    await waitFor(() => host.game?.status === 'active');
+    const resumed = view();
+    expect(resumed.deadlineAtMs! - host.game!.serverTimeMs).toBeGreaterThan(remaining - 500);
+    expect(resumed.deadlineAtMs! - host.game!.serverTimeMs).toBeLessThanOrEqual(remaining);
+    running.roomService.sweep(resumed.deadlineAtMs!);
+    await waitFor(() => host.game?.status === 'finished' && guest.game?.status === 'finished');
+    expect(view().result).toEqual({ type: 'win', winner: 1 - initial.blackPlayer, reason: 'timeout' });
+    expect(view().moves).toEqual([]); expect(view().deadlineAtMs).toBeNull();
+  });
+
   it('两个真实客户端完成五子棋整局、幂等/乱序校验、消息和交换阵营复赛', async () => {
     const running = await startServer();
     const started = await startTwoPlayerRoom(running.url, 'gomoku');
@@ -369,6 +409,13 @@ describe('GameHall realtime rooms', () => {
     expect(await sendMessage(oldHost, started.roomId, '重启后还在')).toMatchObject({ ok: true });
 
     await firstServer.close();
+    // Simulate a crash with exactly 18 seconds left at the last process heartbeat.
+    const snapshot = new GameHallDatabase(databasePath);
+    const oldDeadline = Date.now() - 60_000;
+    snapshot.raw.prepare("UPDATE rooms SET status='active', pause_reason=NULL, state_json=?, next_round_at_ms=? WHERE id=?")
+      .run(JSON.stringify({ ...originalState, deadlineAtMs: oldDeadline }), oldDeadline, started.roomId);
+    snapshot.raw.prepare('UPDATE server_runtime SET heartbeat_at_ms=? WHERE singleton=1').run(oldDeadline - 18_000);
+    snapshot.close();
     const secondServer = await startServer(databasePath);
     const [newHost, newGuest] = track(
       await createPeer(secondServer.url, oldHost.cookie),
@@ -377,6 +424,8 @@ describe('GameHall realtime rooms', () => {
     await waitFor(() => newHost.room?.status === 'active' && newGuest.room?.status === 'active');
     expect(newHost.room?.code).toBe(oldHost.room?.code);
     expect((newHost.game!.view as GomokuState).blackPlayer).toBe(originalState.blackPlayer);
+    const restored = (newHost.game!.view as GomokuState).deadlineAtMs! - newHost.game!.serverTimeMs;
+    expect(restored).toBeGreaterThan(17_000); expect(restored).toBeLessThanOrEqual(18_000);
     expect(newHost.room!.version).toBeGreaterThan(oldHost.room!.version);
     await waitFor(() => newHost.messages.some((message) => message.content === '重启后还在'));
     expect(newGuest.messages).toEqual(expect.arrayContaining([expect.objectContaining({ content: '重启后还在', nickname: '木纹棋手' })]));

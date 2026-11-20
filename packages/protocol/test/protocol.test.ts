@@ -43,6 +43,10 @@ describe('shared realtime protocol', () => {
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'allIn' } }).success).toBe(true);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'readyNextHand' } }).success).toBe(true);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'drop', col: 6 } }).success).toBe(true);
+    expect(gameActionSchema.safeParse({ ...base, action: { type: 'requestUndo' } }).success).toBe(true);
+    expect(gameActionSchema.safeParse({ ...base, action: { type: 'respondUndo', accept: true } }).success).toBe(true);
+    expect(gameActionSchema.safeParse({ ...base, action: { type: 'respondUndo', accept: 'yes' } }).success).toBe(false);
+    expect(gameActionSchema.safeParse({ ...base, action: { type: 'requestUndo', count: 20 } }).success).toBe(false);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'drop', col: 7 } }).success).toBe(false);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'drop', col: 0, extra: [] } }).success).toBe(false);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'placeDisc', row: 7, col: 7 } }).success).toBe(true);
