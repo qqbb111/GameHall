@@ -3,28 +3,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { type GomokuAction, type GomokuState } from '@gamehall/game-core';
 import type { RoomMemberView } from '@gamehall/protocol';
 
-export function GomokuClock({ deadline, serverTime, running }: { deadline: number; serverTime: number; running: boolean }) {
-  const initial = Math.max(0, Math.ceil((deadline - serverTime) / 1000));
-  const [tick, setTick] = useState({ deadline, serverTime, seconds: initial });
-  const seconds = tick.deadline === deadline && tick.serverTime === serverTime ? tick.seconds : initial;
-  useEffect(() => {
-    if (!running) return;
-    const started = performance.now();
-    const timer = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((deadline - serverTime - (performance.now() - started)) / 1000));
-      setTick(previous => previous.deadline === deadline && previous.serverTime === serverTime && previous.seconds === remaining
-        ? previous : { deadline, serverTime, seconds: remaining });
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [deadline, serverTime, running]);
+export function GomokuClock({ seconds, running }: { seconds: number; running: boolean }) {
   return <span className="gomoku-clock" role="timer" aria-live="off" data-urgent={running && seconds <= 10 || undefined}
     title={running ? seconds <= 10 ? '即将超时' : '本手剩余时间' : '行棋计时已暂停'}>
     <small>剩余</small><b>{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</b>
   </span>;
 }
 
-export function GomokuSeats({ state, members, mySeat, running, serverTime }: {
-  state: GomokuState; members: RoomMemberView[]; mySeat: number; running: boolean; serverTime: number;
+export function GomokuSeats({ state, members, mySeat, running, clock }: {
+  state: GomokuState; members: RoomMemberView[]; mySeat: number; running: boolean; clock: ReactNode;
 }) {
   return <div className="gomoku-desktop-seats">
     {[state.blackPlayer, 1 - state.blackPlayer].map(seat => {
@@ -36,7 +23,7 @@ export function GomokuSeats({ state, members, mySeat, running, serverTime }: {
           <i className={`turn-stone ${black ? 'black' : 'white'}`} /><i className="gomoku-online" data-offline={!member?.online || undefined} />
         </span>
         <span className="gomoku-player-name"><strong title={member?.nickname}>{member?.nickname ?? '好友已离开'}</strong>{mySeat === seat && <small>你</small>}</span>
-        {current && state.deadlineAtMs != null && <GomokuClock deadline={state.deadlineAtMs} serverTime={serverTime} running={running} />}
+        {current && clock}
       </div>;
     })}
   </div>;

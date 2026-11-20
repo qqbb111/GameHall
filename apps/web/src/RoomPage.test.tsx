@@ -527,6 +527,28 @@ describe('RoomPage result copy', () => {
     expect(screen.getByRole('timer')).not.toHaveAttribute('data-urgent');
   });
 
+  it('拖动窗口跨过窄屏断点时仍使用本手剩余时间', () => {
+    vi.useFakeTimers();
+    const media = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 700px)' ? media : new EventTarget());
+    try {
+      const client = playableClient('gomoku');
+      client.game = { ...client.game!, view: createGomokuRoomState(0, 1000) };
+      render(<RoomPage client={client} />);
+      act(() => vi.advanceTimersByTime(112_000));
+      expect(screen.getByRole('timer')).toHaveTextContent('00:08');
+      act(() => { media.matches = true; media.dispatchEvent(new Event('change')); });
+      expect(screen.getByRole('timer')).toHaveTextContent('00:08');
+      act(() => vi.advanceTimersByTime(2_000));
+      act(() => { media.matches = false; media.dispatchEvent(new Event('change')); });
+      expect(screen.getByRole('timer')).toHaveTextContent('00:06');
+      expect(screen.getByRole('timer')).toHaveAttribute('data-urgent');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('历史棋面固定在所选前缀，对方落子时仍只读；回到实战或悔棋移除所选手后显示最新棋面', () => {
     const client = playableClient('gomoku');
     const initial = createGomokuRoomState(0, 1000);

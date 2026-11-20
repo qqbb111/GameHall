@@ -262,18 +262,20 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     : room?.status === 'paused' ? room.pauseReason === 'restart' ? 'paused-restart' : 'paused-peer' : null;
   const gameActionPending = Boolean(gameActionRequest && gameActionRequest.roomId === room?.roomId);
   const canSubmitGameAction = canPlay && !gameActionPending;
+  const anchorServerMs = game?.serverTimeMs ?? room?.serverTimeMs;
+  const turnDeadline = gomoku?.deadlineAtMs;
+  const timedPlay = turnDeadline != null || (game?.gameId === 'twenty-four' && (game.view as TwentyFourView).phase === 'answering');
   useEffect(() => {
-    const anchorServerMs = game?.serverTimeMs ?? room?.serverTimeMs;
     if (anchorServerMs === undefined) return undefined;
-    const shouldTick = room?.gameId === 'twenty-four' && canPlay && (game?.view as TwentyFourView | undefined)?.phase === 'answering';
-    if (!shouldTick) {
+    if (!timedPlay || !canPlay) {
       if (room?.status !== 'paused') return undefined;
       const reanchor = window.setTimeout(() => setGameClockNow(anchorServerMs), 0);
       return () => window.clearTimeout(reanchor);
     }
     const anchorMonotonicMs = performance.now();
     const updateClock = () => {
-      setGameClockNow(anchorServerMs + performance.now() - anchorMonotonicMs);
+      const next = anchorServerMs + performance.now() - anchorMonotonicMs;
+      setGameClockNow(previous => turnDeadline != null && Math.ceil((turnDeadline - previous) / 1000) === Math.ceil((turnDeadline - next) / 1000) ? previous : next);
     };
     const immediate = window.setTimeout(updateClock, 0);
     const timer = window.setInterval(updateClock, 200);
@@ -281,7 +283,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       window.clearTimeout(immediate);
       window.clearInterval(timer);
     };
-  }, [canPlay, game?.serverTimeMs, game?.view, room?.gameId, room?.serverTimeMs, room?.status]);
+  }, [anchorServerMs, canPlay, timedPlay, turnDeadline, room?.roomId, room?.status]);
   const rematchCount = room?.members.filter((member) => member.rematchReady).length ?? 0;
   const multiplayer = room?.gameId === 'splendor' || room?.gameId === 'texas-holdem';
   const statusText = useMemo(() => {
@@ -447,8 +449,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const connectionBadge = <div className={`connection-badge is-${client.connection}`} aria-live="polite">
     {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
   </div>;
-  const clock = gomoku?.phase === 'playing' && gomoku.deadlineAtMs != null && game
-    ? <GomokuClock deadline={gomoku.deadlineAtMs} serverTime={game.serverTimeMs} running={canPlay} /> : null;
+  const clockNow = room.status === 'paused' ? anchorServerMs : Math.max(anchorServerMs ?? 0, gameClockNow);
+  const clock = gomoku?.phase === 'playing' && turnDeadline != null && clockNow != null
+    ? <GomokuClock seconds={Math.max(0, Math.ceil((turnDeadline - clockNow) / 1000))} running={canPlay} /> : null;
   const undoActions = gomoku && !result && <GomokuActions state={gomoku} mySeat={room.mySeat}
     disabled={!canSubmitGameAction} onAction={submitRoomGameAction} resign={desktopTable ? resign : null} />;
   function returnLive() {
@@ -543,7 +546,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
             if (chatOpen && event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); setChatRoomId(null); }
           }}>
           {desktopTable && <section className="gomoku-desktop-players" aria-label="对局双方">
-            <GomokuSeats state={gomoku} members={room.members} mySeat={room.mySeat} running={canPlay} serverTime={game!.serverTimeMs} />
+            <GomokuSeats state={gomoku} members={room.members} mySeat={room.mySeat} running={canPlay} clock={clock} />
             {result ? <div className="gomoku-actions is-result">{resultAction}</div> : undoActions}
           </section>}
           {gomoku && narrowRoom && <section className="gomoku-players" aria-label="对局双方">
