@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { abortSplendorState, createSplendorState, splendorDefinition, createGomokuState, createQuoridorState, quoridorDefinition, createTwentyFourState, viewTwentyFourState, createConnectFourState, createReversiState, createDotsAndBoxesState, applyDotsAndBoxesAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
+import { abortSplendorState, createSplendorState, splendorDefinition, createGomokuState, createGomokuRoomState, applyGomokuAction, type GomokuState, createQuoridorState, quoridorDefinition, createTwentyFourState, viewTwentyFourState, createConnectFourState, createReversiState, createDotsAndBoxesState, applyDotsAndBoxesAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
 import type { CommandAck, GameSnapshot, RoomSnapshot } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { RoomPage } from './RoomPage';
@@ -381,7 +381,7 @@ describe('RoomPage result copy', () => {
     if (gameId === 'gomoku') {
       expect(result.closest('[role="status"]')).toBe(turnStatus);
       expect(turnStatus).toContainElement(screen.getByRole('heading', { name: '你赢了' }));
-      expect(surface.querySelector('footer')).toContainElement(rematch);
+      expect(screen.getByRole('region', { name: '对局双方' })).toContainElement(rematch);
       expect(surface).toHaveAttribute('data-live-finish');
       expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
@@ -506,19 +506,78 @@ describe('RoomPage result copy', () => {
     expect(screen.getByLabelText('房间消息记录').scrollTop).toBe(110);
   });
 
-  it('轮转执子标记时保留两个玩家的标记位置，仅公布当前执子的一方', () => {
+  it('在线点随座位保持，执子环与剩余时间一起换边，最后十秒使用告急状态', () => {
     const client = playableClient('gomoku');
+    const state = createGomokuRoomState(0, 1000);
+    client.game = { ...client.game!, view: { ...state, deadlineAtMs: 9000 } };
     const { rerender } = render(<RoomPage client={client} />);
     const seats = screen.getByRole('region', { name: '对局双方' });
-    const badges = seats.querySelectorAll('.gomoku-seat > span');
-    expect(badges).toHaveLength(2);
-    expect(badges[0]).not.toHaveAttribute('aria-hidden');
-    expect(badges[1]).toHaveAttribute('aria-hidden', 'true');
-    client.game = { ...client.game!, view: { ...playableViews.gomoku, turn: 1 } } as GameSnapshot;
+    const [black, white] = seats.querySelectorAll('.gomoku-player');
+    expect(black).toHaveAttribute('data-active');
+    expect(seats.querySelectorAll('.gomoku-online')).toHaveLength(2);
+    expect(black).toContainElement(screen.getByRole('timer'));
+    expect(screen.getByRole('timer')).toHaveTextContent('剩余00:08');
+    expect(screen.getByRole('timer')).toHaveAttribute('data-urgent');
+    client.game = { ...client.game!, view: { ...state, turn: 1 } };
     rerender(<RoomPage client={client} />);
-    expect(badges[0]).toHaveAttribute('aria-hidden', 'true');
-    expect(badges[1]).not.toHaveAttribute('aria-hidden');
-    expect(seats.querySelectorAll('.gomoku-seat > span')[1]).toBe(badges[1]);
+    expect(black).not.toHaveAttribute('data-active');
+    expect(white).toHaveAttribute('data-active');
+    expect(white).toContainElement(screen.getByRole('timer'));
+    expect(screen.getByRole('timer')).toHaveTextContent('剩余02:00');
+    expect(screen.getByRole('timer')).not.toHaveAttribute('data-urgent');
+  });
+
+  it('历史棋面固定在所选前缀，对方落子时仍只读；回到实战或悔棋移除所选手后显示最新棋面', () => {
+    const client = playableClient('gomoku');
+    const initial = createGomokuRoomState(0, 1000);
+    const positions: GomokuState[] = [initial];
+    for (const [row, col] of [[7, 7], [8, 7], [9, 7], [10, 7]] as const) {
+      const last = positions.at(-1)!;
+      const step = applyGomokuAction(last, last.turn, { type: 'place', row, col }, 1000);
+      if (!step.ok) throw Error(step.error.message);
+      positions.push(step.state);
+    }
+    client.game = { ...client.game!, view: positions[2] };
+    const { rerender } = render(<RoomPage client={client} />);
+    const board = screen.getByRole('grid');
+    const change = (n: number) => { client.game = { ...client.game!, version: client.game!.version + 1, view: positions[n] }; rerender(<RoomPage client={client} />); };
+    expect(screen.getByRole('tab', { name: '房间消息' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
+    fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
+    change(4);
+    expect(board.querySelectorAll('.stone')).toHaveLength(1);
+    expect(board.querySelector('.is-last')).toHaveAccessibleName(/H8/);
+    const empty = board.querySelector('[data-cell-index="0"]')!;
+    fireEvent.click(empty); fireEvent.keyDown(empty, { key: 'Enter' });
+    expect(client.submitGameAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+    expect(screen.getByRole('grid')).toBe(board);
+    expect(board.querySelectorAll('.stone')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: '第 3 手，黑棋 H6' }));
+    change(2);
+    expect(screen.queryByRole('button', { name: '返回实战' })).not.toBeInTheDocument();
+    expect(board.querySelectorAll('.stone')).toHaveLength(2);
+  });
+
+  it('双方看到各自可执行的悔棋操作，通过房间动作提交，认可前棋面保持不动', async () => {
+    const client = playableClient('gomoku');
+    client.submitGameAction = vi.fn().mockResolvedValue({ ok: true });
+    const start = createGomokuRoomState(0, 1000);
+    const step = applyGomokuAction(start, 0, { type: 'place', row: 7, col: 7 }, 1000);
+    if (!step.ok) throw Error(step.error.message);
+    client.game = { ...client.game!, view: step.state };
+    const { rerender } = render(<RoomPage client={client} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '请求悔棋' })));
+    expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'requestUndo' });
+    expect(screen.getByRole('grid').querySelectorAll('.stone')).toHaveLength(1);
+    client.game = { ...client.game!, view: { ...step.state, undoRequest: { requestedBy: 0, count: 1 } } };
+    rerender(<RoomPage client={client} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消申请' })));
+    expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'cancelUndo' });
+    client.room = { ...client.room!, mySeat: 1 };
+    rerender(<RoomPage client={client} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '同意悔棋' })));
+    expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'respondUndo', accept: true });
   });
 
   it('五子棋窄屏切换消息保留棋盘、输入草稿和键盘焦点', () => {

@@ -40,6 +40,7 @@ export function resultMessage(gameId: GameId, view: unknown, mySeat: number): st
     if (state.result.type === 'draw') return `共落 ${state.moveCount} 手`;
     const blackWon = state.result.winner === state.blackPlayer;
     const losingSide = blackWon ? '白方' : '黑方';
+    if (state.result.reason === 'timeout') return losingSide + '行棋超时';
     if (state.result.reason === 'line') return (blackWon ? '黑方' : '白方') + '五子连珠';
     if (state.result.reason === 'disconnect') return losingSide + '断线超时';
     if (state.result.reason === 'resign') return losingSide + '认输';

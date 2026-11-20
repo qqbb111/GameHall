@@ -46,7 +46,7 @@ export function GameGuide({ gameId, practice = false }: { gameId: GuideGame; pra
         </button>
         <p>{game?.rules}</p>
         <h3>操作</h3>
-        <p>{controls[gameId]}</p>
+        <p>{controls[gameId]}{gameId === 'gomoku' && !practice && ' 联机每手限时两分钟，超时判负。悔棋须经对方同意。'}</p>
       </div>
     </dialog>
   </>;

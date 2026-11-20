@@ -1,4 +1,4 @@
-import { ClipboardList } from 'lucide-react';
+import { ArrowUpRight, ClipboardList } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   canPlaceQuoridorWall,
@@ -147,7 +147,8 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   statusRef?: Ref<HTMLDivElement>;
   roomTable?: {
     roomId: string; heading: ReactNode; actions: ReactNode; opponentName?: string | undefined;
-    result: string | null; resultAction: ReactNode;
+    result: string | null; resultAction: ReactNode; desktop?: boolean; clock?: ReactNode;
+    review?: { position: GomokuState; onReturn: () => void } | null;
   };
   state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
 }) {
@@ -161,32 +162,39 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   const outcome = state.result?.type === 'win' ? (state.result.winner === mySeat ? 'win' : 'loss') : state.result?.type;
   const myColor = state.blackPlayer === mySeat ? '黑方' : '白方';
   const turnLabel = onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`);
-  const board = <GomokuBoard key={roomId} state={state} myTurn={myTurn} onAction={onAction} hintCell={hintCell} coordinates={!!roomTable} />;
+  const review = roomTable?.review;
+  const last = state.lastMove;
+  const moves = <div className="gomoku-moves"><span>{roomTable?.desktop ? '' : '已落 '}<b>{state.moveCount}</b> 手</span>
+    {last && <span>上一手 {roomTable?.desktop && <><i className={`turn-stone ${last.player === state.blackPlayer ? 'black' : 'white'}`} aria-hidden="true" />{last.player === state.blackPlayer ? '黑' : '白'} </>}<b>{gomokuFiles[last.col]}{GOMOKU_SIZE - last.row}</b></span>}</div>;
+  const board = <GomokuBoard key={roomId} state={review?.position ?? state} myTurn={myTurn && !review} onAction={onAction} hintCell={hintCell} coordinates={!!roomTable} />;
   return (
-    <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-outcome={roomTable && outcome} data-live-finish={roomTable && outcome && observed.sawPlay || undefined}>
+    <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-review={review ? true : undefined} data-outcome={roomTable && !review ? outcome : undefined} data-live-finish={roomTable && !review && outcome && observed.sawPlay || undefined}>
       {roomTable ? <>
         <div className="surface-title room-heading">
-          {roomTable.heading}
+          {review ? <div className="gomoku-review-heading"><span>回看</span><h1>第 {review.position.moveCount} 手</h1>
+            {review.position.lastMove && <span>{review.position.lastMove.player === state.blackPlayer ? '黑' : '白'} {gomokuFiles[review.position.lastMove.col]}{GOMOKU_SIZE - review.position.lastMove.row}</span>}
+          </div> : roomTable.heading}
+          {review ? <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>
+            : roomTable.desktop ? moves : null}
           <small className="gomoku-identity">你执{state.blackPlayer === mySeat ? '黑' : '白'}{roomTable.opponentName && ' · 对手 ' + roomTable.opponentName}</small>
         </div>
         <div className="gomoku-board-space">
-          <div className={outcome ? 'gomoku-verdict' : 'gomoku-turn-slot'} ref={statusRef} role="status" tabIndex={outcome ? -1 : undefined}>
-            {outcome ? <>
+          <div className={review || (roomTable.desktop && !outcome) ? 'sr-only' : outcome ? 'gomoku-verdict' : 'gomoku-turn-slot'} ref={statusRef} role="status" tabIndex={outcome ? -1 : undefined}>
+            {review ? <span>正在回看第 {review.position.moveCount} 手</span> : outcome ? <>
               <h2 className="gomoku-verdict-title">
                 {outcome === 'win' && <VictoryLaurel />}
                 {outcome === 'win' ? '你赢了' : outcome === 'loss' ? '对手获胜' : '和棋'}
                 {outcome === 'win' && <VictoryLaurel />}
               </h2>
               <p>{roomTable.result}</p>
-            </> : <h2 className="gomoku-turn">{turnLabel}</h2>}
+            </> : <><h2 className="gomoku-turn">{turnLabel}</h2>{roomTable.clock}</>}
           </div>
           {board}
         </div>
-        <footer className="gomoku-foot">
-          <div className="gomoku-moves"><span>已落 <b>{state.moveCount}</b> 手</span>
-            {state.lastMove && <span>上一手 <b>{gomokuFiles[state.lastMove.col]}{GOMOKU_SIZE - state.lastMove.row}</b></span>}</div>
+        {!roomTable.desktop && <footer className="gomoku-foot">
+          {moves}
           <div className="gomoku-foot-actions">{roomTable.actions}{roomTable.resultAction}</div>
-        </footer>
+        </footer>}
       </> : <>
         <div className="surface-title">
           <div><span>你执 {myColor}</span><h2 aria-live="polite">{turnLabel}</h2></div>
