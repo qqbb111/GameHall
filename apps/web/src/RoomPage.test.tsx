@@ -518,6 +518,8 @@ describe('RoomPage result copy', () => {
     expect(black).toContainElement(screen.getByRole('timer'));
     expect(screen.getByRole('timer')).toHaveTextContent('剩余00:08');
     expect(screen.getByRole('timer')).toHaveAttribute('data-urgent');
+    expect(black!.querySelector('.gomoku-turn-ring')).toHaveAttribute('data-urgent');
+    expect(black!.querySelector('.gomoku-ring-remaining')).toHaveAttribute('stroke-dasharray', '8 120');
     client.game = { ...client.game!, view: { ...state, turn: 1 } };
     rerender(<RoomPage client={client} />);
     expect(black).not.toHaveAttribute('data-active');
@@ -525,6 +527,17 @@ describe('RoomPage result copy', () => {
     expect(white).toContainElement(screen.getByRole('timer'));
     expect(screen.getByRole('timer')).toHaveTextContent('剩余02:00');
     expect(screen.getByRole('timer')).not.toHaveAttribute('data-urgent');
+    expect(black!.querySelector('.gomoku-turn-ring')).toBeNull();
+    expect(white!.querySelector('.gomoku-ring-remaining')).toHaveAttribute('stroke-dasharray', '120 120');
+    expect(white!.querySelector('.gomoku-turn-ring')).not.toHaveAttribute('data-urgent');
+
+    client.room = { ...client.room!, status: 'paused', pauseReason: 'disconnect',
+      members: client.room!.members.map(member => member.seat === 0 ? { ...member, online: false } : member) };
+    rerender(<RoomPage client={client} />);
+    expect(black!.querySelector('.gomoku-online')).toHaveAttribute('data-offline');
+    expect(white!.querySelector('.gomoku-online')).not.toHaveAttribute('data-offline');
+    expect(seats.querySelector('.gomoku-turn-ring')).toBeNull();
+    expect(screen.getByRole('timer')).toHaveAttribute('title', '行棋计时已暂停');
   });
 
   it('拖动窗口跨过窄屏断点时仍使用本手剩余时间', () => {
@@ -534,8 +547,10 @@ describe('RoomPage result copy', () => {
     try {
       const client = playableClient('gomoku');
       client.game = { ...client.game!, view: createGomokuRoomState(0, 1000) };
-      render(<RoomPage client={client} />);
-      act(() => vi.advanceTimersByTime(112_000));
+      const { container } = render(<RoomPage client={client} />);
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(container.querySelector('.gomoku-ring-remaining')).toHaveAttribute('stroke-dasharray', '60 120');
+      act(() => vi.advanceTimersByTime(52_000));
       expect(screen.getByRole('timer')).toHaveTextContent('00:08');
       act(() => { media.matches = true; media.dispatchEvent(new Event('change')); });
       expect(screen.getByRole('timer')).toHaveTextContent('00:08');
@@ -543,6 +558,7 @@ describe('RoomPage result copy', () => {
       act(() => { media.matches = false; media.dispatchEvent(new Event('change')); });
       expect(screen.getByRole('timer')).toHaveTextContent('00:06');
       expect(screen.getByRole('timer')).toHaveAttribute('data-urgent');
+      expect(container.querySelector('.gomoku-ring-remaining')).toHaveAttribute('stroke-dasharray', '6 120');
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

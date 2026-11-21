@@ -1,29 +1,40 @@
 import { ArrowDown, Check, RotateCcw, Smile, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { type GomokuAction, type GomokuState } from '@gamehall/game-core';
+import { GOMOKU_TURN_MS, type GomokuAction, type GomokuState } from '@gamehall/game-core';
 import type { RoomMemberView } from '@gamehall/protocol';
 
+const turnSeconds = GOMOKU_TURN_MS / 1000;
+const urgentSeconds = 10;
+
 export function GomokuClock({ seconds, running }: { seconds: number; running: boolean }) {
-  return <span className="gomoku-clock" role="timer" aria-live="off" data-urgent={running && seconds <= 10 || undefined}
-    title={running ? seconds <= 10 ? '即将超时' : '本手剩余时间' : '行棋计时已暂停'}>
+  const urgent = running && seconds <= urgentSeconds;
+  return <span className="gomoku-clock" role="timer" aria-live="off" data-urgent={urgent || undefined}
+    title={running ? urgent ? '即将超时' : '本手剩余时间' : '行棋计时已暂停'}>
     <small>剩余</small><b>{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</b>
   </span>;
 }
 
-export function GomokuSeats({ state, members, mySeat, running, clock }: {
-  state: GomokuState; members: RoomMemberView[]; mySeat: number; running: boolean; clock: ReactNode;
+export function GomokuSeats({ state, members, mySeat, running, remainingSeconds }: {
+  state: GomokuState; members: RoomMemberView[]; mySeat: number; running: boolean; remainingSeconds: number | null;
 }) {
   return <div className="gomoku-desktop-seats">
     {[state.blackPlayer, 1 - state.blackPlayer].map(seat => {
       const member = members.find(person => person.seat === seat);
       const black = seat === state.blackPlayer;
       const current = state.phase === 'playing' && state.turn === seat;
-      return <div className="gomoku-player" key={seat} data-active={current && running || undefined}>
-        <span className="gomoku-player-stone" role="img" aria-label={`${black ? '黑方' : '白方'}，${member?.online ? '在线' : '离线'}${current && running ? '，正在行棋' : ''}`}>
+      const active = current && running;
+      return <div className="gomoku-player" key={seat} data-active={active || undefined}>
+        <span className="gomoku-player-stone" role="img" aria-label={`${black ? '黑方' : '白方'}，${member?.online ? '在线' : '离线'}${active ? '，正在行棋' : ''}`}>
+          {active && <svg className="gomoku-turn-ring" viewBox="0 0 40 40" aria-hidden="true"
+            data-urgent={remainingSeconds !== null && remainingSeconds <= urgentSeconds || undefined}>
+            <circle className="gomoku-ring-track" cx="20" cy="20" r="18" />
+            <circle className="gomoku-ring-remaining" cx="20" cy="20" r="18" pathLength={turnSeconds}
+              strokeDasharray={`${Math.min(remainingSeconds ?? turnSeconds, turnSeconds)} ${turnSeconds}`} transform="rotate(-90 20 20)" />
+          </svg>}
           <i className={`turn-stone ${black ? 'black' : 'white'}`} /><i className="gomoku-online" data-offline={!member?.online || undefined} />
         </span>
         <span className="gomoku-player-name"><strong title={member?.nickname}>{member?.nickname ?? '好友已离开'}</strong>{mySeat === seat && <small>你</small>}</span>
-        {current && clock}
+        {current && remainingSeconds !== null && <GomokuClock seconds={remainingSeconds} running={running} />}
       </div>;
     })}
   </div>;

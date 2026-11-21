@@ -24,6 +24,7 @@
 .room-result-wait { white-space: nowrap; color: var(--muted); font-size: .78rem; }
 .connection-badge { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
 .connection-badge.is-online svg { color: var(--primary); }
+:root[data-theme='classic'] .connection-badge.is-online svg { color: var(--ink); }
 .connection-badge:is(.is-offline, .is-connecting) { color: var(--warning); }
 .room-layout {
   display: grid;

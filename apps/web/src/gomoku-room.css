@@ -334,9 +334,12 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-player { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; gap: 12px; align-items: center; min-height: 60px; }
   .gomoku-player-stone { display: grid; position: relative; width: 30px; height: 30px; }
   .gomoku-player-stone .turn-stone { width: 100%; height: 100%; }
-  .gomoku-player[data-active] .gomoku-player-stone::before { content: ''; position: absolute; inset: -4px; border: 1.5px solid var(--accent); border-radius: 50%; }
+  .gomoku-turn-ring { position: absolute; top: -5px; left: -5px; width: 40px; height: 40px; fill: none; stroke-width: 3px; pointer-events: none; }
+  .gomoku-ring-track { stroke: var(--line); }
+  .gomoku-ring-remaining { stroke: var(--accent); }
+  .gomoku-turn-ring[data-urgent] .gomoku-ring-remaining { stroke: var(--danger); }
   .gomoku-online { position: absolute; right: -1px; bottom: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--presence); box-shadow: 0 0 0 2px var(--surface); }
-  .gomoku-online[data-offline] { background: var(--surface); border: 1px solid var(--danger); }
+  .gomoku-online[data-offline] { background: var(--danger); }
   .gomoku-player-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .gomoku-player-name strong { font: inherit; font-size: 18px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   .gomoku-player-name small { flex: none; color: var(--muted); font-size: 13px; }

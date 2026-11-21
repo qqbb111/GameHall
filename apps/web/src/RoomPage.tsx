@@ -450,8 +450,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
   </div>;
   const clockNow = room.status === 'paused' ? anchorServerMs : Math.max(anchorServerMs ?? 0, gameClockNow);
-  const clock = gomoku?.phase === 'playing' && turnDeadline != null && clockNow != null
-    ? <GomokuClock seconds={Math.max(0, Math.ceil((turnDeadline - clockNow) / 1000))} running={canPlay} /> : null;
+  const remainingSeconds = gomoku?.phase === 'playing' && turnDeadline != null && clockNow != null
+    ? Math.max(0, Math.ceil((turnDeadline - clockNow) / 1000)) : null;
   const undoActions = gomoku && !result && <GomokuActions state={gomoku} mySeat={room.mySeat}
     disabled={!canSubmitGameAction} onAction={submitRoomGameAction} resign={desktopTable ? resign : null} />;
   function returnLive() {
@@ -528,7 +528,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 roomId: room.roomId, heading, opponentName: opponent?.nickname,
                 result, resultAction, desktop: desktopTable,
                 review: review ? { position: review, onReturn: returnLive } : null,
-                clock: narrowRoom ? clock : null,
+                clock: narrowRoom && remainingSeconds !== null ? <GomokuClock seconds={remainingSeconds} running={canPlay} /> : null,
                 actions: <>{chatSwitch}{!result && resign}</>,
               }} state={game.view as GomokuState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'connect-four' && <ConnectFourGame state={game.view as ConnectFourState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
@@ -546,7 +546,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
             if (chatOpen && event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); setChatRoomId(null); }
           }}>
           {desktopTable && <section className="gomoku-desktop-players" aria-label="对局双方">
-            <GomokuSeats state={gomoku} members={room.members} mySeat={room.mySeat} running={canPlay} clock={clock} />
+            <GomokuSeats state={gomoku} members={room.members} mySeat={room.mySeat} running={canPlay} remainingSeconds={remainingSeconds} />
             {result ? <div className="gomoku-actions is-result">{resultAction}</div> : undoActions}
           </section>}
           {gomoku && narrowRoom && <section className="gomoku-players" aria-label="对局双方">
