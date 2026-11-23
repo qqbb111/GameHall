@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
@@ -128,7 +128,7 @@ describe('local computer practice', () => {
 
   it('五子棋电脑先手执黑，旧回包在重新开始后不能改写新棋局', async () => {
     render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '执白 后手' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('白方');
     expect(screen.getByText('电脑').closest('.practice-seat')).toHaveAttribute('data-active');
@@ -185,7 +185,17 @@ describe('local computer practice', () => {
     await start('gomoku');
     const rail = screen.getByRole('complementary');
     expect(rail).toContainElement(screen.getByRole('button', { name: '悔棋' }));
-    expect(rail).toContainElement(screen.getByRole('radio', { name: '电脑先手' }));
+    const colors = screen.getByRole('group', { name: '你的执子' });
+    expect(rail).toContainElement(colors);
+    const black = within(colors).getByRole('radio', { name: '执黑 先手' });
+    const white = within(colors).getByRole('radio', { name: '执白 后手' });
+    expect(black).toBeChecked();
+    fireEvent.click(white);
+    expect(white).toBeChecked();
+    expect(screen.getByText('下一局应用')).toBeVisible();
+    expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('黑方');
+    fireEvent.click(black);
+    expect(screen.queryByText('下一局应用')).toBeNull();
     expect(screen.getByText('你').closest('.practice-seat')).toHaveAttribute('data-active');
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
     expect(screen.getByText('电脑').closest('.practice-seat')).toHaveAttribute('data-active');

@@ -1,13 +1,41 @@
-import { ArrowLeft, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { createGomokuState, type GomokuState, type Player } from '@gamehall/game-core';
 import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
 import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
+import type { SoloDifficulty } from './solo-ai';
+import type { SoloStarter } from './solo-progress';
 import type { GameActionCommand } from '@gamehall/protocol';
 
 const emptyBoard = createGomokuState(0);
+
+export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty }: {
+  starter: SoloStarter; difficulty: SoloDifficulty; onStarter: (value: SoloStarter) => void; onDifficulty: (value: SoloDifficulty) => void;
+}) {
+  return <>
+    <fieldset className="practice-color-choices">
+      <legend className="solo-preview-accessible">你的执子</legend>
+      <div className="practice-color-pair">
+        {(['human', 'computer'] as const).map(side => <label key={side}>
+          <input type="radio" name="practice-starter" checked={starter === side} onChange={() => onStarter(side)} />
+          <span className="practice-stone-sample" aria-hidden="true"><i className={`turn-stone ${side === 'human' ? 'black' : 'white'}`} /></span>
+          <span className="practice-color-caption"><strong>{side === 'human' ? '执黑' : '执白'}</strong> <small>{side === 'human' ? '先手' : '后手'}</small></span>
+        </label>)}
+      </div>
+    </fieldset>
+    <fieldset className="practice-difficulty">
+      <legend>难度</legend>
+      <div className="practice-difficulty-pair">
+        {(['easy', 'thoughtful'] as const).map(level => <label key={level}>
+          <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)} />
+          <Check size={15} strokeWidth={2.4} aria-hidden="true" />{level === 'easy' ? '轻松' : '认真'}
+        </label>)}
+      </div>
+    </fieldset>
+  </>;
+}
 
 function PracticeSeat({ state, seat, turnStatus, focusRef }: {
   state: GomokuState; seat: Player; turnStatus: string; focusRef: Ref<HTMLElement>;
@@ -21,11 +49,11 @@ function PracticeSeat({ state, seat, turnStatus, focusRef }: {
 }
 
 export function SoloGomokuTable({ shellRef, state, round, booted, active, difficulty, turnStatus, playStatusRef, hintCell,
-  onAction, actions, feedback, settings, startAction, notices, saveNotice, recoveredRoom, onExit }: {
+  onAction, actions, feedback, settings, settingsChanged, startAction, notices, saveNotice, recoveredRoom, onExit }: {
   shellRef: Ref<HTMLElement>; state: GomokuState | null; round: number; booted: boolean; active: boolean; difficulty: string;
   turnStatus: string; playStatusRef: RefObject<HTMLElement | null>; hintCell: { row: number; col: number } | null;
   onAction: (action: GameActionCommand['action']) => Promise<boolean>;
-  actions: ReactNode; feedback: ReactNode; settings: ReactNode; startAction: ReactNode; notices: ReactNode; saveNotice: string | null;
+  actions: ReactNode; feedback: ReactNode; settings: ReactNode; settingsChanged: boolean; startAction: ReactNode; notices: ReactNode; saveNotice: string | null;
   recoveredRoom: boolean; onExit: () => void;
 }) {
   const narrow = useMediaQuery('(max-width: 700px)');
@@ -80,7 +108,9 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           {actions}<div className="practice-hint-space">{hintFeedback}</div>
         </section>}
         <section id="practice-table-options" className="practice-preferences" hidden={!showSettings}>
-          <h2>{state ? '新一局设置' : '练习设置'}</h2>
+          <div className="practice-opening-heading"><h2>{state ? '新一局设置' : '练习设置'}</h2>
+            <span role="status">{settingsChanged && '下一局应用'}</span>
+          </div>
           {booted ? <>{settings}<div className="practice-settings-footer">
             {(separateSettings || state?.phase !== 'finished') && startAction}
             {narrow && state && <div className="practice-settings-tools"><GameGuide gameId="gomoku" practice showLabel /><ThemeToggle showLabel /></div>}

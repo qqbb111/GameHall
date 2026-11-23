@@ -10,7 +10,7 @@ import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 import { Check, Lightbulb, RotateCcw, Undo2, X } from 'lucide-react';
-import { SoloGomokuTable } from './SoloGomokuTable';
+import { GomokuOpeningChoices, SoloGomokuTable } from './SoloGomokuTable';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloDifficulty, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
@@ -914,7 +914,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <span role="status"><b>建议 {String.fromCharCode(65 + placement.col)}{15 - placement.row}</b> · {hint.reason}</span>
       <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /></button>
     </> : problem && <span role="alert">{problem}</span>;
-    const startAction = board ? <button type="button" className="ui-button" ref={restartButtonRef} onClick={requestRestart}>
+    const startAction = board ? <button type="button" className="ui-button is-primary" ref={restartButtonRef} onClick={requestRestart}>
       <RotateCcw size={16} />{board.phase === 'finished' ? '再来一局' : '重新开始'}</button>
       : <button type="button" className="ui-button is-primary" onClick={start}>开始练习</button>;
     let primaryTool = <button type="button" ref={hintButtonRef} disabled={board?.turn !== 0 || hintState.kind === 'pending'} onClick={requestHint}>
@@ -929,7 +929,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking}
       difficulty={activeDifficulty === 'easy' ? '轻松' : '认真'} playStatusRef={playStatus} turnStatus={error ? '等待重试' : board ? resultText(board) : ''}
       hintCell={placement} onAction={humanAction} actions={actions} feedback={feedback}
-      settings={<>{settingsFields}{board && <p className="practice-next-note" role="status">{(difficulty !== activeDifficulty || starter !== activeStarter) && '下一局应用。'}</p>}</>}
+      settings={<GomokuOpeningChoices starter={starter} difficulty={difficulty} onStarter={setStarter} onDifficulty={setDifficulty} />}
+      settingsChanged={!!board && (difficulty !== activeDifficulty || starter !== activeStarter)}
       startAction={startAction}
       notices={(unsaved || conflict || board && (shareLimited || localOnly)) && storageNotices}
       saveNotice={saveNotice} recoveredRoom={recoveredRoom} onExit={exit} />{restartDialog}</>;
