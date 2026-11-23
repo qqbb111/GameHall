@@ -16,13 +16,13 @@
 .practice-table-layout > .room-main { isolation: isolate; }
 .practice-board-mode { color: var(--table-muted); font: 600 20px/1.25 var(--font-heading); }
 .practice-table-rail {
-  grid-column: var(--rail-start) / -1; min-width: 0; min-height: 0; overflow-y: auto;
-  overscroll-behavior: contain; padding: clamp(20px, 3vh, 36px) var(--rail-pad, 20px);
+  grid-column: var(--rail-start) / -1; min-width: 0; min-height: 0;
+  padding: clamp(20px, 3vh, 36px) var(--rail-pad, 20px);
   border-inline-start: 1px solid var(--line); background: var(--surface);
 }
 .practice-table-rail h2 { margin: 0 0 16px; font: 650 21px/1.35 var(--font-heading); }
 .practice-players { margin-bottom: 24px; border-bottom: 1px solid var(--line); }
-.practice-hint-space { height: 54px; overflow-y: auto; overscroll-behavior: contain; }
+.practice-hint-space { min-height: 54px; }
 .practice-seat { padding-inline: 5px; }
 .practice-seat[data-active] .gomoku-player-stone { border-radius: 50%; outline: 3px solid var(--accent); outline-offset: 3px; }
 .practice-turn { color: var(--turn-ink); font-size: 14px; font-weight: 550; }
@@ -39,7 +39,7 @@
 .practice-preferences input { width: 14px; height: 14px; margin: 0; accent-color: var(--primary); }
 .practice-preferences p, .practice-save-status { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 12px 0; }
 .practice-next-note { min-height: 1.55em; }
-.practice-preferences > button { width: 100%; min-height: 44px; }
+.practice-settings-footer > button { width: 100%; min-height: 44px; }
 .practice-board-feedback { display: flex; align-items: center; gap: 4px; min-height: 44px; color: var(--turn-ink); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .practice-board-feedback > span { flex: 1; }
 .practice-board-feedback button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); }
@@ -66,7 +66,7 @@
   .practice-table-exit span { display: none; }
   .practice-table-layout > .room-main[aria-hidden='true'] { visibility: hidden; }
   .practice-table-rail { position: absolute; inset: 0; grid-column: 1 / -1; z-index: 1; border: 0; padding: 24px max(20px, calc((100% - 480px)/2)) max(16px,env(safe-area-inset-bottom)); }
-  .practice-preferences > button { margin-top: 4px; }
+  .practice-settings-footer > button { margin-top: 4px; }
   .practice-settings-tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding-top: 12px; margin-top: 20px; border-top: 1px solid var(--line); }
   .practice-settings-tools .ui-button { width: 100%; min-height: 44px; }
   .solo-gomoku .gomoku-mobile-band { position: relative; }
@@ -74,8 +74,50 @@
   .practice-move-note { color: var(--table-muted); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
   .gomoku-mobile-band:has(.practice-board-feedback) { display: grid; grid-template-columns: auto minmax(0,1fr); }
   .gomoku-mobile-band:has(.practice-board-feedback) .practice-turn { display: none; }
-  .practice-board-feedback { margin: 0; max-height: 46px; overflow-y: auto; overscroll-behavior: contain; text-align: end; }
+  .practice-board-feedback { margin: 0; text-align: end; }
   .practice-storage { bottom: calc(66px + env(safe-area-inset-bottom)); max-height: 52%; }
+}
+@media (max-height: 800px) {
+  .practice-table-rail { padding-block: 14px max(14px, env(safe-area-inset-bottom)); }
+  .practice-table-rail h2 { margin-bottom: 8px; }
+  .practice-players { margin-bottom: 14px; }
+  .practice-players .practice-seat { min-height: 46px; }
+  .practice-players .gomoku-actions { margin-top: 6px; }
+  .practice-hint-space { min-height: 48px; }
+  .practice-preferences fieldset { margin-bottom: 8px; }
+  .practice-preferences p, .practice-save-status { margin-block: 6px; }
+}
+@media (min-width: 701px) and (max-height: 640px) {
+  .solo-gomoku { --top-height: 48px; }
+  .practice-players { border: 0; margin-bottom: 0; }
+}
+@media (max-height: 440px) {
+  .practice-table-rail { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
+  .practice-table-rail h2 { margin-bottom: 4px; font-size: 18px; }
+  .practice-preferences { position: relative; }
+  .practice-preferences .practice-next-note { position: absolute; inset: 0 0 auto auto; margin: 0; min-height: 0; }
+  .practice-preferences fieldset, .practice-preferences legend { margin-bottom: 2px; }
+  .practice-preferences p, .practice-save-status { margin-block: 2px; }
+  .practice-settings-tools { padding-top: 2px; margin-top: 4px; }
+}
+@media (max-width: 449px) and (max-height: 440px), (min-width: 701px) and (max-height: 340px) {
+  .practice-preferences fieldset { position: relative; padding-inline-start: 44px; }
+  .practice-preferences legend { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); }
+}
+@media (max-width: 700px) and (max-height: 340px) {
+  .practice-settings-footer:has(.practice-settings-tools) { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+  .practice-settings-footer > button, .practice-settings-tools { margin: 0; }
+  .practice-settings-tools { grid-template-columns: repeat(2,44px); padding: 0; border: 0; }
+  .practice-settings-tools button span { display: none; }
+}
+@media (min-width: 701px) and (max-height: 340px) {
+  .practice-players h2 { display: none; }
+  .practice-players .practice-seat { min-height: 40px; }
+  .practice-preferences label { gap: 3px; font-size: 14px; }
+}
+@media (min-width: 450px) and (max-width: 700px) and (max-height: 440px) {
+  .practice-preferences:not([hidden]) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 16px; }
+  .practice-preferences > :not(fieldset) { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) and (max-height: 440px) and (orientation: landscape) {
   .solo-gomoku .gomoku-board-space { grid-template: minmax(0,1fr) / minmax(0,1fr) auto minmax(0,1fr); }
@@ -84,4 +126,9 @@
   .solo-gomoku .gomoku-mobile-band .practice-seat { grid-template-columns: 32px minmax(0,1fr); }
   .solo-gomoku .gomoku-mobile-band .practice-turn { grid-column: 1 / -1; }
   .solo-gomoku .gomoku-mobile-band .gomoku-verdict { max-width: 100%; }
+}
+@media (max-width: 449px) and (max-height: 440px) and (orientation: landscape) {
+  .solo-gomoku .gomoku-mobile-band { width: calc(100% - 12px); gap: 2px; }
+  .solo-gomoku .practice-board-feedback { display: grid; justify-items: end; gap: 0; }
+  .solo-gomoku .practice-turn:empty { display: none; }
 }

@@ -197,7 +197,7 @@ describe('local computer practice', () => {
 
   it('提示回包保留已聚焦的悔棋操作，重开确认跨到窄屏时取消仍能回焦', async () => {
     const viewport = Object.assign(new EventTarget(), { matches: false });
-    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 700px)' ? viewport : { matches: true });
+    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 700px)' ? viewport : { matches: query.includes('reduced-motion') });
     await start('gomoku');
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
@@ -213,6 +213,31 @@ describe('local computer practice', () => {
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
     expect(screen.getByRole('button', { name: '设置' })).toHaveFocus();
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeInTheDocument();
+  });
+
+  it('矮桌面窗口在右栏原位切换设置，保留棋盘、待选设置和提示', async () => {
+    const heightQuery = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', (query: string) => query.includes('max-height') ? heightQuery : { matches: query.includes('reduced-motion') });
+    await start('gomoku');
+    const board = screen.getByRole('grid');
+    const rail = screen.getByRole('complementary');
+    fireEvent.click(screen.getByRole('radio', { name: '认真' }));
+    act(() => { heightQuery.matches = true; heightQuery.dispatchEvent(new Event('change')); });
+    expect(rail).toContainElement(screen.getByRole('button', { name: '提示一步' }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 }, reason: '占据中心。' } }));
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    expect(rail).toContainElement(screen.getByRole('button', { name: '重新开始' }));
+    expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
+    expect(screen.queryByRole('button', { name: '采用这步' })).toBeNull();
+    expect(screen.getByRole('grid')).toBe(board);
+    fireEvent.keyDown(screen.getByRole('radio', { name: '认真' }), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '设置' })).toHaveFocus();
+    expect(rail).toContainElement(screen.getByRole('button', { name: '采用这步' }));
+    act(() => { heightQuery.matches = false; heightQuery.dispatchEvent(new Event('change')); });
+    expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
+    expect(screen.getByRole('grid')).toBe(board);
   });
 
   it('桌面连五显示胜负、制胜连线和一个再来一局入口，终局仍可悔棋', async () => {
