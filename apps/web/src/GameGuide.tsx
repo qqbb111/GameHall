@@ -28,13 +28,14 @@ const practiceGuides: Partial<Record<GuideGame, { name: string; rules: string }>
   'lights-out': { name: '连灯解谜', rules: '让棋盘上的所有灯都熄灭。' },
 };
 
-export function GameGuide({ gameId, practice = false }: { gameId: GuideGame; practice?: boolean }) {
+export function GameGuide({ gameId, practice = false, showLabel = false }: { gameId: GuideGame; practice?: boolean; showLabel?: boolean }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const game = (practice ? practiceGuides[gameId] : undefined) ?? games.find((entry) => entry.id === gameId);
   return <>
     <button className="ui-button is-quiet game-guide-trigger" type="button" aria-label="玩法规则" title="玩法规则" aria-haspopup="dialog" aria-controls={id} onClick={() => dialog.current?.showModal()}>
       <CircleHelp size={18} aria-hidden="true" />
+      {showLabel && <span>玩法规则</span>}
     </button>
     <dialog ref={dialog} id={id} className="ui-dialog game-guide-dialog" aria-labelledby={`${id}-title`} onClick={(event) => {
       if (event.target === event.currentTarget) event.currentTarget.close();

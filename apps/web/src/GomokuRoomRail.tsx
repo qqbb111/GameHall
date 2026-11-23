@@ -14,41 +14,43 @@ export function GomokuClock({ seconds, running }: { seconds: number; running: bo
   </span>;
 }
 
-export function GomokuSeats({ state, members, mySeat, running, remainingSeconds }: {
-  state: GomokuState; members: RoomMemberView[]; mySeat: number; running: boolean; remainingSeconds: number | null;
+export function GomokuPlayer({ state, member, seat, mine, mobile, running, remainingSeconds, reviewControl }: {
+  state: GomokuState; member: RoomMemberView | undefined; seat: number; mine: boolean;
+  mobile: boolean; running: boolean; remainingSeconds: number | null; reviewControl?: ReactNode;
 }) {
-  return <div className="gomoku-desktop-seats">
-    {[state.blackPlayer, 1 - state.blackPlayer].map(seat => {
-      const member = members.find(person => person.seat === seat);
-      const black = seat === state.blackPlayer;
-      const current = state.phase === 'playing' && state.turn === seat;
-      const active = current && running;
-      return <div className="gomoku-player" key={seat} data-active={active || undefined}>
-        <span className="gomoku-player-stone" role="img" aria-label={`${black ? '黑方' : '白方'}，${member?.online ? '在线' : '离线'}${active ? '，正在行棋' : ''}`}>
-          {active && <svg className="gomoku-turn-ring" viewBox="0 0 40 40" aria-hidden="true"
-            data-urgent={remainingSeconds !== null && remainingSeconds <= urgentSeconds || undefined}>
-            <circle className="gomoku-ring-track" cx="20" cy="20" r="18" />
-            <circle className="gomoku-ring-remaining" cx="20" cy="20" r="18" pathLength={turnSeconds}
-              strokeDasharray={`${Math.min(remainingSeconds ?? turnSeconds, turnSeconds)} ${turnSeconds}`} transform="rotate(-90 20 20)" />
-          </svg>}
-          <i className={`turn-stone ${black ? 'black' : 'white'}`} /><i className="gomoku-online" data-offline={!member?.online || undefined} />
-        </span>
-        <span className="gomoku-player-name"><strong title={member?.nickname}>{member?.nickname ?? '好友已离开'}</strong>{mySeat === seat && <small>你</small>}</span>
-        {current && remainingSeconds !== null && <GomokuClock seconds={remainingSeconds} running={running} />}
-      </div>;
-    })}
+  const black = seat === state.blackPlayer;
+  const current = state.phase === 'playing' && state.turn === seat;
+  const active = current && running;
+  const last = state.lastMove;
+  return <div className="gomoku-player" data-active={active || undefined}>
+    <span className="gomoku-player-stone" role="img" aria-label={`${black ? '黑方' : '白方'}，${member?.online ? '在线' : '离线'}${active ? '，正在行棋' : ''}`}>
+      {active && <svg className="gomoku-turn-ring" viewBox="0 0 40 40" aria-hidden="true"
+        data-urgent={remainingSeconds !== null && remainingSeconds <= urgentSeconds || undefined}>
+        <circle className="gomoku-ring-track" cx="20" cy="20" r="18" />
+        <circle className="gomoku-ring-remaining" cx="20" cy="20" r="18" pathLength={turnSeconds}
+          strokeDasharray={`${Math.min(remainingSeconds ?? turnSeconds, turnSeconds)} ${turnSeconds}`} transform="rotate(-90 20 20)" />
+      </svg>}
+      <i className={`turn-stone ${black ? 'black' : 'white'}`} /><i className="gomoku-online" data-offline={!member?.online || undefined} />
+    </span>
+    <span className="gomoku-player-name"><strong title={member?.nickname}>{member?.nickname ?? '好友已离开'}</strong>
+      {mobile ? <small>{black ? '黑方' : '白方'}{mine && ' · 你'}
+        {state.undoRequest?.requestedBy === seat && (mine ? ' · 等待同意' : ' · 请求悔棋')}</small> : mine && <small>你</small>}
+    </span>
+    {current && remainingSeconds !== null && <GomokuClock seconds={remainingSeconds} running={running} />}
+    {reviewControl ?? (mobile && !current && last?.player === seat && state.phase === 'playing' &&
+      <span className="gomoku-last-coordinate"><small>上一手</small><b>{String.fromCharCode(65 + last.col)}{15 - last.row}</b></span>)}
   </div>;
 }
 
-export function GomokuActions({ state, mySeat, disabled, onAction, resign }: {
+export function GomokuActions({ state, mySeat, disabled, onAction, resign, mobile }: {
   state: GomokuState; mySeat: number; disabled: boolean;
-  onAction: (action: GomokuAction) => Promise<unknown>; resign: ReactNode;
+  onAction: (action: GomokuAction) => Promise<unknown>; resign: ReactNode; mobile: boolean;
 }) {
   const request = state.undoRequest;
   const count = state.turn === mySeat ? 2 : 1;
   const responding = request && request.requestedBy !== mySeat;
   return <>
-    {responding && <div className="gomoku-request" role="status">对方请求撤回最近 {request.count} 手</div>}
+    {responding && <div className={mobile ? 'sr-only' : 'gomoku-request'} role="status">对方请求撤回最近 {request.count} 手</div>}
     <div className="gomoku-actions" aria-label="对局操作">
       {responding ? <>
         <button type="button" disabled={disabled} onClick={() => void onAction({ type: 'respondUndo', accept: true })}><Check />同意悔棋</button>
@@ -57,7 +59,7 @@ export function GomokuActions({ state, mySeat, disabled, onAction, resign }: {
         <button type="button" disabled={disabled || (!request && (state.moves?.length ?? 0) < count)}
           title={request ? '正在等待对方同意，点击撤回申请' : `请求对方同意撤回最近 ${count} 手`}
           onClick={() => void onAction(request ? { type: 'cancelUndo' } : { type: 'requestUndo' })}>
-          <RotateCcw />{request ? '取消申请' : '请求悔棋'}
+          <RotateCcw />{request ? (mobile ? '撤回请求' : '取消申请') : '请求悔棋'}
         </button>{resign}
       </>}
     </div>

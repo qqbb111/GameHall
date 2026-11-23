@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { abortSplendorState, createSplendorState, splendorDefinition, createGomokuState, createGomokuRoomState, applyGomokuAction, type GomokuState, createQuoridorState, quoridorDefinition, createTwentyFourState, viewTwentyFourState, createConnectFourState, createReversiState, createDotsAndBoxesState, applyDotsAndBoxesAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
 import type { CommandAck, GameSnapshot, RoomSnapshot } from '@gamehall/protocol';
@@ -652,6 +652,57 @@ describe('RoomPage result copy', () => {
       client.connection = 'offline';
       rerender(<RoomPage client={client} />);
       expect(screen.getByRole('button', { name: '重新连接' }).closest('[inert]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('手机棋盘按双方席位排列，悔棋请求、应答与认输确认在原位操作', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      const client = playableClient('gomoku');
+      client.submitGameAction = vi.fn().mockResolvedValue({ ok: true });
+      const step = applyGomokuAction(createGomokuRoomState(1, 1000), 1, { type: 'place', row: 7, col: 7 }, 1000);
+      if (!step.ok) throw Error(step.error.message);
+      client.game = { ...client.game!, view: step.state };
+      const { rerender } = render(<RoomPage client={client} />);
+      const table = screen.getByLabelText('五子棋对局');
+      const [away, home] = table.querySelectorAll('.gomoku-player');
+      expect(away).toHaveTextContent('好友黑方上一手H8');
+      expect(home).toHaveTextContent('我白方 · 你');
+      expect(home).toContainElement(screen.getByRole('timer'));
+      const bar = within(table.querySelector('footer')!);
+      const button = (name: string) => bar.getByRole('button', { name });
+      expect(button('请求悔棋')).toBeDisabled();
+      client.room = { ...client.room!, mySeat: 1 };
+      rerender(<RoomPage client={client} />);
+      fireEvent.click(screen.getByRole('button', { name: '房间消息' }));
+      fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
+      fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
+      expect(table).toHaveAttribute('data-review');
+      expect(table.querySelector('.gomoku-mobile-band .gomoku-player')).toContainElement(screen.getByRole('timer'));
+      fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+      expect(table).not.toHaveAttribute('data-review');
+      await act(async () => fireEvent.click(button('请求悔棋')));
+      expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'requestUndo' });
+      client.game = { ...client.game!, view: { ...step.state, undoRequest: { requestedBy: 1, count: 1 } } };
+      rerender(<RoomPage client={client} />);
+      expect(button('撤回请求')).toBeEnabled();
+      client.room = { ...client.room!, mySeat: 0 };
+      rerender(<RoomPage client={client} />);
+      expect(button('拒绝悔棋')).toBeEnabled();
+      await act(async () => fireEvent.click(button('同意悔棋')));
+      expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'respondUndo', accept: true });
+      client.game = { ...client.game!, view: createGomokuRoomState(1, 1000) };
+      rerender(<RoomPage client={client} />);
+      expect(table.querySelectorAll('.gomoku-cell .stone')).toHaveLength(0);
+      fireEvent.click(button('认输'));
+      fireEvent.click(screen.getByRole('button', { name: '继续对局' }));
+      expect(button('认输')).toHaveFocus();
+      expect(client.submitGameAction).not.toHaveBeenCalledWith({ type: 'resign' });
+      fireEvent.click(button('认输'));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: '确认认输' })));
+      expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'resign' });
     } finally {
       vi.unstubAllGlobals();
     }
