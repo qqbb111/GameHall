@@ -130,9 +130,11 @@ describe('local computer practice', () => {
     render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '电脑先手' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
-    expect(screen.getByText('你执 白方')).toBeInTheDocument();
+    expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('白方');
+    expect(screen.getByText('电脑').closest('.practice-seat')).toHaveAttribute('data-active');
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     const old = FakeWorker.instances[0]!;
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
     fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
     act(() => old.reply({ action: { type: 'place', row: 7, col: 7 } }));
@@ -156,6 +158,81 @@ describe('local computer practice', () => {
     undoButton.focus();
     act(() => FakeWorker.instances[1]!.reply({ action: { type: 'place', row: 6, col: 8 } }));
     expect(undoButton).toHaveFocus();
+  });
+
+  it('手机棋盘直接采用或取消提示，查看新局设置后保留棋盘和键盘入口', async () => {
+    await start('gomoku');
+    const grid = screen.getByRole('grid');
+    const hint = screen.getByRole('button', { name: '提示一步' });
+    expect(hint.closest('footer')).toContainElement(screen.getByRole('button', { name: '悔棋' }));
+    fireEvent.click(hint);
+    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 }, reason: '占据中心。' } }));
+    expect(screen.getByText('建议 H8')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '认真' }));
+    fireEvent.keyDown(screen.getByRole('radio', { name: '认真' }), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '设置' })).toHaveFocus();
+    expect(screen.getByRole('grid')).toBe(grid);
+    expect(grid.querySelector('.is-hint')).toHaveAccessibleName(/空位.*H8/);
+    fireEvent.click(screen.getByRole('button', { name: '取消提示' }));
+    expect(screen.getByRole('button', { name: '提示一步' })).toHaveFocus();
+    expect(grid.querySelector('.is-hint')).toBeNull();
+  });
+
+  it('桌面在同一棋桌显示双方和设置，只有当前执子方带行棋标识', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await start('gomoku');
+    const rail = screen.getByRole('complementary');
+    expect(rail).toContainElement(screen.getByRole('button', { name: '悔棋' }));
+    expect(rail).toContainElement(screen.getByRole('radio', { name: '电脑先手' }));
+    expect(screen.getByText('你').closest('.practice-seat')).toHaveAttribute('data-active');
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    expect(screen.getByText('电脑').closest('.practice-seat')).toHaveAttribute('data-active');
+    expect(screen.getByText('你').closest('.practice-seat')).not.toHaveAttribute('data-active');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '提示一步' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '悔棋' })).toBeEnabled();
+  });
+
+  it('提示回包保留已聚焦的悔棋操作，重开确认跨到窄屏时取消仍能回焦', async () => {
+    const viewport = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 700px)' ? viewport : { matches: true });
+    await start('gomoku');
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
+    act(() => FakeWorker.instances[0]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    const undo = screen.getByRole('button', { name: '悔棋' });
+    undo.focus();
+    act(() => FakeWorker.instances[1]!.reply({ hint: { action: { type: 'place', row: 6, col: 7 }, reason: '连接两子。' } }));
+    expect(screen.getByRole('button', { name: '悔棋' })).toBe(undo);
+    expect(undo).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    act(() => { viewport.matches = true; viewport.dispatchEvent(new Event('change')); });
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '设置' })).toHaveFocus();
+    expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeInTheDocument();
+  });
+
+  it('桌面连五显示胜负、制胜连线和一个再来一局入口，终局仍可悔棋', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') }));
+    await start('gomoku');
+    for (const [i, file] of ['F', 'G', 'H', 'I', 'J'].entries()) {
+      fireEvent.click(screen.getByRole('gridcell', { name: new RegExp('空位，' + file + '8$') }));
+      if (i < 4) {
+        await waitFor(() => expect(FakeWorker.instances).toHaveLength(i + 1));
+        act(() => FakeWorker.instances[i]!.reply({ action: { type: 'place', row: 0, col: i * 3 } }));
+      }
+    }
+    expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
+    expect(screen.getByText('黑方连成五子')).toBeVisible();
+    expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
+    expect(screen.getByRole('button', { name: '再来一局' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '重新开始' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    expect(screen.getByText('轮到你')).toHaveFocus();
+    expect(screen.queryByRole('heading', { name: '你赢了' })).toBeNull();
   });
 
   it('四子连线的人机两步可悔棋，重开只按明确设置生效', async () => {
@@ -753,7 +830,7 @@ describe('local computer practice', () => {
     adoptLatest.focus();
     fireEvent.click(adoptLatest);
     await waitFor(() => expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument());
-    await waitFor(() => expect(document.querySelector('.solo-toolbar strong')).toHaveFocus());
+    await waitFor(() => expect(screen.getByText('轮到你')).toHaveFocus());
     if (gameId === 'connect-four') expect(screen.getByRole('grid', { name: /已投放 6 枚棋子/ })).toBeInTheDocument();
     else expect(screen.getByRole('gridcell', { name: /第 7 行第 9 列，白子，最近一步/ })).toBeInTheDocument();
     expect(readSoloDraft(gameId)).toBeNull();
@@ -1113,7 +1190,7 @@ describe('local computer practice', () => {
     vi.stubGlobal('indexedDB', workingIndexedDB);
     fireEvent.click(retry);
     await waitFor(() => expect(screen.queryByRole('button', { name: '重试保存' })).not.toBeInTheDocument());
-    await waitFor(() => expect(document.querySelector('.solo-toolbar strong')).toHaveFocus());
+    await waitFor(() => expect(screen.getByText('轮到你')).toHaveFocus());
     expect(await shared(gameId)).toMatchObject({ kind: 'valid', progress: { state: before } });
   });
 
@@ -1134,7 +1211,7 @@ describe('local computer practice', () => {
     retry.focus();
     fireEvent.click(retry);
     await waitFor(() => expect(screen.queryByRole('button', { name: '重试保存' })).not.toBeInTheDocument());
-    await waitFor(() => expect(document.querySelector('.solo-toolbar strong')).toHaveFocus());
+    await waitFor(() => expect(screen.getByText('轮到你')).toHaveFocus());
     expect(await shared(gameId)).toMatchObject({ kind: 'valid', progress: { state: draft?.progress.state } });
   });
 

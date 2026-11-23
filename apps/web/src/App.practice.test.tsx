@@ -96,7 +96,7 @@ describe('practice browser navigation with real board', () => {
     window.history.replaceState(null, '', '/?room=ABC234&practice=gomoku#board');
     mocks.useClient.mockReturnValue({ loading: true, room: { roomId: 'room', members: [], mySeat: 0 } } as unknown as GameHallClient);
     render(<App />);
-    expect(await screen.findByRole('heading', { name: '与电脑练习 · 五子棋' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '五子棋' })).toBeInTheDocument();
     expect(await screen.findByText(/已恢复你的好友房/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '开始练习' }));
     expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' })).toBeInTheDocument();

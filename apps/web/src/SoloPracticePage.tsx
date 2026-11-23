@@ -3,13 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import { createPortal } from 'react-dom';
 import {
   applyConnectFourAction, applyDotsAndBoxesAction, applyGomokuAction, applyReversiAction, createConnectFourState, createDotsAndBoxesState, createGomokuState, createReversiState, legalReversiMoves,
-  type ConnectFourState, type DotsAndBoxesState, type GomokuState, type ReversiState,
+  type ConnectFourState, type DotsAndBoxesState, type ReversiState,
 } from '@gamehall/game-core';
 import type { GameActionCommand } from '@gamehall/protocol';
 import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
-import { GomokuGame } from './game-components';
+import { Check, Lightbulb, RotateCcw, Undo2, X } from 'lucide-react';
+import { SoloGomokuTable } from './SoloGomokuTable';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloDifficulty, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
@@ -673,7 +674,11 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       document.removeEventListener('keydown', onKeyDown);
       if (!hadInert) shell?.removeAttribute('inert');
       document.body.style.overflow = oldOverflow;
-      if (restoreRestartFocus.current) restartButton?.focus({ preventScroll: true });
+      if (restoreRestartFocus.current) {
+        const target = restartButton?.closest('[hidden], [inert]')
+          ? shell?.querySelector<HTMLButtonElement>('button[aria-controls="practice-table-options"]') : restartButton;
+        target?.focus({ preventScroll: true });
+      }
       restoreRestartFocus.current = false;
     };
   }, [confirmRestart]);
@@ -875,11 +880,14 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       : index < 24 ? `竖边第 ${Math.floor((index - 12) / 4) + 1} 行第 ${(index - 12) % 4 + 1} 列`
         : `方格第 ${Math.floor((index - 24) / 3) + 1} 行第 ${(index - 24) % 3 + 1} 列`).join('、')
     : differentCells.map((index) => `第 ${Math.floor(index / previewColumns) + 1} 行第 ${index % previewColumns + 1} 列`).join('、');
-  return <><main className="practice-shell solo-shell" ref={shellRef}>
-    <PracticeHeader gameId={gameId} title={`与电脑练习 · ${name}`} onBack={exit} backLabel={recoveredRoom && boot ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
-    {!boot ? <section className="solo-setup" aria-label="读取练习"><p role="status">正在读取上次练习…</p></section> : <>
-    {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
-    {saveNotice && !state && <p className="solo-save-note" role="status">{saveNotice}</p>}
+  const restartDialog = confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
+    <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
+      <h2 id="solo-restart-title">重新开始这局？</h2>
+      <p id="solo-restart-description">这盘练习会清空，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficulty === 'easy' ? '轻松' : '认真'}”设置。</p>
+      <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestartRef} type="button" onClick={() => closeRestart()}>继续这盘</button><button type="button" className="ui-button is-danger" onClick={() => { closeRestart(false); start(); }}>清空并重新开始</button></div>
+    </div>
+  </div>, document.body);
+  const storageNotices = <>
     {unsaved && <p className="solo-save-note is-warning" role="status">当前浏览器无法保存，刷新后会重新开始。</p>}
     {shareLimited && !unsaved && state && <p className="solo-save-note is-warning" role="status">此浏览器暂不能安全同步多窗口；这盘只保存在当前标签，刷新仍可继续。<button className="ui-button" ref={retrySaveButton} type="button" onClick={retrySaving}>重试保存</button></p>}
     {localOnly && !shareLimited && !unsaved && !conflict && <p className="solo-save-note is-warning" role="status">暂时未能同步到其他窗口，这盘仍保存在当前标签。<button className="ui-button" ref={retrySaveButton} type="button" onClick={retrySaving}>重试保存</button></p>}
@@ -893,11 +901,49 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       {conflict.read.kind !== 'valid' && <p className="solo-conflict-unavailable">{conflict.read.kind === 'empty' ? '共享记录已清除，没有可预览的棋盘。' : conflict.read.kind === 'invalid' ? '共享记录损坏，不能显示棋盘；请确认当前局面后再保存。' : '暂时无法读取共享记录，不能显示棋盘。'}</p>}
       <div className="solo-conflict-actions">{conflict.read.kind === 'valid' && <button className="ui-button" ref={conflictAdoptButton} type="button" disabled={resolvingConflict} onClick={requestResumeShared}>{resolvingConflict ? '正在核对…' : '接着已保存的练习'}</button>}<button className="ui-button" ref={conflictSaveButton} type="button" disabled={resolvingConflict || shareLimited} onClick={requestSaveCurrent}>{resolvingConflict ? '正在保存…' : '保存当前棋局'}</button></div>
     </div>}
+  </>;
+  const settingsFields = <>
+      <fieldset className="ui-choice-grid"><legend>难度</legend><label><input type="radio" name="practice-difficulty" checked={difficulty === 'easy'} onChange={() => setDifficulty('easy')} />轻松</label><label><input type="radio" name="practice-difficulty" checked={difficulty === 'thoughtful'} onChange={() => setDifficulty('thoughtful')} />认真</label></fieldset>
+      <fieldset className="ui-choice-grid"><legend>谁先手</legend><label><input type="radio" name="practice-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="practice-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
+  </>;
+  if (gameId === 'gomoku') {
+    const board = state?.kind === 'gomoku' ? state : null;
+    const placement = hint?.action.type === 'place' ? hint.action : null;
+    const problem = error ?? (hintState.kind === 'error' ? hintState.message : null);
+    const feedback = placement && hint ? <>
+      <span role="status"><b>建议 {String.fromCharCode(65 + placement.col)}{15 - placement.row}</b> · {hint.reason}</span>
+      <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /></button>
+    </> : problem && <span role="alert">{problem}</span>;
+    const startAction = board ? <button type="button" className="ui-button" ref={restartButtonRef} onClick={requestRestart}>
+      <RotateCcw size={16} />{board.phase === 'finished' ? '再来一局' : '重新开始'}</button>
+      : <button type="button" className="ui-button is-primary" onClick={start}>开始练习</button>;
+    let primaryTool = <button type="button" ref={hintButtonRef} disabled={board?.turn !== 0 || hintState.kind === 'pending'} onClick={requestHint}>
+      <Lightbulb />{hintState.kind === 'pending' ? '寻找落点…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>;
+    if (placement) primaryTool = <button type="button" ref={adoptButtonRef} onClick={adoptHint}><Check />采用这步</button>;
+    else if (error) primaryTool = <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>;
+    else if (board?.phase === 'finished') primaryTool = <button type="button" onClick={requestRestart}><RotateCcw />再来一局</button>;
+    const actions = <div className="gomoku-actions" role="group" aria-label="棋盘操作">
+      {primaryTool}
+      <button type="button" onClick={undo} disabled={!historyLength} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>
+    </div>;
+    return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking}
+      difficulty={activeDifficulty === 'easy' ? '轻松' : '认真'} playStatusRef={playStatus} turnStatus={error ? '等待重试' : board ? resultText(board) : ''}
+      hintCell={placement} onAction={humanAction} actions={actions} feedback={feedback}
+      settings={<>{settingsFields}{board && <p className="practice-next-note" role="status">{(difficulty !== activeDifficulty || starter !== activeStarter) && '下一局应用。'}</p>}</>}
+      startAction={startAction}
+      notices={(unsaved || conflict || board && (shareLimited || localOnly)) && storageNotices}
+      saveNotice={saveNotice} recoveredRoom={recoveredRoom} onExit={exit} />{restartDialog}</>;
+  }
+  return <><main className="practice-shell solo-shell" ref={shellRef}>
+    <PracticeHeader gameId={gameId} title={`与电脑练习 · ${name}`} onBack={exit} backLabel={recoveredRoom && boot ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
+    {!boot ? <section className="solo-setup" aria-label="读取练习"><p role="status">正在读取上次练习…</p></section> : <>
+    {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
+    {saveNotice && !state && <p className="solo-save-note" role="status">{saveNotice}</p>}
+    {storageNotices}
     {!state ? <section className="solo-setup" aria-label="练习设置">
       <h2>开始前选一下</h2>
-      <fieldset className="ui-choice-grid"><legend>难度</legend><label><input type="radio" name="solo-difficulty" checked={difficulty === 'easy'} onChange={() => setDifficulty('easy')} />轻松</label><label><input type="radio" name="solo-difficulty" checked={difficulty === 'thoughtful'} onChange={() => setDifficulty('thoughtful')} />认真</label></fieldset>
-      <fieldset className="ui-choice-grid"><legend>谁先手</legend><label><input type="radio" name="solo-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="solo-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
-      <p>{gameId === 'connect-four' ? '先手执金色，点击整列投放，先连成四子获胜。' : gameId === 'reversi' ? '先手执黑色，夹住对方棋子才能落子；无合法步会自动跳过。' : gameId === 'gomoku' ? '先手执黑色，在 15 路棋盘上轮流落子，先连成五子获胜。' : '轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。'}</p>
+      {settingsFields}
+      <p>{gameId === 'connect-four' ? '先手执金色，点击整列投放，先连成四子获胜。' : gameId === 'reversi' ? '先手执黑色，夹住对方棋子才能落子；无合法步会自动跳过。' : '轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。'}</p>
       <button type="button" className="ui-button is-primary solo-primary" onClick={start}>开始练习</button>
     </section> : <div className="solo-play solo-match">
       <div className="solo-toolbar">
@@ -907,8 +953,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       {state.kind === 'connect-four'
         ? <ConnectFourGame key={round} state={state as ConnectFourState} mySeat={0} active={!thinking} opponentLabel="电脑" hintColumn={hint?.action.type === 'drop' ? hint.action.col : null} onAction={humanAction} />
         : state.kind === 'reversi' ? <ReversiGame key={round} state={state as ReversiState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'placeDisc' ? hint.action : null} onAction={humanAction} />
-          : state.kind === 'gomoku' ? <GomokuGame key={round} state={state as GomokuState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'place' ? hint.action : null} onAction={humanAction} />
-            : <DotsAndBoxesGame key={round} state={state as DotsAndBoxesState} mySeat={0} active={!thinking} opponentLabel="电脑" hintEdge={hint?.action.type === 'drawEdge' ? hint.action : null} onAction={humanAction} />}
+          : <DotsAndBoxesGame key={round} state={state as DotsAndBoxesState} mySeat={0} active={!thinking} opponentLabel="电脑" hintEdge={hint?.action.type === 'drawEdge' ? hint.action : null} onAction={humanAction} />}
       <div className="solo-match-controls">
         {error && <div className="solo-error" role="alert">{error}<button className="ui-button" type="button" onClick={retryComputer}>重试这步</button></div>}
         <div className="solo-actions">
@@ -921,18 +966,11 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
           <div className="solo-hint-result" role="status"><p><strong>建议：{hintSpot}</strong> · {hintState.hint.reason}</p><div><button className="ui-button" ref={adoptButtonRef} type="button" onClick={adoptHint}>采用这步</button><button className="ui-button" type="button" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}>取消提示</button></div></div>
         </div>}
         <details className="solo-settings"><summary>新一局设置</summary>
-          <fieldset className="ui-choice-grid"><legend>难度</legend><label><input type="radio" name="next-difficulty" checked={difficulty === 'easy'} onChange={() => setDifficulty('easy')} />轻松</label><label><input type="radio" name="next-difficulty" checked={difficulty === 'thoughtful'} onChange={() => setDifficulty('thoughtful')} />认真</label></fieldset>
-          <fieldset className="ui-choice-grid"><legend>谁先手</legend><label><input type="radio" name="next-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="next-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
+          {settingsFields}
           <p>更改选项后，点击“重新开始”才会生效；当前棋局继续保留。</p>
         </details>
         {saveNotice && <p className="solo-save-note solo-match-save" role="status">{saveNotice}</p>}
       </div>
     </div>}</>}
-  </main>{confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
-    <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
-      <h2 id="solo-restart-title">重新开始这局？</h2>
-      <p id="solo-restart-description">这盘练习会清空，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficulty === 'easy' ? '轻松' : '认真'}”设置。</p>
-      <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestartRef} type="button" onClick={() => closeRestart()}>继续这盘</button><button type="button" className="ui-button is-danger" onClick={() => { closeRestart(false); start(); }}>清空并重新开始</button></div>
-    </div>
-  </div>, document.body)}</>;
+  </main>{restartDialog}</>;
 }

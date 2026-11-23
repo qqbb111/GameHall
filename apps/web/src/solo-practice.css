@@ -80,7 +80,6 @@
 .solo-dots-preview .mine::after { background:#f4c376; }.solo-dots-preview .theirs::after { background:#e88778; }
 .solo-dots-preview .box.mine { background:#f4c37680; }.solo-dots-preview .box.theirs { background:#e8877880; }
 .solo-dots-preview .is-different { box-shadow:inset 0 0 0 2px #f8cc70;background:#b7833440; }
-.solo-play .gomoku-cell.is-hint { background: radial-gradient(circle, #f8da76aa 0 42%, transparent 46%); outline: 2px solid #fff0a1; outline-offset: -2px; }
 @media (min-width: 761px) {
   .solo-match { grid-template-columns: minmax(0, 1fr) minmax(240px, 280px); grid-template-rows: auto 1fr; }
   .solo-match > .game-surface { grid-area: 1 / 1 / span 2; }

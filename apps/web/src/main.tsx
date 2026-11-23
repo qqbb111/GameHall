@@ -8,6 +8,7 @@ import './room.css';
 import './table-games.css';
 import './gomoku-room.css';
 import './practice.css';
+import './solo-gomoku.css';
 import './motion.css';
 
 const root = document.getElementById('root');

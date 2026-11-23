@@ -541,8 +541,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
               {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
-              {room.gameId === 'gomoku' && <GomokuGame statusRef={resultStatusRef} roomTable={{
-                roomId: room.roomId, heading, result,
+              {room.gameId === 'gomoku' && <GomokuGame statusRef={resultStatusRef} table={{
+                matchId: room.roomId, heading, result,
                 review: review ? { position: review, onReturn: returnLive } : null,
                 ...(narrowRoom && { mobile: { opponent: playerRow(1 - room.mySeat), self: playerRow(room.mySeat),
                   actions: result ? <div className="gomoku-actions is-result">{resultAction}</div> : undoActions } }),

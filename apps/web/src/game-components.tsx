@@ -143,40 +143,40 @@ function GomokuBoard({ state, myTurn, onAction, hintCell, coordinates }: {
   );
 }
 
-export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '对手', hintCell = null, availability, actionPending, roomTable, statusRef }: {
+export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '对手', hintCell = null, availability, actionPending, table, statusRef }: {
   statusRef?: Ref<HTMLDivElement>;
-  roomTable?: {
-    roomId: string; heading: ReactNode; result: string | null;
+  table?: {
+    matchId?: string; heading: ReactNode; result: string | null;
     mobile?: { opponent: ReactNode; self: ReactNode; actions: ReactNode };
     review?: { position: GomokuState; onReturn: () => void } | null;
   };
   state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
 }) {
   const myTurn = active && state.phase === 'playing' && state.turn === mySeat;
-  const roomId = roomTable?.roomId;
+  const matchId = table?.matchId;
   const playing = state.phase === 'playing';
-  const [observed, setObserved] = useState({ roomId, sawPlay: playing });
-  if (roomId !== observed.roomId || (playing && !observed.sawPlay)) {
-    setObserved({ roomId, sawPlay: playing });
+  const [observed, setObserved] = useState({ matchId, sawPlay: playing });
+  if (matchId !== observed.matchId || (playing && !observed.sawPlay)) {
+    setObserved({ matchId, sawPlay: playing });
   }
   const outcome = state.result?.type === 'win' ? (state.result.winner === mySeat ? 'win' : 'loss') : state.result?.type;
   const myColor = state.blackPlayer === mySeat ? '黑方' : '白方';
   const turnLabel = onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`);
-  const review = roomTable?.review;
-  const mobile = roomTable?.mobile;
+  const review = table?.review;
+  const mobile = table?.mobile;
   const last = state.lastMove;
   const moves = <div className="gomoku-moves"><span><b>{state.moveCount}</b> 手</span>
     {last && <span>上一手 <i className={`turn-stone ${last.player === state.blackPlayer ? 'black' : 'white'}`} aria-hidden="true" />
       {last.player === state.blackPlayer ? '黑' : '白'} <b>{gomokuFiles[last.col]}{GOMOKU_SIZE - last.row}</b></span>}</div>;
-  const board = <GomokuBoard key={roomId} state={review?.position ?? state} myTurn={myTurn && !review} onAction={onAction} hintCell={hintCell} coordinates={!!roomTable} />;
+  const board = <GomokuBoard key={matchId} state={review?.position ?? state} myTurn={myTurn && !review} onAction={onAction} hintCell={hintCell} coordinates={!!table} />;
   const status = <div className={outcome && !review ? 'gomoku-verdict' : 'sr-only'} ref={statusRef} role="status" tabIndex={outcome ? -1 : undefined}>
     {review ? <span>正在回看第 {review.position.moveCount} 手</span> : outcome ? <>
       <h2 className="gomoku-verdict-title">
         {outcome === 'win' && <VictoryLaurel />}
-        {outcome === 'win' ? '你赢了' : outcome === 'loss' ? '对手获胜' : '和棋'}
+        {outcome === 'win' ? '你赢了' : outcome === 'loss' ? `${opponentLabel}获胜` : '和棋'}
         {outcome === 'win' && <VictoryLaurel />}
       </h2>
-      <p>{roomTable?.result}</p>
+      <p>{table?.result}</p>
     </> : <h2 className="gomoku-turn">{turnLabel}</h2>}
   </div>;
   const reviewHeading = review && <>
@@ -186,10 +186,10 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
     <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>
   </>;
   return (
-    <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-review={review ? true : undefined} data-outcome={roomTable && !review ? outcome : undefined} data-live-finish={roomTable && !review && outcome && observed.sawPlay || undefined}>
-      {roomTable ? <>
+    <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-review={review ? true : undefined} data-outcome={table && !review ? outcome : undefined} data-live-finish={table && !review && outcome && observed.sawPlay || undefined}>
+      {table ? <>
         {!mobile && <div className="surface-title room-heading">
-          {reviewHeading ?? <>{roomTable.heading}{moves}</>}
+          {reviewHeading ?? <>{table.heading}{moves}</>}
         </div>}
         <div className="gomoku-board-space">
           {mobile ? <div className="gomoku-mobile-band">{mobile.opponent}</div> : status}
