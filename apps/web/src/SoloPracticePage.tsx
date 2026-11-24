@@ -24,6 +24,25 @@ const names: Record<SoloGameId, string> = { 'connect-four': '四子连线', reve
 type HintState = { kind: 'idle' | 'pending' } | { kind: 'ready'; hint: SoloHint } | { kind: 'error'; message: string };
 type FocusHandoff = { origin: HTMLButtonElement; kind: 'save' | 'computer' | 'conflict-save' | 'adopt'; moved: boolean; settled: boolean };
 
+type RapfiCache = { current: Worker | null };
+const ENGINE_LOAD_TIMEOUT = 60_000;
+const SEARCH_TIMEOUT = 7_000;
+
+function takePracticeWorker(rapfiCache?: RapfiCache) {
+  if (!rapfiCache) return new Worker(new URL('./solo-ai.worker.ts', import.meta.url), { type: 'module' });
+  const worker = rapfiCache.current ?? new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js');
+  rapfiCache.current = null;
+  return worker;
+}
+
+function releasePracticeWorker(worker: Worker, rapfiCache?: RapfiCache) {
+  if (rapfiCache) {
+    worker.onmessage = null;
+    worker.onerror = null;
+    rapfiCache.current = worker;
+  } else worker.terminate();
+}
+
 async function bootProgress(gameId: SoloGameId) {
   const shared = await readSharedSoloSnapshot(gameId);
   let draft = readSoloDraft(gameId);
@@ -130,8 +149,10 @@ function computerAction(state: SoloState, action: SoloAction | undefined): SoloS
 }
 
 function validHumanHint(state: SoloState, hint: SoloHint | undefined): hint is SoloHint {
-  if (state.phase !== 'playing' || state.turn !== 0 || !hint || typeof hint.reason !== 'string' || hint.reason.length < 1 || hint.reason.length > 120) return false;
+  if (state.phase !== 'playing' || state.turn !== 0 || !hint) return false;
   const action = hint.action;
+  if (state.kind === 'gomoku') return action?.type === 'place' && applyGomokuAction(state, 0, action).ok;
+  if (typeof hint.reason !== 'string' || hint.reason.length < 1 || hint.reason.length > 120) return false;
   if (state.kind === 'connect-four') {
     if (action?.type !== 'drop' || !Number.isInteger(action.col) || action.col < 0 || action.col >= 7 || state.board[action.col] !== null) return false;
     return applyConnectFourAction(state, 0, action).ok;
@@ -139,7 +160,6 @@ function validHumanHint(state: SoloState, hint: SoloHint | undefined): hint is S
   if (state.kind === 'dots-and-boxes') {
     return action?.type === 'drawEdge' && openDotsEdges(state).some((edge) => edge.orientation === action.orientation && edge.row === action.row && edge.col === action.col);
   }
-  if (state.kind === 'gomoku') return action?.type === 'place' && applyGomokuAction(state, 0, action).ok;
   if (action?.type !== 'placeDisc' || !Number.isInteger(action.row) || !Number.isInteger(action.col)) return false;
   if (!legalReversiMoves(state.board, 0).some(({ row, col }) => row === action.row && col === action.col)) return false;
   return applyReversiAction(state, 0, action).ok;
@@ -508,32 +528,38 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     cancelHint();
     const generation = hintGeneration.current;
     const stateJson = JSON.stringify(currentState);
+    const rapfiCache = currentState.kind === 'gomoku' ? idleRapfi : undefined;
     let worker: Worker;
-    try { worker = new Worker(new URL('./solo-ai.worker.ts', import.meta.url), { type: 'module' }); }
+    try { worker = takePracticeWorker(rapfiCache); }
     catch { setHintState({ kind: 'error', message: '暂时无法给出建议，请重试。' }); return; }
     hintWorkerRef.current = worker;
     setHintState({ kind: 'pending' });
     const stillCurrent = () => hintWorkerRef.current === worker && hintGeneration.current === generation
       && stateRef.current === currentState && JSON.stringify(stateRef.current) === stateJson;
-    const finish = () => {
+    const finish = (cache?: RapfiCache) => {
       if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
       hintTimeoutRef.current = null;
-      worker.terminate();
+      releasePracticeWorker(worker, cache);
       if (hintWorkerRef.current === worker) hintWorkerRef.current = null;
     };
     const fail = () => { if (!stillCurrent()) return; finish(); setHintState({ kind: 'error', message: '这次没算出建议，请重试或直接落子。' }); };
     worker.onmessage = (event: MessageEvent<SoloWorkerResponse>) => {
       if (!stillCurrent() || event.data?.requestId !== generation) return;
+      if (rapfiCache && event.data.status === 'ready') {
+        if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
+        hintTimeoutRef.current = window.setTimeout(fail, SEARCH_TIMEOUT);
+        return;
+      }
       if (event.data.error || !validHumanHint(currentState, event.data.hint)) { fail(); return; }
       if (!restartOpenRef.current && (document.activeElement === hintButtonRef.current || hintRequesterFocused.current && document.activeElement === document.body)) hintFocusTarget.current = 'adopt';
-      finish();
+      finish(rapfiCache);
       setHintState({ kind: 'ready', hint: event.data.hint });
     };
     worker.onerror = (event) => { event.preventDefault(); fail(); };
-    const request: SoloWorkerRequest = { requestId: generation, purpose: 'hint', gameId, difficulty: 'thoughtful', stateJson };
+    const request: SoloWorkerRequest = { requestId: generation, purpose: 'hint', gameId, difficulty: rapfiCache ? activeDifficulty : 'thoughtful', stateJson };
     try {
-      worker.postMessage(request);
-      hintTimeoutRef.current = window.setTimeout(fail, 7_000);
+      worker.postMessage(rapfiCache ? { ...request, moves: gomokuMoves.current } : request);
+      hintTimeoutRef.current = window.setTimeout(fail, rapfiCache ? ENGINE_LOAD_TIMEOUT : SEARCH_TIMEOUT);
     } catch { fail(); }
   }
 
@@ -552,9 +578,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     const useRapfi = state.kind === 'gomoku' && activeDifficulty === 'hell';
     const coldStart = useRapfi && !idleRapfi.current;
     try {
-      worker = useRapfi ? idleRapfi.current ?? new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js')
-        : new Worker(new URL('./solo-ai.worker.ts', import.meta.url), { type: 'module' });
-      idleRapfi.current = null;
+      worker = takePracticeWorker(useRapfi ? idleRapfi : undefined);
     } catch {
       queueMicrotask(() => {
         if (requestGeneration.current !== generation || stateRef.current !== state) return;
@@ -589,7 +613,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       if (useRapfi && event.data.status === 'ready') {
         setLoadingEngine(false);
         stopWaiting();
-        timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), 7_000);
+        timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), SEARCH_TIMEOUT);
         return;
       }
       if (event.data.error) {
@@ -601,11 +625,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
         if (!current()) return;
         const next = computerAction(state, event.data.action);
         if (!next) { fail('电脑这步未能落下，请点“重试这步”'); return; }
-        if (useRapfi && next.phase === 'playing') {
-          worker.onmessage = null;
-          worker.onerror = null;
-          idleRapfi.current = worker;
-        } else worker.terminate();
+        releasePracticeWorker(worker, useRapfi && next.phase === 'playing' ? idleRapfi : undefined);
         workerRef.current = null;
         if (state.kind === 'dots-and-boxes' && event.data.action?.type === 'drawEdge') trace.current.push(event.data.action);
         if (state.kind === 'gomoku' && event.data.action?.type === 'place') gomokuMoves.current.push({ row: event.data.action.row, col: event.data.action.col });
@@ -628,13 +648,15 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     const request: SoloWorkerRequest = { requestId: generation, purpose: 'move', gameId, difficulty: activeDifficulty, stateJson };
     try {
       worker.postMessage(useRapfi ? { ...request, moves: gomokuMoves.current } : request);
-      timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), useRapfi ? 60_000 : 7_000);
+      timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), useRapfi ? ENGINE_LOAD_TIMEOUT : SEARCH_TIMEOUT);
     } catch { fail('电脑暂时无法开始计算，请点“重试这步”'); }
     return () => {
       stopWaiting();
       if (responseTimer !== null) window.clearTimeout(responseTimer);
-      if (idleRapfi.current !== worker) worker.terminate();
-      if (workerRef.current === worker) workerRef.current = null;
+      if (workerRef.current === worker) {
+        worker.terminate();
+        workerRef.current = null;
+      }
     };
   }, [state, gameId, activeDifficulty, retry, persist]);
 
@@ -969,8 +991,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     const board = state?.kind === 'gomoku' ? state : null;
     const placement = hint?.action.type === 'place' ? hint.action : null;
     const problem = error ?? (hintState.kind === 'error' ? hintState.message : null);
-    const feedback = placement && hint ? <>
-      <span role="status"><b>建议 {String.fromCharCode(65 + placement.col)}{15 - placement.row}</b> · {hint.reason}</span>
+    const feedback = placement ? <>
+      <span role="status"><b>建议 {String.fromCharCode(65 + placement.col)}{15 - placement.row}</b></span>
       <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /></button>
     </> : problem && <span role="alert">{problem}</span>;
     const startAction = board ? <button type="button" className="ui-button" ref={restartButtonRef} onClick={requestRestart}>

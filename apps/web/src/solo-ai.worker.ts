@@ -16,11 +16,14 @@ self.onmessage = (event: MessageEvent<SoloWorkerRequest>) => {
         : gameId === 'gomoku' ? gomokuDefinition.deserialize(stateJson) : null;
     if (!state || state.phase !== 'playing') throw new Error('invalid game state');
     if (purpose !== 'move' && purpose !== 'hint') throw new Error('invalid purpose');
-    if (purpose === 'hint' && state.turn !== 0) throw new Error('invalid hint turn');
-    if (purpose === 'move' && state.turn !== 1) throw new Error('invalid move turn');
-    const response: SoloWorkerResponse = purpose === 'hint'
-      ? { requestId, hint: recommendSoloHint(state) }
-      : { requestId, action: chooseSoloMove(state, difficulty) };
+    let response: SoloWorkerResponse;
+    if (purpose === 'hint') {
+      if (state.turn !== 0 || state.kind === 'gomoku') throw new Error('invalid hint request');
+      response = { requestId, hint: recommendSoloHint(state) };
+    } else {
+      if (state.turn !== 1) throw new Error('invalid move turn');
+      response = { requestId, action: chooseSoloMove(state, difficulty) };
+    }
     self.postMessage(response);
   } catch {
     const response: SoloWorkerResponse = { requestId, error: '电脑暂时无法完成这步，请重试' };

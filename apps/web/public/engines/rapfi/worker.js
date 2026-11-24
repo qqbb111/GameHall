@@ -9,8 +9,10 @@ self.onmessage = async ({ data }) => {
   const { requestId, moves } = data;
   try {
     const state = JSON.parse(data.stateJson);
-    if (data.purpose !== 'move' || data.difficulty !== 'hell' || state.kind !== 'gomoku'
-        || state.phase !== 'playing' || state.turn !== 1 || moves.length !== state.moveCount) {
+    const isHint = data.purpose === 'hint';
+    const actor = isHint ? 0 : 1;
+    if ((!isHint && (data.purpose !== 'move' || data.difficulty !== 'hell')) || state.kind !== 'gomoku'
+        || state.phase !== 'playing' || state.turn !== actor || moves.length !== state.moveCount) {
       throw new Error('Invalid position');
     }
     if (!engine) {
@@ -29,14 +31,17 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ requestId, status: 'ready' });
     engine.sendCommand('INFO time_left 1000000');
     bestMove = null;
-    // BOARD starts a fresh position. Move order also tells Rapfi which side is black.
+    // Gomocup identifies the side asking for a move as 1, even when advising the human.
     if (moves.length) {
-      const entries = moves.map(({ row, col }) => `${col},${row},${state.board[row * 15 + col] === 1 ? 1 : 2}`);
+      const entries = moves.map(({ row, col }) => `${col},${row},${state.board[row * 15 + col] === actor ? 1 : 2}`);
       engine.sendCommand(['BOARD', ...entries, 'DONE'].join('\n'));
-    } else engine.sendCommand('BEGIN');
-    if (!bestMove || state.board[bestMove.row * 15 + bestMove.col] !== null) throw new Error('No legal move');
-    self.postMessage({ requestId, action: bestMove });
+    } else {
+      engine.sendCommand('RESTART');
+      engine.sendCommand('BEGIN');
+    }
+    if (!bestMove || bestMove.row >= 15 || bestMove.col >= 15 || state.board[bestMove.row * 15 + bestMove.col] !== null) throw new Error('No legal move');
+    self.postMessage(isHint ? { requestId, hint: { action: bestMove } } : { requestId, action: bestMove });
   } catch {
-    self.postMessage({ requestId, error: '地狱引擎未能完成这步，请重试。' });
+    self.postMessage({ requestId, error: '引擎未能完成这步，请重试。' });
   }
 };

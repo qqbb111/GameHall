@@ -22,7 +22,7 @@ function engineWorker() {
   context.self = context;
   context.importScripts = file => runInContext(readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
   context.importScripts('worker.js');
-  return async (blackPlayer, sequence) => {
+  return async (blackPlayer, sequence, purpose = 'move', difficulty = 'hell') => {
     let state = createGomokuState(blackPlayer);
     const moves = sequence.map(([col, row]) => ({ row, col }));
     for (const move of moves) {
@@ -31,13 +31,27 @@ function engineWorker() {
       state = result.state;
     }
     const requestId = replies.length + 1;
-    await context.onmessage({ data: { requestId, purpose: 'move', difficulty: 'hell', stateJson: JSON.stringify(state), moves } });
+    await context.onmessage({ data: { requestId, purpose, difficulty, stateJson: JSON.stringify(state), moves } });
     expect(replies.at(-2)).toEqual({ requestId, status: 'ready' });
+    if (purpose === 'hint') {
+      expect(replies.at(-1)).toEqual({ requestId, hint: { action: expect.anything() } });
+      return replies.at(-1).hint.action;
+    }
     return replies.at(-1)?.action;
   };
 }
 
 describe('bundled Rapfi freestyle engine', () => {
+  it('advises the human as black or white in every tier and can revisit an empty board', async () => {
+    const choose = engineWorker();
+    // Each color has a different winning square. The hint must finish the human line.
+    const race = [[0, 4], [0, 9], [1, 4], [1, 9], [2, 4], [2, 9], [3, 4], [3, 9]];
+    expect(await choose(0, race, 'hint', 'easy')).toEqual({ type: 'place', col: 4, row: 4 });
+    expect(await choose(1, [...race, [14, 14]], 'hint', 'thoughtful'))
+      .toEqual({ type: 'place', col: 4, row: 9 });
+    expect(await choose(0, [], 'hint', 'hell')).toEqual({ type: 'place', col: 7, row: 7 });
+  });
+
   it('switches colors and restores positions, takes a five, blocks the only losing reply and creates a double four', async () => {
     const choose = engineWorker();
     const row = [[3, 1], [2, 1], [4, 1], [10, 8], [5, 1], [11, 9], [6, 1]];

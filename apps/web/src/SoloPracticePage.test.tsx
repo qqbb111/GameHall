@@ -17,7 +17,8 @@ class FakeWorker {
   request: SoloWorkerRequest | null = null;
   terminated = false;
 
-  constructor() { FakeWorker.instances.push(this); }
+  readonly url: string;
+  constructor(url: string | URL) { this.url = String(url); FakeWorker.instances.push(this); }
   postMessage(request: SoloWorkerRequest) { this.request = request; }
   terminate() { this.terminated = true; }
   reply(response: Omit<SoloWorkerResponse, 'requestId'>) {
@@ -107,7 +108,13 @@ describe('local computer practice', () => {
     const view = await start('gomoku');
     expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' }).querySelectorAll('[role="gridcell"]')).toHaveLength(225);
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 }, reason: '占据中心。' } }));
+    const hintWorker = FakeWorker.instances[0]!;
+    expect(hintWorker.url).toMatch(/engines\/rapfi\/worker\.js$/);
+    expect(hintWorker.request).toMatchObject({ purpose: 'hint', difficulty: 'easy', moves: [] });
+    act(() => hintWorker.reply({ status: 'ready' }));
+    expect(screen.getByRole('button', { name: '寻找落点…' })).toBeDisabled();
+    act(() => hintWorker.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+    expect(screen.getByText('建议 H8').closest('[role="status"]')?.textContent).toBe('建议 H8');
     expect(screen.getByRole('gridcell', { name: /第 8 行第 8 列.*建议落点/ })).toHaveClass('is-hint');
     await waitFor(async () => expect(await shared('gomoku')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 0 }, gomokuMoves: [] } }));
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
@@ -146,7 +153,7 @@ describe('local computer practice', () => {
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     fireEvent.click(undo());
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    act(() => FakeWorker.instances[2]!.reply({ hint: { action: { type: 'place', row: 6, col: 6 }, reason: '建议落点' } }));
+    act(() => FakeWorker.instances[2]!.reply({ hint: { action: { type: 'place', row: 6, col: 6 } } }));
     expect(redo()).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
     expect(redo()).toBeDisabled();
@@ -227,13 +234,39 @@ describe('local computer practice', () => {
     expect(screen.getByText('电脑正在思考…')).toBeVisible();
     act(() => worker.reply({ action: { type: 'place', row: 6, col: 7 } }));
     await screen.findByRole('gridcell', { name: /白子，最近一步，H9/ });
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    expect(worker.terminated).toBe(false);
+    expect(worker.request).toMatchObject({ purpose: 'hint', difficulty: 'hell', moves: [{ row: 7, col: 7 }, { row: 6, col: 7 }] });
+    act(() => worker.reply({ hint: { action: { type: 'place', row: 6, col: 8 } } }));
+    expect(screen.getByText('建议 I9')).toBeVisible();
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，I8$/ }));
     expect(FakeWorker.instances).toHaveLength(1);
-    expect(worker.request).toMatchObject({ moves: [{ row: 7, col: 7 }, { row: 6, col: 7 }, { row: 7, col: 8 }] });
+    expect(worker.request).toMatchObject({ purpose: 'move', moves: [{ row: 7, col: 7 }, { row: 6, col: 7 }, { row: 7, col: 8 }] });
+    expect(screen.queryByText('建议 I9')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     expect(worker.terminated).toBe(true);
     act(() => worker.reply({ action: { type: 'place', row: 8, col: 8 } }));
     expect(screen.getByRole('gridcell', { name: /空位，I7$/ })).toBeVisible();
+  });
+
+  it('Rapfi 提示分别等待加载和搜索，超时后可以重试，也可以直接落子', async () => {
+    await start('gomoku');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    const first = FakeWorker.instances[0]!;
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(first.terminated).toBe(false);
+    act(() => first.reply({ status: 'ready' }));
+    act(() => vi.advanceTimersByTime(7_001));
+    expect(first.terminated).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '重试提示' }));
+    const retry = FakeWorker.instances[1]!;
+    expect(retry.url).toBe(first.url);
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，I8$/ }));
+    expect(retry.terminated).toBe(true);
+    act(() => retry.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+    expect(screen.queryByText('建议 H8')).toBeNull();
+    expect(screen.getByRole('gridcell', { name: /黑子，最近一步，I8/ })).toBeVisible();
   });
 
   it('手机棋盘直接采用或取消提示，查看新局设置后保留棋盘和键盘入口', async () => {
@@ -243,7 +276,7 @@ describe('local computer practice', () => {
     const hint = screen.getByRole('button', { name: '提示一步' });
     expect(hint.closest('footer')).toContainElement(screen.getByRole('button', { name: '悔棋' }));
     fireEvent.click(hint);
-    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 }, reason: '占据中心。' } }));
+    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
     expect(screen.getByText('建议 H8')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
@@ -311,7 +344,7 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const undo = screen.getByRole('button', { name: '悔棋' });
     undo.focus();
-    act(() => FakeWorker.instances[1]!.reply({ hint: { action: { type: 'place', row: 6, col: 7 }, reason: '连接两子。' } }));
+    act(() => FakeWorker.instances[1]!.reply({ hint: { action: { type: 'place', row: 6, col: 7 } } }));
     expect(screen.getByRole('button', { name: '悔棋' })).toBe(undo);
     expect(undo).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
@@ -333,7 +366,7 @@ describe('local computer practice', () => {
     expect(rail).toContainElement(screen.getByRole('button', { name: '提示一步' }));
     expect(screen.queryByRole('radio')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 }, reason: '占据中心。' } }));
+    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(rail).toContainElement(screen.getByRole('button', { name: '开启新一局' }));
     expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();

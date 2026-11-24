@@ -8,7 +8,8 @@ export type SoloDifficulty = 'easy' | 'thoughtful';
 export type SoloGameId = 'connect-four' | 'reversi' | 'dots-and-boxes' | 'gomoku';
 export type SoloState = ConnectFourState | ReversiState | DotsAndBoxesState | GomokuState;
 export type SoloAction = ConnectFourAction | ReversiAction | DotsAndBoxesAction | GomokuAction;
-export type SoloHint = { action: SoloAction; reason: string };
+type ExplainedHint = { action: Exclude<SoloAction, { type: 'place' }>; reason: string };
+export type SoloHint = ExplainedHint | { action: Extract<GomokuAction, { type: 'place' }>; reason?: never };
 
 const FOUR_WINDOWS: number[][] = [];
 for (let row = 0; row < 6; row++) for (let col = 0; col < 7; col++) {
@@ -224,16 +225,9 @@ export function chooseSoloMove(state: SoloState, difficulty: SoloDifficulty): So
       : state.kind === 'gomoku' ? chooseGomokuMove(state, difficulty) : chooseDotsMove(state, difficulty);
 }
 
-export function recommendSoloHint(state: SoloState): SoloHint {
+export function recommendSoloHint(state: Exclude<SoloState, GomokuState>): ExplainedHint {
   if (state.phase !== 'playing' || state.turn !== 0) throw new Error('hint requires a human turn');
   if (state.kind === 'dots-and-boxes') return dotsHint(state);
-  if (state.kind === 'gomoku') {
-    const action = chooseGomokuMove(state, 'thoughtful');
-    if (action.type !== 'place') throw new Error('invalid gomoku hint');
-    if (gomokuAfter(state, 0, action.row, action.col).result?.type === 'win') return { action, reason: '这步可以立即连成五子。' };
-    if (gomokuAfter(state, 1, action.row, action.col).result?.type === 'win') return { action, reason: '这步能挡住电脑下一手的五连。' };
-    return { action, reason: '这里兼顾连线和阻挡；你仍可自由落子。' };
-  }
   const action = chooseSoloMove(state, 'thoughtful');
   if (state.kind === 'connect-four') {
     if (action.type !== 'drop') throw new Error('invalid four hint');

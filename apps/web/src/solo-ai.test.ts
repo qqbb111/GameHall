@@ -34,9 +34,6 @@ describe('solo computer move search', () => {
     expect(chooseGomokuMove(block, difficulty)).toEqual({ type: 'place', row: 7, col: 7 });
     const opening = createGomokuState(1);
     expect(chooseGomokuMove(opening, difficulty)).toEqual({ type: 'place', row: 7, col: 7 });
-    const hint = recommendSoloHint(createGomokuState(0));
-    expect(hint.action).toEqual({ type: 'place', row: 7, col: 7 });
-    expect(createGomokuState(0).moveCount).toBe(0);
   });
   it.each(['easy', 'thoughtful'] as const)('四子连线 %s 先拿立即胜利，也能挡住对方下一步四连', (difficulty) => {
     const win = fourAfter([6, 0, 6, 1, 5, 2, 5]);
