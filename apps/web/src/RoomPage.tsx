@@ -127,7 +127,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     ? gomokuPositionAt(gomoku, selected.n) : null, [gomoku, selected]);
   if (selected && !review) selectMove(null);
   const shownPosition = review ?? gomoku;
-  const evaluation = useRoomGomokuRates(shownPosition, tableKey);
+  const evaluation = useRoomGomokuRates(shownPosition, tableKey, review?.moveCount);
   const showingMessages = !gomokuMatch || tab === 'messages';
   const chatOpen = Boolean(gomokuMatch && narrowRoom && chatRoomId === room?.roomId);
   const latestPeerMessage = client.messages.findLast((message) => !(message.isMine ?? (message.seat === room?.mySeat)))?.messageId;

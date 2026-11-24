@@ -209,10 +209,11 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [round, setRound] = useState(0);
+  const [practiceGame, setPracticeGame] = useState(0);
   const roundFocusMode = useRef<'explicit' | 'adopt'>('explicit');
   const workerRef = useRef<Worker | null>(null);
   const rapfiWorker = useRef<Worker | null>(null);
-  const evaluation = useGomokuEvaluation(state?.kind === 'gomoku' ? state : null, rapfiWorker, gomokuMoves);
+  const evaluation = useGomokuEvaluation(state?.kind === 'gomoku' ? state : null, rapfiWorker, practiceGame, gomokuMoves);
   const [loadingEngine, setLoadingEngine] = useState(false);
   const requestGeneration = useRef(0);
   const [hintState, setHintState] = useState<HintState>({ kind: 'idle' });
@@ -669,6 +670,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   }, [round, finishHandoff]);
 
   function start() {
+    setPracticeGame(current => current + 1);
     focusHandoff.current = null;
     roundFocusMode.current = 'explicit';
     cancelComputer();
@@ -840,6 +842,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     cancelComputer();
     cancelHint();
     const progress = observed.read.progress;
+    setPracticeGame(current => current + 1);
     stateRef.current = progress.state;
     history.current = [...progress.history];
     trace.current = [...(progress.trace ?? [])];

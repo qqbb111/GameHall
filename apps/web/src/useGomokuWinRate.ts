@@ -17,18 +17,19 @@ export function discardWorker(worker: Worker | null, cache: RapfiCache) {
 }
 
 export type GomokuRates = { black: number; draw: number; white: number };
-type Evaluation = { position: string; rates: GomokuRates | null };
+type EvaluationScope = string | number | null;
+type Evaluation = { scope: EvaluationScope; position: string; rates: GomokuRates | null };
 type EvaluationReply = { requestId: number; purpose?: string; rates?: GomokuRates | null };
 
-export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache, moves?: RefObject<GomokuPoint[]>, roomKey?: string | null) {
+export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache, scope: EvaluationScope, moves?: RefObject<GomokuPoint[]>) {
   const sequence = useRef(0);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Two socket snapshots can represent the same position even when their timers or undo votes differ.
   const position = useMemo(() => state?.phase === 'playing' ? JSON.stringify({
     kind: state.kind, phase: state.phase, blackPlayer: state.blackPlayer, turn: state.turn,
-    board: state.board, moveCount: state.moveCount, moves: state.moves, roomKey,
-  }) : null, [state, roomKey]);
+    board: state.board, moveCount: state.moveCount, moves: state.moves,
+  }) : null, [state]);
 
   useEffect(() => {
     if (position === null) return;
@@ -46,7 +47,7 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
     function fail() {
       if (!active) return;
       detach();
-      setEvaluation({ position: requestedPosition, rates: null });
+      setEvaluation({ scope, position: requestedPosition, rates: null });
     }
     function workerFailed() {
       if (worker) discardWorker(worker, cache);
@@ -63,7 +64,7 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
       }
       detach();
       if (worker) readyRapfiWorkers.add(worker);
-      setEvaluation({ position: requestedPosition, rates });
+      setEvaluation({ scope, position: requestedPosition, rates });
     }
     try {
       worker = getRapfiWorker(cache);
@@ -74,18 +75,22 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
       queueMicrotask(() => { if (active) workerFailed(); });
     }
     return () => { active = false; detach(); };
-  }, [position, moves, cache, attempt]);
+  }, [position, scope, moves, cache, attempt]);
 
-  let rates = evaluation?.position === position ? evaluation?.rates : undefined;
+  const previous = evaluation?.scope === scope ? evaluation : null;
+  const pending = position !== null && previous?.position !== position;
+  // Keep the last completed estimate on screen while the next move is evaluated.
+  // A different game or replay position starts with its own first estimate.
+  let rates = pending ? previous?.rates ?? undefined : previous?.rates;
   if (state?.result?.type === 'win') {
     const blackWon = state.result.winner === state.blackPlayer;
     rates = { black: blackWon ? 1 : 0, white: blackWon ? 0 : 1, draw: 0 };
   } else if (state?.result?.type === 'draw') rates = { black: 0, white: 0, draw: 1 };
-  return { rates, retry: () => { setEvaluation(null); setAttempt(previous => previous + 1); } };
+  return { rates, pending, retry: () => { setEvaluation(null); setAttempt(previous => previous + 1); } };
 }
 
-export function useRoomGomokuRates(state: GomokuState | null, roomKey: string | null) {
+export function useRoomGomokuRates(state: GomokuState | null, roomKey: string | null, reviewMove?: number) {
   const cache = useRef<Worker | null>(null);
   useEffect(() => () => discardWorker(cache.current, cache), [roomKey]);
-  return useGomokuEvaluation(state, cache, undefined, roomKey);
+  return useGomokuEvaluation(state, cache, reviewMove === undefined ? roomKey : `${roomKey}/review/${reviewMove}`);
 }

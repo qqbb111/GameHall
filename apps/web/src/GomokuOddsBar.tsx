@@ -25,12 +25,13 @@ function oddsLabels(rates: GomokuRates | null | undefined, finished: boolean) {
   return whole.map(value => `${value}%`);
 }
 
-export function GomokuOddsBar({ rates, finished, reviewMove, retry }: {
-  rates: GomokuRates | null | undefined; finished: boolean; reviewMove?: number | undefined; retry: () => void;
+export function GomokuOddsBar({ rates, pending, finished, reviewMove, retry }: {
+  rates: GomokuRates | null | undefined; pending: boolean; finished: boolean; reviewMove?: number | undefined; retry: () => void;
 }) {
   const title = reviewMove !== undefined ? `第 ${reviewMove} 手预计胜率` : finished ? '本局结果' : '预计胜率';
   const [black, draw, white] = oddsLabels(rates, finished);
-  return <div className="gomoku-odds" role="group" aria-label={title} title={title} aria-busy={rates === undefined}>
+  const updating = pending && rates ? '正在更新，暂时显示上次评估' : undefined;
+  return <div className="gomoku-odds" role="group" aria-label={title} aria-description={updating} title={updating ?? title} aria-busy={pending}>
     <div className="gomoku-odds-labels">
       <span>黑胜 <b>{black}</b></span>
       {rates === null ? <button type="button" onClick={retry} aria-label="重试胜率评估">重试</button>

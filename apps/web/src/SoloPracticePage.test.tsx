@@ -117,7 +117,7 @@ describe('local computer practice', () => {
     Reflect.deleteProperty(navigator, 'locks');
   });
 
-  it('胜率只对应当前盘面，提示搜索复用引擎，悔棋后丢弃旧评估并可重试', async () => {
+  it('胜率在新评估期间保留，提示复用引擎，悔棋后丢弃迟到结果并可重试', async () => {
     const { unmount } = await start('gomoku');
     const engine = FakeWorker.instances[0]!;
     const opening = engine.evaluation!.requestId;
@@ -127,21 +127,29 @@ describe('local computer practice', () => {
     expect(odds().closest('footer')).toContainElement(screen.getByRole('group', { name: '棋盘操作' }));
     act(() => engine.evaluate(openingRates));
     expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
+    const segments = [...odds().querySelectorAll('[data-side]')];
+    expect(segments).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     expect(FakeWorker.instances).toHaveLength(1);
     act(() => engine.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
     expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
     expect(odds()).toHaveAttribute('aria-busy', 'true');
-    act(() => engine.evaluate(openingRates, opening));
-    expect(odds()).toHaveAttribute('aria-busy', 'true');
+    expect(odds()).toHaveAccessibleDescription('正在更新，暂时显示上次评估');
+    act(() => engine.evaluate({ black: .90, draw: .08, white: .02 }, opening));
+    expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
+    segments.forEach((segment, index) => expect(odds().querySelectorAll('[data-side]')[index]).toBe(segment));
     act(() => engine.evaluate(nextRates));
     expect(odds()).toHaveTextContent('黑胜 30%和棋 20%白胜 50%');
+    expect(odds()).toHaveAttribute('aria-busy', 'false');
+    expect(odds()).toHaveAccessibleDescription('预计胜率');
     const previous = engine.evaluation!.requestId;
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     act(() => engine.evaluate(nextRates, previous));
     expect(odds()).toHaveAttribute('aria-busy', 'true');
+    expect(odds()).toHaveTextContent('黑胜 30%和棋 20%白胜 50%');
     act(() => engine.evaluate(null));
+    expect(odds()).not.toHaveTextContent('30%');
     fireEvent.click(screen.getByRole('button', { name: '重试胜率评估' }));
     expect(engine.terminated).toBe(true);
     const replacement = FakeWorker.instances.at(-1)!;
@@ -150,10 +158,27 @@ describe('local computer practice', () => {
     expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
     fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
     expect(odds()).toHaveAttribute('aria-busy', 'true');
+    expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
     act(() => replacement.evaluate(nextRates));
     expect(odds()).toHaveTextContent('黑胜 30%和棋 20%白胜 50%');
     unmount();
     expect(replacement.terminated).toBe(true);
+  });
+
+  it('开始同色新局时清空上一局估计，迟到的回包也不能填入新局', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await start('gomoku');
+    const engine = FakeWorker.instances[0]!;
+    const previousRequest = engine.evaluation!.requestId;
+    act(() => engine.evaluate({ black: .7, draw: .2, white: .1 }));
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    const odds = screen.getByRole('group', { name: '预计胜率' });
+    act(() => engine.evaluate({ black: .7, draw: .2, white: .1 }, previousRequest));
+    expect(odds).toHaveAttribute('aria-busy', 'true');
+    expect(odds).toHaveTextContent('评估中');
+    expect(odds.querySelector('[data-side]')).toBeNull();
+    act(() => engine.evaluate({ black: .6, draw: .3, white: .1 }));
+    expect(odds).toHaveTextContent('黑胜 60%和棋 30%白胜 10%');
   });
 
   it('五子棋提示只标落点；采用、电脑应手、悔棋、迟到回包和刷新恢复共享进度', async () => {
