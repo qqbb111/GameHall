@@ -30,6 +30,14 @@ function reversiProgress(): SoloProgress {
 }
 
 describe('local solo progress', () => {
+  it('仅五子棋可以保存和恢复地狱难度', () => {
+    const hell: SoloProgress = { gameId: 'gomoku', state: createGomokuState(0), history: [], gomokuMoves: [], starter: 'human', difficulty: 'hell' };
+    expect(decodeSoloProgress('gomoku', encodeSoloProgress(hell))).toEqual(hell);
+    const other = fourProgress();
+    expect(() => encodeSoloProgress({ ...other, difficulty: 'hell' })).toThrow();
+    const record = { ...JSON.parse(encodeSoloProgress(other)), difficulty: 'hell' };
+    expect(() => decodeSoloProgress('connect-four', JSON.stringify(record))).toThrow();
+  });
   it.each(['human', 'computer'] as const)('五子棋 %s 先手长局保持有界悔棋历史，并拒绝伪造走法与终局', (starter) => {
     let state = createGomokuState(starter === 'human' ? 0 : 1);
     const history: SoloProgress['history'] = [], gomokuMoves: Array<{ row: number; col: number }> = [];

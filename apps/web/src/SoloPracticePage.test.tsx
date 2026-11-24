@@ -170,6 +170,30 @@ describe('local computer practice', () => {
     expect(within(screen.getByRole('grid')).getAllByRole('gridcell')).toHaveLength(225);
   });
 
+  it('地狱引擎跨回合复用，悔棋时取消搜索并忽略迟到结果', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
+    expect(screen.getByText('地狱练习')).toBeVisible();
+    expect(FakeWorker.instances).toHaveLength(0);
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    const worker = FakeWorker.instances[0]!;
+    expect(worker.request).toMatchObject({ difficulty: 'hell', moves: [{ row: 7, col: 7 }] });
+    await screen.findByText('正在加载引擎');
+    act(() => worker.reply({ status: 'ready' }));
+    expect(screen.getByText('电脑正在思考…')).toBeVisible();
+    act(() => worker.reply({ action: { type: 'place', row: 6, col: 7 } }));
+    await screen.findByRole('gridcell', { name: /白子，最近一步，H9/ });
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，I8$/ }));
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(worker.request).toMatchObject({ moves: [{ row: 7, col: 7 }, { row: 6, col: 7 }, { row: 7, col: 8 }] });
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    expect(worker.terminated).toBe(true);
+    act(() => worker.reply({ action: { type: 'place', row: 8, col: 8 } }));
+    expect(screen.getByRole('gridcell', { name: /空位，I7$/ })).toBeVisible();
+  });
+
   it('手机棋盘直接采用或取消提示，查看新局设置后保留棋盘和键盘入口', async () => {
     await start('gomoku');
     const grid = screen.getByRole('grid');

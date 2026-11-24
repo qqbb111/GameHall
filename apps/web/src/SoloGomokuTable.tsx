@@ -6,12 +6,12 @@ import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
 import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
-import type { SoloDifficulty } from './solo-ai';
+import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
 import type { SoloStarter } from './solo-progress';
 import type { GameActionCommand } from '@gamehall/protocol';
 
 export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty }: {
-  starter: SoloStarter; difficulty: SoloDifficulty; onStarter: (value: SoloStarter) => void; onDifficulty: (value: SoloDifficulty) => void;
+  starter: SoloStarter; difficulty: PracticeDifficulty; onStarter: (value: SoloStarter) => void; onDifficulty: (value: PracticeDifficulty) => void;
 }) {
   return <>
     <fieldset className="practice-color-choices">
@@ -26,10 +26,10 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
     </fieldset>
     <fieldset className="practice-difficulty">
       <legend>难度</legend>
-      <div className="practice-difficulty-pair">
-        {(['easy', 'thoughtful'] as const).map(level => <label key={level}>
+      <div className="practice-difficulty-options">
+        {(['easy', 'thoughtful', 'hell'] as const).map(level => <label key={level}>
           <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)} />
-          <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{level === 'easy' ? '轻松' : '认真'}</span>
+          <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{difficultyNames[level]}</span>
         </label>)}
       </div>
     </fieldset>

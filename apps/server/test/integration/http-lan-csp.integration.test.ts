@@ -8,18 +8,27 @@ afterEach(async () => {
   for (const server of running.splice(0).reverse()) await server.close();
 });
 
-async function start(isProduction: boolean): Promise<RunningGameHallServer> {
+async function start(isProduction: boolean, webDistPath = path.resolve('test', 'missing-web-dist')): Promise<RunningGameHallServer> {
   const server = await createGameHallServer({
     databasePath: ':memory:', host: '127.0.0.1', port: 0, isProduction, isTest: true,
     publicOrigin: isProduction ? 'https://gamehall.example' : 'http://192.168.8.138:3000',
     allowedOrigins: new Set(['http://192.168.8.138:3000']),
-    webDistPath: path.resolve('test', 'missing-web-dist'),
+    webDistPath,
   }).start();
   running.push(server);
   return server;
 }
 
 describe('HTTP LAN content security policy', () => {
+  it('permits local WebAssembly only on the dedicated Rapfi worker', async () => {
+    const server = await start(false, path.resolve('../web/public'));
+    const worker = await fetch(`${server.url}/engines/rapfi/worker.js`);
+    expect(worker.status).toBe(200);
+    expect(worker.headers.get('content-security-policy')).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    const ordinary = await fetch(`${server.url}/healthz`);
+    expect(ordinary.headers.get('content-security-policy')).not.toContain('wasm-unsafe-eval');
+  });
+
   it('keeps security directives while allowing plain HTTP dev assets to load', async () => {
     const server = await start(false);
     const plain = await fetch(`${server.url}/healthz`);

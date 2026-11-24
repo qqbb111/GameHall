@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
 import { connectFourDefinition, dotsAndBoxesDefinition, gomokuDefinition, reversiDefinition } from '@gamehall/game-core';
-import { chooseSoloMove, recommendSoloHint, type SoloAction, type SoloDifficulty, type SoloGameId, type SoloHint } from './solo-ai';
+import { chooseSoloMove, recommendSoloHint, type SoloAction, type SoloGameId, type SoloHint } from './solo-ai';
+import type { PracticeDifficulty } from './practice-difficulty';
 
-export type SoloWorkerRequest = { requestId: number; purpose: 'move' | 'hint'; gameId: SoloGameId; difficulty: SoloDifficulty; stateJson: string };
-export type SoloWorkerResponse = { requestId: number; action?: SoloAction; hint?: SoloHint; error?: string };
+export type SoloWorkerRequest = { requestId: number; purpose: 'move' | 'hint'; gameId: SoloGameId; difficulty: PracticeDifficulty; stateJson: string };
+export type SoloWorkerResponse = { requestId: number; action?: SoloAction; hint?: SoloHint; status?: 'ready'; error?: string };
 
 self.onmessage = (event: MessageEvent<SoloWorkerRequest>) => {
   const { requestId, purpose, gameId, difficulty, stateJson } = event.data;

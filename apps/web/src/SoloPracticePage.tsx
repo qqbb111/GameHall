@@ -12,7 +12,8 @@ import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 import { Check, Lightbulb, RotateCcw, Undo2, X } from 'lucide-react';
 import { GomokuOpeningChoices, SoloGomokuTable } from './SoloGomokuTable';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
-import type { SoloAction, SoloDifficulty, SoloGameId, SoloHint, SoloState } from './solo-ai';
+import type { SoloAction, SoloGameId, SoloHint, SoloState } from './solo-ai';
+import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
 import { canShareSoloProgress, clearSoloDraft, encodeSoloProgress, readSoloDraft, writeSoloDraft,
   readSoloSnapshot, soloProgressKey, GOMOKU_HISTORY_MAX, type SoloProgress, type SoloSnapshot, type SoloStarter } from './solo-progress';
@@ -40,13 +41,13 @@ async function bootProgress(gameId: SoloGameId) {
     conflict: draft && shared.read.kind !== 'unavailable' && (shared.token !== draft.baseToken || shared.read.kind === 'invalid') ? shared : null };
 }
 
-function progressSummary(state: SoloState, starter: SoloStarter, difficulty: SoloDifficulty): string {
+function progressSummary(state: SoloState, starter: SoloStarter, difficulty: PracticeDifficulty): string {
   const position = state.kind === 'connect-four'
     ? state.lastMove ? ` · 最近第 ${state.lastMove.col + 1} 列` : ''
     : state.kind === 'reversi' ? ` · 黑 ${state.counts[state.blackPlayer]}：白 ${state.counts[state.blackPlayer === 0 ? 1 : 0]}`
       : state.kind === 'gomoku' ? state.lastMove ? ` · 最近第 ${state.lastMove.row + 1} 行第 ${state.lastMove.col + 1} 列` : ''
         : ` · 你 ${state.scores[0]}：电脑 ${state.scores[1]}`;
-  return `${state.kind === 'dots-and-boxes' ? state.edgeCount : state.moveCount} 步 · ${state.phase === 'finished' ? '已结束' : '进行中'}${position} · ${starter === 'human' ? '你先手' : '电脑先手'} · ${difficulty === 'easy' ? '轻松' : '认真'}`;
+  return `${state.kind === 'dots-and-boxes' ? state.edgeCount : state.moveCount} 步 · ${state.phase === 'finished' ? '已结束' : '进行中'}${position} · ${starter === 'human' ? '你先手' : '电脑先手'} · ${difficultyNames[difficulty]}`;
 }
 
 function previewColor(state: SoloState, player: 0 | 1): string {
@@ -70,7 +71,7 @@ function differentPreviewCells(current: SoloState, saved: SoloState): number[] {
 }
 
 function ConflictBoardPreview({ title, state, starter, difficulty, differences }: {
-  title: string; state: SoloState; starter: SoloStarter; difficulty: SoloDifficulty; differences: number[];
+  title: string; state: SoloState; starter: SoloStarter; difficulty: PracticeDifficulty; differences: number[];
 }) {
   if (state.kind === 'dots-and-boxes') {
     return <figure className="solo-conflict-preview"><figcaption><strong>{title}</strong><span>{progressSummary(state, starter, difficulty)}</span></figcaption>
@@ -157,9 +158,9 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
 }) {
   const [boot, setBoot] = useState<Awaited<ReturnType<typeof bootProgress>> | null>(null);
   const bootReadyRef = useRef(false);
-  const [difficulty, setDifficulty] = useState<SoloDifficulty>('easy');
+  const [difficulty, setDifficulty] = useState<PracticeDifficulty>('easy');
   const [starter, setStarter] = useState<SoloStarter>('human');
-  const [activeDifficulty, setActiveDifficulty] = useState<SoloDifficulty>('easy');
+  const [activeDifficulty, setActiveDifficulty] = useState<PracticeDifficulty>('easy');
   const [activeStarter, setActiveStarter] = useState<SoloStarter>('human');
   const activeDifficultyRef = useRef(activeDifficulty);
   const activeStarterRef = useRef(activeStarter);
@@ -191,6 +192,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const [round, setRound] = useState(0);
   const roundFocusMode = useRef<'explicit' | 'adopt'>('explicit');
   const workerRef = useRef<Worker | null>(null);
+  const idleRapfi = useRef<Worker | null>(null);
+  const [loadingEngine, setLoadingEngine] = useState(false);
   const requestGeneration = useRef(0);
   const [hintState, setHintState] = useState<HintState>({ kind: 'idle' });
   const hintWorkerRef = useRef<Worker | null>(null);
@@ -452,6 +455,9 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     requestGeneration.current++;
     workerRef.current?.terminate();
     workerRef.current = null;
+    idleRapfi.current?.terminate();
+    idleRapfi.current = null;
+    setLoadingEngine(false);
     setThinking(false);
   }
 
@@ -466,6 +472,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   }
 
   useEffect(() => () => {
+    idleRapfi.current?.terminate();
+    idleRapfi.current = null;
     hintGeneration.current++;
     if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
     hintWorkerRef.current?.terminate();
@@ -520,14 +528,23 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   }
 
   useEffect(() => {
-    if (!state || state.phase !== 'playing' || state.turn !== 1) return;
+    if (!state || state.phase !== 'playing') {
+      idleRapfi.current?.terminate();
+      idleRapfi.current = null;
+      return;
+    }
+    if (state.turn !== 1) return;
     const generation = ++requestGeneration.current;
     const stateJson = JSON.stringify(state);
     let responseTimer: number | null = null;
     let timeoutTimer: number | null = null;
     let worker: Worker;
+    const useRapfi = state.kind === 'gomoku' && activeDifficulty === 'hell';
+    const coldStart = useRapfi && !idleRapfi.current;
     try {
-      worker = new Worker(new URL('./solo-ai.worker.ts', import.meta.url), { type: 'module' });
+      worker = useRapfi ? idleRapfi.current ?? new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js')
+        : new Worker(new URL('./solo-ai.worker.ts', import.meta.url), { type: 'module' });
+      idleRapfi.current = null;
     } catch {
       queueMicrotask(() => {
         if (requestGeneration.current !== generation || stateRef.current !== state) return;
@@ -540,6 +557,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     queueMicrotask(() => {
       if (workerRef.current !== worker || requestGeneration.current !== generation) return;
       setThinking(true);
+      setLoadingEngine(coldStart);
       setError(null);
     });
     const current = () => workerRef.current === worker && requestGeneration.current === generation
@@ -552,11 +570,18 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       if (!current()) return;
       stopWaiting();
       setError(message);
+      setLoadingEngine(false);
       setThinking(false);
       worker.terminate(); workerRef.current = null;
     };
     worker.onmessage = (event: MessageEvent<SoloWorkerResponse>) => {
       if (!current() || event.data.requestId !== generation) return;
+      if (useRapfi && event.data.status === 'ready') {
+        setLoadingEngine(false);
+        stopWaiting();
+        timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), 7_000);
+        return;
+      }
       if (event.data.error) {
         fail(event.data.error);
         return;
@@ -566,7 +591,12 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
         if (!current()) return;
         const next = computerAction(state, event.data.action);
         if (!next) { fail('电脑这步未能落下，请点“重试这步”'); return; }
-        worker.terminate(); workerRef.current = null;
+        if (useRapfi && next.phase === 'playing') {
+          worker.onmessage = null;
+          worker.onerror = null;
+          idleRapfi.current = worker;
+        } else worker.terminate();
+        workerRef.current = null;
         if (state.kind === 'dots-and-boxes' && event.data.action?.type === 'drawEdge') trace.current.push(event.data.action);
         if (state.kind === 'gomoku' && event.data.action?.type === 'place') gomokuMoves.current.push({ row: event.data.action.row, col: event.data.action.col });
         stateRef.current = next;
@@ -587,13 +617,13 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     };
     const request: SoloWorkerRequest = { requestId: generation, purpose: 'move', gameId, difficulty: activeDifficulty, stateJson };
     try {
-      worker.postMessage(request);
-      timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), 7_000);
+      worker.postMessage(useRapfi ? { ...request, moves: gomokuMoves.current } : request);
+      timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), useRapfi ? 60_000 : 7_000);
     } catch { fail('电脑暂时无法开始计算，请点“重试这步”'); }
     return () => {
       stopWaiting();
       if (responseTimer !== null) window.clearTimeout(responseTimer);
-      worker.terminate();
+      if (idleRapfi.current !== worker) worker.terminate();
       if (workerRef.current === worker) workerRef.current = null;
     };
   }, [state, gameId, activeDifficulty, retry, persist]);
@@ -883,7 +913,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const restartDialog = confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
     <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
       <h2 id="solo-restart-title">{gameId === 'gomoku' ? '开启新一局？' : '重新开始这局？'}</h2>
-      <p id="solo-restart-description">这盘练习会清空，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficulty === 'easy' ? '轻松' : '认真'}”设置。</p>
+      <p id="solo-restart-description">这盘练习会清空，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficultyNames[difficulty]}”设置。</p>
       <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestartRef} type="button" onClick={() => closeRestart()}>继续这盘</button><button type="button" className="ui-button is-danger" onClick={() => { closeRestart(false); start(); }}>清空并重新开始</button></div>
     </div>
   </div>, document.body);
@@ -926,7 +956,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <button type="button" onClick={undo} disabled={!historyLength} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>
     </div>;
     return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking}
-      difficulty={activeDifficulty === 'easy' ? '轻松' : '认真'} playStatusRef={playStatus} turnStatus={error ? '等待重试' : board ? resultText(board) : ''}
+      difficulty={difficultyNames[activeDifficulty]} playStatusRef={playStatus} turnStatus={error ? '等待重试' : loadingEngine ? '正在加载引擎' : board ? resultText(board) : ''}
       hintCell={placement} onAction={humanAction} actions={actions} feedback={feedback}
       settings={<GomokuOpeningChoices starter={starter} difficulty={difficulty} onStarter={setStarter} onDifficulty={setDifficulty} />}
       settingsChanged={!!board && (difficulty !== activeDifficulty || starter !== activeStarter)}
@@ -948,7 +978,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     </section> : <div className="solo-play solo-match">
       <div className="solo-toolbar">
         <strong ref={playStatus} tabIndex={-1} role="status" aria-live="polite">{error ? '电脑这步遇到问题' : resultText(state)}</strong>
-        <span>{activeStarter === 'human' ? '你先手' : '电脑先手'} · {activeDifficulty === 'easy' ? '轻松' : '认真'}</span>
+        <span>{activeStarter === 'human' ? '你先手' : '电脑先手'} · {difficultyNames[activeDifficulty]}</span>
       </div>
       {state.kind === 'connect-four'
         ? <ConnectFourGame key={round} state={state as ConnectFourState} mySeat={0} active={!thinking} opponentLabel="电脑" hintColumn={hint?.action.type === 'drop' ? hint.action.col : null} onAction={humanAction} />

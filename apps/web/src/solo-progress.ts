@@ -1,6 +1,7 @@
 import { applyConnectFourAction, applyGomokuAction, connectFourDefinition, connectFourLine, createConnectFourState, createDotsAndBoxesState, createGomokuState, createReversiState, dotsAndBoxesDefinition, gomokuDefinition, legalReversiMoves,
   otherPlayer, reversiDefinition, type ConnectFourState, type DotsAndBoxesState, type GomokuState, type ReversiState } from '@gamehall/game-core';
-import type { SoloDifficulty, SoloGameId, SoloState } from './solo-ai';
+import type { SoloGameId, SoloState } from './solo-ai';
+import { supportsDifficulty, type PracticeDifficulty } from './practice-difficulty';
 import { dotsAfter, type DotsEdge } from './dots-solo';
 import { secureUuid } from './secure-id';
 
@@ -9,7 +10,7 @@ export type SoloProgress = {
   gameId: SoloGameId;
   state: SoloState;
   history: SoloState[];
-  difficulty: SoloDifficulty;
+  difficulty: PracticeDifficulty;
   starter: SoloStarter;
   trace?: DotsEdge[];
   gomokuMoves?: Array<{ row: number; col: number }>;
@@ -159,7 +160,7 @@ function validHistory(progress: SoloProgress): boolean {
 
 export function encodeSoloProgress(progress: SoloProgress): string {
   if ((progress.gameId === 'dots-and-boxes' || progress.gameId === 'gomoku' ? false : !validState(progress.state, progress.gameId, progress.starter)) || !validHistory(progress)
-      || !['easy', 'thoughtful'].includes(progress.difficulty)) throw new Error('invalid solo progress');
+      || !supportsDifficulty(progress.gameId, progress.difficulty)) throw new Error('invalid solo progress');
   const serialized = JSON.stringify({ version: VERSION, gameId: progress.gameId, difficulty: progress.difficulty,
     starter: progress.starter, state: serializeState(progress.state), history: progress.history.map(serializeState),
     ...(progress.gameId === 'dots-and-boxes' ? { trace: progress.trace } : {}),
@@ -174,7 +175,7 @@ export function decodeSoloProgress(gameId: SoloGameId, serialized: string): Solo
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid solo progress');
   const record = value as Record<string, unknown>;
   if (gameId === 'gomoku' && Object.keys(record).some((key) => !['version', 'gameId', 'difficulty', 'starter', 'state', 'history', 'gomokuMoves', 'revision'].includes(key))) throw new Error('invalid solo progress');
-  if (record.version !== VERSION || record.gameId !== gameId || !['easy', 'thoughtful'].includes(record.difficulty as string)
+  if (record.version !== VERSION || record.gameId !== gameId || !supportsDifficulty(gameId, record.difficulty)
       || !['human', 'computer'].includes(record.starter as string) || typeof record.state !== 'string'
       || !Array.isArray(record.history) || record.history.length > (gameId === 'gomoku' ? GOMOKU_HISTORY_MAX : SOLO_HISTORY_MAX)
       || !record.history.every((state) => typeof state === 'string')
@@ -183,7 +184,7 @@ export function decodeSoloProgress(gameId: SoloGameId, serialized: string): Solo
       || gameId === 'gomoku' && (!Array.isArray(record.gomokuMoves) || record.gomokuMoves.length > 225)
       || gameId !== 'gomoku' && record.gomokuMoves !== undefined
       || record.revision !== undefined && (typeof record.revision !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(record.revision))) throw new Error('invalid solo progress');
-  const progress: SoloProgress = { gameId, difficulty: record.difficulty as SoloDifficulty, starter: record.starter as SoloStarter,
+  const progress: SoloProgress = { gameId, difficulty: record.difficulty, starter: record.starter as SoloStarter,
     state: decodeState(gameId, record.state), history: record.history.map((state) => decodeState(gameId, state as string)),
     ...(gameId === 'dots-and-boxes' ? { trace: record.trace as DotsEdge[] } : {}),
     ...(gameId === 'gomoku' ? { gomokuMoves: record.gomokuMoves as Array<{ row: number; col: number }> } : {}) };

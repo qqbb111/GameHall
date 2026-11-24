@@ -394,7 +394,15 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
   });
 
   if (fs.existsSync(config.webDistPath)) {
-    app.use(express.static(config.webDistPath, { index: false, maxAge: config.isProduction ? '1h' : 0 }));
+    const rapfiWorker = path.resolve(config.webDistPath, 'engines/rapfi/worker.js');
+    app.use(express.static(config.webDistPath, {
+      index: false, maxAge: config.isProduction ? '1h' : 0,
+      setHeaders(response, file) {
+        if (file === rapfiWorker) {
+          response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
+        }
+      },
+    }));
     app.use((request, response, next) => {
       if (request.method !== 'GET' || request.path.startsWith('/api/') || request.path === '/healthz') return next();
       response.sendFile(path.join(config.webDistPath, 'index.html'));
