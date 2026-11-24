@@ -20,7 +20,7 @@ export type GomokuRates = { black: number; draw: number; white: number };
 type Evaluation = { position: string; rates: GomokuRates | null };
 type EvaluationReply = { requestId: number; purpose?: string; rates?: GomokuRates | null };
 
-function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache, moves?: RefObject<GomokuPoint[]>, roomKey?: string | null) {
+export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache, moves?: RefObject<GomokuPoint[]>, roomKey?: string | null) {
   const sequence = useRef(0);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -84,22 +84,8 @@ function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache, moves
   return { rates, retry: () => { setEvaluation(null); setAttempt(previous => previous + 1); } };
 }
 
-export function formatGomokuRate(rate: number, finished: boolean) {
-  if (!finished && rate < .01) return '<1%';
-  if (!finished && rate > .99) return '>99%';
-  return `${Math.round(rate * 100)}%`;
-}
-
 export function useRoomGomokuRates(state: GomokuState | null, roomKey: string | null) {
   const cache = useRef<Worker | null>(null);
   useEffect(() => () => discardWorker(cache.current, cache), [roomKey]);
   return useGomokuEvaluation(state, cache, undefined, roomKey);
-}
-
-export function useGomokuWinRate(state: GomokuState | null, moves: RefObject<GomokuPoint[]>, cache: RapfiCache) {
-  const { rates, retry } = useGomokuEvaluation(state, cache, moves);
-  const label = state?.result?.type === 'draw' ? '和棋' : rates
-    ? formatGomokuRate(state?.blackPlayer === 0 ? rates.black : rates.white, !!state?.result)
-    : rates === null ? '重试' : '…';
-  return { label, retry };
 }

@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
-import type { GomokuState, Player } from '@gamehall/game-core';
+import { otherPlayer, type GomokuState, type Player } from '@gamehall/game-core';
 import stoneBowls from './assets/gomoku/stone-bowls.webp';
 import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
@@ -49,11 +49,11 @@ function PracticeSeat({ state, seat, onTable, turnStatus, focusRef }: {
   </div>;
 }
 
-export function SoloGomokuTable({ shellRef, state, round, booted, active, difficulty, turnStatus, playStatusRef, hintCell, winRate,
+export function SoloGomokuTable({ shellRef, state, round, booted, active, difficulty, turnStatus, playStatusRef, hintCell, odds,
   onAction, actions, feedback, settings, settingsChanged, startAction, notices, saveNotice, recoveredRoom, onExit }: {
   shellRef: Ref<HTMLElement>; state: GomokuState | null; round: number; booted: boolean; active: boolean; difficulty: string;
   turnStatus: string; playStatusRef: RefObject<HTMLElement | null>; hintCell: { row: number; col: number } | null;
-  winRate: { label: string; retry: () => void };
+  odds: ReactNode;
   onAction: (action: GameActionCommand['action']) => Promise<boolean>;
   actions: ReactNode; feedback: ReactNode; settings: ReactNode; settingsChanged: boolean; startAction: ReactNode; notices: ReactNode; saveNotice: string | null;
   recoveredRoom: boolean; onExit: () => void;
@@ -72,12 +72,6 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
   const back = recoveredRoom ? '返回对局' : '返回大厅';
   const seat = (player: Player) => state && <PracticeSeat state={state} seat={player} onTable={!narrow} turnStatus={turnStatus} focusRef={playStatusRef} />;
   const last = state?.lastMove;
-  const odds = <div className="practice-win-rate" title="Rapfi 对当前局面的估计，和棋单独计算">
-    <span>我方预计胜率</span>
-    {winRate.label === '重试'
-      ? <button type="button" aria-label="重试胜率评估" onClick={winRate.retry}>重试</button>
-      : <strong aria-label={winRate.label === '…' ? '正在评估' : undefined}>{winRate.label}</strong>}
-  </div>;
   const hintFeedback = feedback && <div className="practice-board-feedback">{feedback}</div>;
   const result = state?.result?.type === 'win' ? `${state.result.winner === state.blackPlayer ? '黑' : '白'}方连成五子` : '棋盘已满';
   function closeOptions() {
@@ -108,8 +102,8 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           statusRef={state.phase === 'finished' ? node => { playStatusRef.current = node; } : null}
           table={{ heading: <span className="practice-board-mode">{difficulty}练习</span>, result,
             ...(narrow && { mobile: {
-              opponent: <>{seat(1)}<div className="practice-board-meta">{odds}<span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span></div></>,
-              self: <>{seat(0)}{hintFeedback}</>, actions,
+              opponent: <>{seat(1)}<span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span></>,
+              self: <>{seat(0)}{hintFeedback}</>, actions: <>{odds}{actions}</>,
             } }) }} />
       </div>}
       <aside className="practice-table-rail" hidden={narrow && !showSettings}>
@@ -117,7 +111,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           <div className="practice-duel-heading"><h2>对局双方</h2>
             {state.phase === 'playing' && <strong className="practice-turn" role="status" tabIndex={-1} ref={playStatusRef}>{turnStatus}</strong>}
           </div>
-          <div className="practice-seats">{seat(0)}{seat(1)}</div>
+          <div className="practice-seats">{seat(state.blackPlayer)}{seat(otherPlayer(state.blackPlayer))}</div>
           {odds}
           {actions}<div className="practice-hint-space">{hintFeedback}</div>
         </section>}

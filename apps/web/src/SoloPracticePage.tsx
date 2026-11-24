@@ -10,11 +10,12 @@ import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 import { Check, Lightbulb, Redo2, RotateCcw, Undo2, X } from 'lucide-react';
+import { GomokuOddsBar } from './GomokuOddsBar';
 import { GomokuOpeningChoices, SoloGomokuTable } from './SoloGomokuTable';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
-import { discardWorker, ENGINE_LOAD_TIMEOUT, getRapfiWorker, readyRapfiWorkers, SEARCH_TIMEOUT, useGomokuWinRate, type RapfiCache } from './useGomokuWinRate';
+import { discardWorker, ENGINE_LOAD_TIMEOUT, getRapfiWorker, readyRapfiWorkers, SEARCH_TIMEOUT, useGomokuEvaluation, type RapfiCache } from './useGomokuWinRate';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
 import { canShareSoloProgress, clearSoloDraft, encodeSoloProgress, readSoloDraft, writeSoloDraft,
   readSoloSnapshot, replayGomokuMoves, soloProgressKey, GOMOKU_HISTORY_MAX, type GomokuPoint, type SoloProgress, type SoloSnapshot, type SoloStarter } from './solo-progress';
@@ -211,7 +212,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const roundFocusMode = useRef<'explicit' | 'adopt'>('explicit');
   const workerRef = useRef<Worker | null>(null);
   const rapfiWorker = useRef<Worker | null>(null);
-  const winRate = useGomokuWinRate(state?.kind === 'gomoku' ? state : null, gomokuMoves, rapfiWorker);
+  const evaluation = useGomokuEvaluation(state?.kind === 'gomoku' ? state : null, rapfiWorker, gomokuMoves);
   const [loadingEngine, setLoadingEngine] = useState(false);
   const requestGeneration = useRef(0);
   const [hintState, setHintState] = useState<HintState>({ kind: 'idle' });
@@ -1001,7 +1002,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <button type="button" onClick={undo} disabled={!canUndo} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>
       <button type="button" onClick={redoGomokuTurn} disabled={!canRedo} aria-label="恢复悔棋" title="恢复刚才悔掉的一轮"><Redo2 />恢复</button>
     </div>;
-    return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking} winRate={winRate}
+    return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking}
+      odds={board && <GomokuOddsBar {...evaluation} finished={board.phase === 'finished'} />}
       difficulty={difficultyNames[activeDifficulty]} playStatusRef={playStatus} turnStatus={error ? '等待重试' : loadingEngine ? '正在加载引擎' : board ? resultText(board) : ''}
       hintCell={placement} onAction={humanAction} actions={actions} feedback={feedback}
       settings={<GomokuOpeningChoices starter={starter} difficulty={difficulty} onStarter={setStarter} onDifficulty={setDifficulty} />}

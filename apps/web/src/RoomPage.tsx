@@ -4,7 +4,8 @@ import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFo
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
-import { GomokuActions, GomokuLedger, GomokuOddsBar, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
+import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
+import { GomokuOddsBar } from './GomokuOddsBar';
 import { useRoomGomokuRates } from './useGomokuWinRate';
 import { GomokuMobileOptions } from './GomokuMobileOptions';
 import { resultMessage } from './room-result';

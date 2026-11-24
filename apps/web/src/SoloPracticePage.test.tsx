@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
+import type { GomokuRates } from './useGomokuWinRate';
 import { applyConnectFourAction, applyGomokuAction, applyReversiAction, createConnectFourState, createDotsAndBoxesState, createGomokuState, createReversiState, legalReversiMoves, type ConnectFourState, type DotsAndBoxesState, type ReversiState } from '@gamehall/game-core';
 import { dotsAfter, type DotsEdge } from './dots-solo';
 import { readSoloDraft, saveSoloProgress, soloProgressKey, writeSoloDraft, type SoloProgress, type SoloSnapshot } from './solo-progress';
@@ -30,8 +31,7 @@ class FakeWorker extends EventTarget {
   reply(response: Omit<SoloWorkerResponse, 'requestId'>) {
     this.onmessage?.({ data: { requestId: this.request!.requestId, ...response } } as MessageEvent<SoloWorkerResponse>);
   }
-  evaluate(winRate: number | null, requestId = this.evaluation!.requestId) {
-    const rates = winRate === null ? null : { black: winRate, white: 1 - winRate, draw: 0 };
+  evaluate(rates: GomokuRates | null, requestId = this.evaluation!.requestId) {
     const message = new MessageEvent<SoloWorkerResponse>('message', { data: { requestId, purpose: 'evaluate', rates } });
     this.dispatchEvent(message);
     this.onmessage?.(message);
@@ -121,30 +121,37 @@ describe('local computer practice', () => {
     const { unmount } = await start('gomoku');
     const engine = FakeWorker.instances[0]!;
     const opening = engine.evaluation!.requestId;
-    const odds = () => screen.getByText('我方预计胜率').parentElement!;
-    act(() => engine.evaluate(.756));
-    expect(odds()).toHaveTextContent('76%');
+    const odds = () => screen.getByRole('group', { name: '预计胜率' });
+    const openingRates = { black: .756, draw: .162, white: .082 };
+    const nextRates = { black: .30, draw: .20, white: .50 };
+    expect(odds().closest('footer')).toContainElement(screen.getByRole('group', { name: '棋盘操作' }));
+    act(() => engine.evaluate(openingRates));
+    expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     expect(FakeWorker.instances).toHaveLength(1);
     act(() => engine.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
-    expect(odds()).toHaveTextContent('76%');
+    expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
-    expect(odds()).toHaveTextContent('…');
-    act(() => engine.evaluate(.1, opening));
-    expect(odds()).toHaveTextContent('…');
-    act(() => engine.evaluate(.72));
-    expect(odds()).toHaveTextContent('72%');
+    expect(odds()).toHaveAttribute('aria-busy', 'true');
+    act(() => engine.evaluate(openingRates, opening));
+    expect(odds()).toHaveAttribute('aria-busy', 'true');
+    act(() => engine.evaluate(nextRates));
+    expect(odds()).toHaveTextContent('黑胜 30%和棋 20%白胜 50%');
     const previous = engine.evaluation!.requestId;
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
-    act(() => engine.evaluate(.72, previous));
-    expect(odds()).toHaveTextContent('…');
+    act(() => engine.evaluate(nextRates, previous));
+    expect(odds()).toHaveAttribute('aria-busy', 'true');
     act(() => engine.evaluate(null));
     fireEvent.click(screen.getByRole('button', { name: '重试胜率评估' }));
     expect(engine.terminated).toBe(true);
     const replacement = FakeWorker.instances.at(-1)!;
     expect(replacement).not.toBe(engine);
-    act(() => replacement.evaluate(.756));
-    expect(odds()).toHaveTextContent('76%');
+    act(() => replacement.evaluate(openingRates));
+    expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
+    fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
+    expect(odds()).toHaveAttribute('aria-busy', 'true');
+    act(() => replacement.evaluate(nextRates));
+    expect(odds()).toHaveTextContent('黑胜 30%和棋 20%白胜 50%');
     unmount();
     expect(replacement.terminated).toBe(true);
   });
@@ -260,10 +267,24 @@ describe('local computer practice', () => {
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     expect(screen.getByRole('radio', { name: '执黑 先手' })).toBeChecked();
     expect(screen.queryByRole('grid', { hidden: true })).toBeNull();
-    expect(screen.queryByText('我方预计胜率')).toBeNull();
+    expect(screen.queryByRole('group', { name: '预计胜率' })).toBeNull();
     expect(FakeWorker.instances).toHaveLength(0);
+    fireEvent.click(screen.getByRole('radio', { name: '执白 后手' }));
     fireEvent.click(startButton);
     expect(within(screen.getByRole('grid')).getAllByRole('gridcell')).toHaveLength(225);
+    const odds = screen.getByRole('group', { name: '预计胜率' });
+    const engine = FakeWorker.instances.find(worker => worker.evaluation)!;
+    act(() => engine.evaluate({ black: .64, draw: .23, white: .13 }));
+    expect(odds).toHaveTextContent('黑胜 64%和棋 23%白胜 13%');
+    expect(odds.querySelector('[data-side="white"]')).toHaveStyle({ flexGrow: '0.13' });
+    expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('白方');
+    if (narrow) {
+      expect(odds.closest('footer')).toContainElement(screen.getByRole('button', { name: '悔棋' }));
+    } else {
+      const players = screen.getByRole('region', { name: '对局双方' });
+      expect(players).toContainElement(odds);
+      expect(players.querySelector('.practice-seat')).toHaveTextContent('电脑黑方');
+    }
   });
 
   it('地狱引擎跨回合复用，悔棋时取消搜索并忽略迟到结果', async () => {
@@ -444,7 +465,7 @@ describe('local computer practice', () => {
       }
     }
     expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
-    expect(screen.getByText('我方预计胜率').parentElement).toHaveTextContent('100%');
+    expect(screen.getByRole('group', { name: '本局结果' })).toHaveTextContent('黑胜 100%和棋 0%白胜 0%');
     expect(screen.getByText('黑方连成五子')).toBeVisible();
     expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
     expect(within(toolbar).getAllByRole('button')).toEqual([hint, undo, redo]);
