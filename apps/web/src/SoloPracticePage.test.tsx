@@ -261,9 +261,14 @@ describe('local computer practice', () => {
     expect(screen.getByRole('grid')).toBe(board);
   });
 
-  it('桌面连五显示胜负、制胜连线和一个再来一局入口，终局仍可悔棋', async () => {
+  it('桌面连五后提示在原位禁用、可悔棋续下，也可从原设置按钮开启新局', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') }));
     await start('gomoku');
+    const toolbar = screen.getByRole('group', { name: '棋盘操作' });
+    const hint = within(toolbar).getByRole('button', { name: '提示一步' });
+    const undo = within(toolbar).getByRole('button', { name: '悔棋' });
+    const newRound = screen.getByRole('button', { name: '开启新一局' });
+    expect(screen.getByRole('heading', { name: '新一局设置' }).closest('section')).toContainElement(newRound);
     for (const [i, file] of ['F', 'G', 'H', 'I', 'J'].entries()) {
       fireEvent.click(screen.getByRole('gridcell', { name: new RegExp('空位，' + file + '8$') }));
       if (i < 4) {
@@ -274,11 +279,23 @@ describe('local computer practice', () => {
     expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
     expect(screen.getByText('黑方连成五子')).toBeVisible();
     expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
-    expect(screen.getByRole('button', { name: '再来一局' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: '开启新一局' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    expect(within(toolbar).getAllByRole('button')).toEqual([hint, undo]);
+    expect(hint).toHaveAccessibleName('提示一步');
+    expect(hint).toBeDisabled();
+    expect(undo).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '再来一局' })).toBeNull();
+    expect(screen.getByRole('button', { name: '开启新一局' })).toBe(newRound);
+    fireEvent.click(undo);
     expect(screen.getByText('轮到你')).toHaveFocus();
     expect(screen.queryByRole('heading', { name: '你赢了' })).toBeNull();
+    expect(hint).toBeEnabled();
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，J8$/ }));
+    expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
+    fireEvent.click(newRound);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getAllByRole('gridcell', { name: /空位/ })).toHaveLength(225);
+    expect(hint).toBeEnabled();
+    expect(undo).toBeDisabled();
   });
 
   it('四子连线的人机两步可悔棋，重开只按明确设置生效', async () => {

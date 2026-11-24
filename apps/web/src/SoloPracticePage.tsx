@@ -914,14 +914,13 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <span role="status"><b>建议 {String.fromCharCode(65 + placement.col)}{15 - placement.row}</b> · {hint.reason}</span>
       <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /></button>
     </> : problem && <span role="alert">{problem}</span>;
-    const startAction = board ? <button type="button" className="ui-button is-primary" ref={restartButtonRef} onClick={requestRestart}>
+    const startAction = board ? <button type="button" className="ui-button" ref={restartButtonRef} onClick={requestRestart}>
       开启新一局</button>
       : <button type="button" className="ui-button is-primary" onClick={start}>开始练习</button>;
-    let primaryTool = <button type="button" ref={hintButtonRef} disabled={board?.turn !== 0 || hintState.kind === 'pending'} onClick={requestHint}>
+    let primaryTool = <button type="button" ref={hintButtonRef} disabled={board?.phase !== 'playing' || board.turn !== 0 || hintState.kind === 'pending'} onClick={requestHint}>
       <Lightbulb />{hintState.kind === 'pending' ? '寻找落点…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>;
     if (placement) primaryTool = <button type="button" ref={adoptButtonRef} onClick={adoptHint}><Check />采用这步</button>;
     else if (error) primaryTool = <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>;
-    else if (board?.phase === 'finished') primaryTool = <button type="button" onClick={requestRestart}><RotateCcw />再来一局</button>;
     const actions = <div className="gomoku-actions" role="group" aria-label="棋盘操作">
       {primaryTool}
       <button type="button" onClick={undo} disabled={!historyLength} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>

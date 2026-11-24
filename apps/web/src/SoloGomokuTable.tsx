@@ -114,7 +114,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
             <span role="status">{settingsChanged && '下一局应用'}</span>
           </div>
           {booted ? <>{settings}<div className="practice-settings-footer">
-            {(separateSettings || state?.phase !== 'finished') && startAction}
+            {startAction}
             {!utilitiesInHeader && <div className="practice-settings-tools"><GameGuide gameId="gomoku" practice showLabel /><ThemeToggle showLabel /></div>}
           </div></> : <p role="status">正在读取上次练习…</p>}
         </section>
