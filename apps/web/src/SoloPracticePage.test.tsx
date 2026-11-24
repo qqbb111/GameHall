@@ -135,7 +135,7 @@ describe('local computer practice', () => {
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     const old = FakeWorker.instances[0]!;
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
     act(() => old.reply({ action: { type: 'place', row: 7, col: 7 } }));
     expect(screen.getByRole('gridcell', { name: /第 8 行第 8 列，空位/ })).toBeInTheDocument();
@@ -180,6 +180,16 @@ describe('local computer practice', () => {
     expect(grid.querySelector('.is-hint')).toBeNull();
   });
 
+  it.each([true, false])('手机设置在极矮窗口将辅助操作移到顶栏（极矮=%s）', async short => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 700px') && (!query.includes('max-height') || short) }));
+    await start('gomoku');
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const rail = screen.getByRole('complementary');
+    const tools = short ? screen.getByRole('navigation', { name: '练习操作' }) : rail;
+    expect(tools).toContainElement(screen.getByRole('button', { name: '玩法规则' }));
+    expect(rail).toContainElement(screen.getByRole('button', { name: '开启新一局' }));
+  });
+
   it('桌面在同一棋桌显示双方和设置，只有当前执子方带行棋标识', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     await start('gomoku');
@@ -218,7 +228,8 @@ describe('local computer practice', () => {
     act(() => FakeWorker.instances[1]!.reply({ hint: { action: { type: 'place', row: 6, col: 7 }, reason: '连接两子。' } }));
     expect(screen.getByRole('button', { name: '悔棋' })).toBe(undo);
     expect(undo).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    expect(screen.getByRole('alertdialog', { name: '开启新一局？' })).toBeVisible();
     act(() => { viewport.matches = true; viewport.dispatchEvent(new Event('change')); });
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
     expect(screen.getByRole('button', { name: '设置' })).toHaveFocus();
@@ -238,7 +249,7 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 }, reason: '占据中心。' } }));
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    expect(rail).toContainElement(screen.getByRole('button', { name: '重新开始' }));
+    expect(rail).toContainElement(screen.getByRole('button', { name: '开启新一局' }));
     expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
     expect(screen.queryByRole('button', { name: '采用这步' })).toBeNull();
     expect(screen.getByRole('grid')).toBe(board);
@@ -264,7 +275,7 @@ describe('local computer practice', () => {
     expect(screen.getByText('黑方连成五子')).toBeVisible();
     expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
     expect(screen.getByRole('button', { name: '再来一局' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: '重新开始' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '开启新一局' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     expect(screen.getByText('轮到你')).toHaveFocus();
     expect(screen.queryByRole('heading', { name: '你赢了' })).toBeNull();

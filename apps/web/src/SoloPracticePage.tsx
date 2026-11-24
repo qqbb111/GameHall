@@ -882,7 +882,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     : differentCells.map((index) => `第 ${Math.floor(index / previewColumns) + 1} 行第 ${index % previewColumns + 1} 列`).join('、');
   const restartDialog = confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
     <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
-      <h2 id="solo-restart-title">重新开始这局？</h2>
+      <h2 id="solo-restart-title">{gameId === 'gomoku' ? '开启新一局？' : '重新开始这局？'}</h2>
       <p id="solo-restart-description">这盘练习会清空，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficulty === 'easy' ? '轻松' : '认真'}”设置。</p>
       <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestartRef} type="button" onClick={() => closeRestart()}>继续这盘</button><button type="button" className="ui-button is-danger" onClick={() => { closeRestart(false); start(); }}>清空并重新开始</button></div>
     </div>
@@ -915,7 +915,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /></button>
     </> : problem && <span role="alert">{problem}</span>;
     const startAction = board ? <button type="button" className="ui-button is-primary" ref={restartButtonRef} onClick={requestRestart}>
-      <RotateCcw size={16} />{board.phase === 'finished' ? '再来一局' : '重新开始'}</button>
+      开启新一局</button>
       : <button type="button" className="ui-button is-primary" onClick={start}>开始练习</button>;
     let primaryTool = <button type="button" ref={hintButtonRef} disabled={board?.turn !== 0 || hintState.kind === 'pending'} onClick={requestHint}>
       <Lightbulb />{hintState.kind === 'pending' ? '寻找落点…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>;

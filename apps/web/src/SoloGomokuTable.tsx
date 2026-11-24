@@ -30,7 +30,7 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
       <div className="practice-difficulty-pair">
         {(['easy', 'thoughtful'] as const).map(level => <label key={level}>
           <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)} />
-          <Check size={15} strokeWidth={2.4} aria-hidden="true" />{level === 'easy' ? '轻松' : '认真'}
+          <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{level === 'easy' ? '轻松' : '认真'}</span>
         </label>)}
       </div>
     </fieldset>
@@ -57,6 +57,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
   recoveredRoom: boolean; onExit: () => void;
 }) {
   const narrow = useMediaQuery('(max-width: 700px)');
+  const shortPhone = useMediaQuery('(max-width: 700px) and (max-height: 340px)');
   const shortDesktop = useMediaQuery('(min-width: 701px) and (max-height: 640px)');
   const separateSettings = narrow || shortDesktop;
   const [settingsRound, setSettingsRound] = useState<number | null>(null);
@@ -65,6 +66,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
   const settingsButton = useRef<HTMLButtonElement>(null);
   const showSettings = !state || !separateSettings || options;
   const settingsCoverBoard = narrow && showSettings;
+  const utilitiesInHeader = !narrow || !state || (shortPhone && showSettings);
   const back = recoveredRoom ? '返回对局' : '返回大厅';
   const seat = (player: Player) => state && <PracticeSeat state={state} seat={player} turnStatus={turnStatus} focusRef={playStatusRef} />;
   const last = state?.lastMove;
@@ -87,7 +89,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
       <nav aria-label="练习操作">
         {separateSettings && state && <button className="ui-button is-quiet" type="button" ref={settingsButton} aria-controls="practice-table-options" aria-expanded={options} aria-label={options ? '返回棋盘' : '设置'}
           onClick={() => options ? closeOptions() : setSettingsRound(round)}>{options ? <ChevronLeft /> : <SlidersHorizontal />}{options ? '棋盘' : '设置'}</button>}
-        {(!narrow || !state) && <><GameGuide gameId="gomoku" practice /><ThemeToggle /></>}
+        {utilitiesInHeader && <><GameGuide gameId="gomoku" practice /><ThemeToggle /></>}
         <button type="button" className="ui-button is-quiet practice-table-exit" aria-label={back} title={back} onClick={onExit}><ArrowLeft /><span>{back}</span></button>
       </nav>
     </header>
@@ -113,7 +115,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           </div>
           {booted ? <>{settings}<div className="practice-settings-footer">
             {(separateSettings || state?.phase !== 'finished') && startAction}
-            {narrow && state && <div className="practice-settings-tools"><GameGuide gameId="gomoku" practice showLabel /><ThemeToggle showLabel /></div>}
+            {!utilitiesInHeader && <div className="practice-settings-tools"><GameGuide gameId="gomoku" practice showLabel /><ThemeToggle showLabel /></div>}
           </div></> : <p role="status">正在读取上次练习…</p>}
         </section>
         {saveNotice && <p className="practice-save-status" role="status">{saveNotice}</p>}
