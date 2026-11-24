@@ -14,6 +14,7 @@ import { GomokuOpeningChoices, SoloGomokuTable } from './SoloGomokuTable';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
+import { discardWorker, ENGINE_LOAD_TIMEOUT, getRapfiWorker, readyRapfiWorkers, SEARCH_TIMEOUT, useGomokuWinRate, type RapfiCache } from './useGomokuWinRate';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
 import { canShareSoloProgress, clearSoloDraft, encodeSoloProgress, readSoloDraft, writeSoloDraft,
   readSoloSnapshot, replayGomokuMoves, soloProgressKey, GOMOKU_HISTORY_MAX, type GomokuPoint, type SoloProgress, type SoloSnapshot, type SoloStarter } from './solo-progress';
@@ -24,23 +25,16 @@ const names: Record<SoloGameId, string> = { 'connect-four': '四子连线', reve
 type HintState = { kind: 'idle' | 'pending' } | { kind: 'ready'; hint: SoloHint } | { kind: 'error'; message: string };
 type FocusHandoff = { origin: HTMLButtonElement; kind: 'save' | 'computer' | 'conflict-save' | 'adopt'; moved: boolean; settled: boolean };
 
-type RapfiCache = { current: Worker | null };
-const ENGINE_LOAD_TIMEOUT = 60_000;
-const SEARCH_TIMEOUT = 7_000;
-
-function takePracticeWorker(rapfiCache?: RapfiCache) {
+function getPracticeWorker(rapfiCache?: RapfiCache) {
   if (!rapfiCache) return new Worker(new URL('./solo-ai.worker.ts', import.meta.url), { type: 'module' });
-  const worker = rapfiCache.current ?? new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js');
-  rapfiCache.current = null;
-  return worker;
+  return getRapfiWorker(rapfiCache);
 }
 
-function releasePracticeWorker(worker: Worker, rapfiCache?: RapfiCache) {
-  if (rapfiCache) {
+function releasePracticeWorker(worker: Worker, cache: RapfiCache, reuse: boolean) {
+  if (reuse) {
     worker.onmessage = null;
     worker.onerror = null;
-    rapfiCache.current = worker;
-  } else worker.terminate();
+  } else discardWorker(worker, cache);
 }
 
 async function bootProgress(gameId: SoloGameId) {
@@ -216,7 +210,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const [round, setRound] = useState(0);
   const roundFocusMode = useRef<'explicit' | 'adopt'>('explicit');
   const workerRef = useRef<Worker | null>(null);
-  const idleRapfi = useRef<Worker | null>(null);
+  const rapfiWorker = useRef<Worker | null>(null);
+  const winRate = useGomokuWinRate(state?.kind === 'gomoku' ? state : null, gomokuMoves, rapfiWorker);
   const [loadingEngine, setLoadingEngine] = useState(false);
   const requestGeneration = useRef(0);
   const [hintState, setHintState] = useState<HintState>({ kind: 'idle' });
@@ -483,10 +478,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
 
   function cancelComputer() {
     requestGeneration.current++;
-    workerRef.current?.terminate();
+    discardWorker(workerRef.current, rapfiWorker);
     workerRef.current = null;
-    idleRapfi.current?.terminate();
-    idleRapfi.current = null;
     setLoadingEngine(false);
     setThinking(false);
   }
@@ -496,18 +489,17 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     hintFocusTarget.current = null;
     if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
     hintTimeoutRef.current = null;
-    hintWorkerRef.current?.terminate();
+    discardWorker(hintWorkerRef.current, rapfiWorker);
     hintWorkerRef.current = null;
     setHintState({ kind: 'idle' });
   }
 
   useEffect(() => () => {
-    idleRapfi.current?.terminate();
-    idleRapfi.current = null;
     hintGeneration.current++;
     if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
-    hintWorkerRef.current?.terminate();
+    discardWorker(hintWorkerRef.current, rapfiWorker);
     hintWorkerRef.current = null;
+    discardWorker(rapfiWorker.current, rapfiWorker);
   }, []);
 
   useEffect(() => {
@@ -528,31 +520,32 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     cancelHint();
     const generation = hintGeneration.current;
     const stateJson = JSON.stringify(currentState);
-    const rapfiCache = currentState.kind === 'gomoku' ? idleRapfi : undefined;
+    const rapfiCache = currentState.kind === 'gomoku' ? rapfiWorker : undefined;
     let worker: Worker;
-    try { worker = takePracticeWorker(rapfiCache); }
+    try { worker = getPracticeWorker(rapfiCache); }
     catch { setHintState({ kind: 'error', message: '暂时无法给出建议，请重试。' }); return; }
     hintWorkerRef.current = worker;
     setHintState({ kind: 'pending' });
     const stillCurrent = () => hintWorkerRef.current === worker && hintGeneration.current === generation
       && stateRef.current === currentState && JSON.stringify(stateRef.current) === stateJson;
-    const finish = (cache?: RapfiCache) => {
+    const finish = (reuse = false) => {
       if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
       hintTimeoutRef.current = null;
-      releasePracticeWorker(worker, cache);
+      releasePracticeWorker(worker, rapfiWorker, reuse);
       if (hintWorkerRef.current === worker) hintWorkerRef.current = null;
     };
     const fail = () => { if (!stillCurrent()) return; finish(); setHintState({ kind: 'error', message: '这次没算出建议，请重试或直接落子。' }); };
     worker.onmessage = (event: MessageEvent<SoloWorkerResponse>) => {
-      if (!stillCurrent() || event.data?.requestId !== generation) return;
+      if (!stillCurrent() || event.data?.purpose === 'evaluate' || event.data?.requestId !== generation) return;
       if (rapfiCache && event.data.status === 'ready') {
+        readyRapfiWorkers.add(worker);
         if (hintTimeoutRef.current !== null) window.clearTimeout(hintTimeoutRef.current);
         hintTimeoutRef.current = window.setTimeout(fail, SEARCH_TIMEOUT);
         return;
       }
       if (event.data.error || !validHumanHint(currentState, event.data.hint)) { fail(); return; }
       if (!restartOpenRef.current && (document.activeElement === hintButtonRef.current || hintRequesterFocused.current && document.activeElement === document.body)) hintFocusTarget.current = 'adopt';
-      finish(rapfiCache);
+      finish(!!rapfiCache);
       setHintState({ kind: 'ready', hint: event.data.hint });
     };
     worker.onerror = (event) => { event.preventDefault(); fail(); };
@@ -565,8 +558,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
 
   useEffect(() => {
     if (!state || state.phase !== 'playing') {
-      idleRapfi.current?.terminate();
-      idleRapfi.current = null;
+      discardWorker(rapfiWorker.current, rapfiWorker);
       return;
     }
     if (state.turn !== 1) return;
@@ -576,9 +568,9 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     let timeoutTimer: number | null = null;
     let worker: Worker;
     const useRapfi = state.kind === 'gomoku' && activeDifficulty === 'hell';
-    const coldStart = useRapfi && !idleRapfi.current;
+    const coldStart = useRapfi && !(rapfiWorker.current && readyRapfiWorkers.has(rapfiWorker.current));
     try {
-      worker = takePracticeWorker(useRapfi ? idleRapfi : undefined);
+      worker = getPracticeWorker(useRapfi ? rapfiWorker : undefined);
     } catch {
       queueMicrotask(() => {
         if (requestGeneration.current !== generation || stateRef.current !== state) return;
@@ -606,11 +598,13 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       setError(message);
       setLoadingEngine(false);
       setThinking(false);
-      worker.terminate(); workerRef.current = null;
+      discardWorker(worker, rapfiWorker);
+      workerRef.current = null;
     };
     worker.onmessage = (event: MessageEvent<SoloWorkerResponse>) => {
-      if (!current() || event.data.requestId !== generation) return;
+      if (!current() || event.data.purpose === 'evaluate' || event.data.requestId !== generation) return;
       if (useRapfi && event.data.status === 'ready') {
+        readyRapfiWorkers.add(worker);
         setLoadingEngine(false);
         stopWaiting();
         timeoutTimer = window.setTimeout(() => fail('电脑等得太久了，请点“重试这步”'), SEARCH_TIMEOUT);
@@ -625,7 +619,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
         if (!current()) return;
         const next = computerAction(state, event.data.action);
         if (!next) { fail('电脑这步未能落下，请点“重试这步”'); return; }
-        releasePracticeWorker(worker, useRapfi && next.phase === 'playing' ? idleRapfi : undefined);
+        releasePracticeWorker(worker, rapfiWorker, useRapfi && next.phase === 'playing');
         workerRef.current = null;
         if (state.kind === 'dots-and-boxes' && event.data.action?.type === 'drawEdge') trace.current.push(event.data.action);
         if (state.kind === 'gomoku' && event.data.action?.type === 'place') gomokuMoves.current.push({ row: event.data.action.row, col: event.data.action.col });
@@ -654,7 +648,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       stopWaiting();
       if (responseTimer !== null) window.clearTimeout(responseTimer);
       if (workerRef.current === worker) {
-        worker.terminate();
+        discardWorker(worker, rapfiWorker);
         workerRef.current = null;
       }
     };
@@ -1007,7 +1001,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <button type="button" onClick={undo} disabled={!canUndo} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>
       <button type="button" onClick={redoGomokuTurn} disabled={!canRedo} aria-label="恢复悔棋" title="恢复刚才悔掉的一轮"><Redo2 />恢复</button>
     </div>;
-    return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking}
+    return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking} winRate={winRate}
       difficulty={difficultyNames[activeDifficulty]} playStatusRef={playStatus} turnStatus={error ? '等待重试' : loadingEngine ? '正在加载引擎' : board ? resultText(board) : ''}
       hintCell={placement} onAction={humanAction} actions={actions} feedback={feedback}
       settings={<GomokuOpeningChoices starter={starter} difficulty={difficulty} onStarter={setStarter} onDifficulty={setDifficulty} />}

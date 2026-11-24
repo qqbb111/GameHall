@@ -22,6 +22,7 @@ function engineWorker() {
   context.self = context;
   context.importScripts = file => runInContext(readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
   context.importScripts('worker.js');
+  let nextRequestId = 0;
   return async (blackPlayer, sequence, purpose = 'move', difficulty = 'hell') => {
     let state = createGomokuState(blackPlayer);
     const moves = sequence.map(([col, row]) => ({ row, col }));
@@ -30,8 +31,13 @@ function engineWorker() {
       if (!result.ok) throw new Error('Invalid fixture');
       state = result.state;
     }
-    const requestId = replies.length + 1;
+    const requestId = ++nextRequestId;
     await context.onmessage({ data: { requestId, purpose, difficulty, stateJson: JSON.stringify(state), moves } });
+    if (purpose === 'evaluate') {
+      const reply = replies.find(message => message.requestId === requestId);
+      expect(reply).toEqual({ requestId, purpose, winRate: expect.any(Number) });
+      return reply.winRate;
+    }
     expect(replies.at(-2)).toEqual({ requestId, status: 'ready' });
     if (purpose === 'hint') {
       expect(replies.at(-1)).toEqual({ requestId, hint: { action: expect.anything() } });
@@ -42,6 +48,19 @@ function engineWorker() {
 }
 
 describe('bundled Rapfi freestyle engine', () => {
+  it('reads the human color’s win probability, excludes draws and evaluates the played board after a hint', async () => {
+    const request = engineWorker();
+    const [black, hint] = await Promise.all([request(0, [], 'evaluate'), request(0, [], 'hint')]);
+    const white = await request(1, [], 'evaluate');
+    expect(black).toBeCloseTo(.7559, 2);
+    expect(white).toBeCloseTo(.0426, 2);
+    expect(hint).toEqual({ type: 'place', row: 7, col: 7 });
+    expect(await request(0, [], 'evaluate')).toBe(black);
+    expect(await request(0, [[7, 7]], 'evaluate')).not.toBe(black);
+    const openFour = [[4, 7], [1, 0], [5, 7], [8, 1], [6, 7], [5, 3], [7, 7]];
+    expect(await request(0, openFour, 'evaluate')).toBeGreaterThan(.99);
+    expect(await request(1, openFour, 'evaluate')).toBeLessThan(.01);
+  });
   it('advises the human as black or white in every tier and can revisit an empty board', async () => {
     const choose = engineWorker();
     // Each color has a different winning square. The hint must finish the human line.

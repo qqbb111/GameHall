@@ -10,13 +10,13 @@ vi.mock('./RoomPage', () => ({ RoomPage: () => <main><h1>room</h1></main> }));
 
 import { App } from './App';
 
-class FakeWorker {
+class FakeWorker extends EventTarget {
   static instances: FakeWorker[] = [];
   onmessage: ((event: MessageEvent<SoloWorkerResponse>) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   request: SoloWorkerRequest | null = null;
   terminated = false;
-  constructor() { FakeWorker.instances.push(this); }
+  constructor() { super(); FakeWorker.instances.push(this); }
   postMessage(request: SoloWorkerRequest) { this.request = request; }
   terminate() { this.terminated = true; }
   reply(response: Omit<SoloWorkerResponse, 'requestId'>) {

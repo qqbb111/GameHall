@@ -49,10 +49,11 @@ function PracticeSeat({ state, seat, onTable, turnStatus, focusRef }: {
   </div>;
 }
 
-export function SoloGomokuTable({ shellRef, state, round, booted, active, difficulty, turnStatus, playStatusRef, hintCell,
+export function SoloGomokuTable({ shellRef, state, round, booted, active, difficulty, turnStatus, playStatusRef, hintCell, winRate,
   onAction, actions, feedback, settings, settingsChanged, startAction, notices, saveNotice, recoveredRoom, onExit }: {
   shellRef: Ref<HTMLElement>; state: GomokuState | null; round: number; booted: boolean; active: boolean; difficulty: string;
   turnStatus: string; playStatusRef: RefObject<HTMLElement | null>; hintCell: { row: number; col: number } | null;
+  winRate: { label: string; retry: () => void };
   onAction: (action: GameActionCommand['action']) => Promise<boolean>;
   actions: ReactNode; feedback: ReactNode; settings: ReactNode; settingsChanged: boolean; startAction: ReactNode; notices: ReactNode; saveNotice: string | null;
   recoveredRoom: boolean; onExit: () => void;
@@ -71,6 +72,12 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
   const back = recoveredRoom ? '返回对局' : '返回大厅';
   const seat = (player: Player) => state && <PracticeSeat state={state} seat={player} onTable={!narrow} turnStatus={turnStatus} focusRef={playStatusRef} />;
   const last = state?.lastMove;
+  const odds = <div className="practice-win-rate" title="Rapfi 对当前局面的估计，和棋单独计算">
+    <span>我方预计胜率</span>
+    {winRate.label === '重试'
+      ? <button type="button" aria-label="重试胜率评估" onClick={winRate.retry}>重试</button>
+      : <strong aria-label={winRate.label === '…' ? '正在评估' : undefined}>{winRate.label}</strong>}
+  </div>;
   const hintFeedback = feedback && <div className="practice-board-feedback">{feedback}</div>;
   const result = state?.result?.type === 'win' ? `${state.result.winner === state.blackPlayer ? '黑' : '白'}方连成五子` : '棋盘已满';
   function closeOptions() {
@@ -101,7 +108,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           statusRef={state.phase === 'finished' ? node => { playStatusRef.current = node; } : null}
           table={{ heading: <span className="practice-board-mode">{difficulty}练习</span>, result,
             ...(narrow && { mobile: {
-              opponent: <>{seat(1)}<span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span></>,
+              opponent: <>{seat(1)}<div className="practice-board-meta">{odds}<span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span></div></>,
               self: <>{seat(0)}{hintFeedback}</>, actions,
             } }) }} />
       </div>}
@@ -111,6 +118,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
             {state.phase === 'playing' && <strong className="practice-turn" role="status" tabIndex={-1} ref={playStatusRef}>{turnStatus}</strong>}
           </div>
           <div className="practice-seats">{seat(0)}{seat(1)}</div>
+          {odds}
           {actions}<div className="practice-hint-space">{hintFeedback}</div>
         </section>}
         <section id="practice-table-options" className="practice-preferences" hidden={!showSettings}>

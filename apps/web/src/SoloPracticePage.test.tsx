@@ -10,19 +10,30 @@ import * as sharedStore from './solo-shared-store';
 import { SoloPracticePage } from './SoloPracticePage';
 import { captureStorageTimers, holdFirstWriteCompletion } from './idb-late-ack.test-helper';
 
-class FakeWorker {
+class FakeWorker extends EventTarget {
   static instances: FakeWorker[] = [];
+  static searchWorkers: FakeWorker[] = [];
   onmessage: ((event: MessageEvent<SoloWorkerResponse>) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   request: SoloWorkerRequest | null = null;
+  evaluation?: { purpose: 'evaluate'; requestId: number };
   terminated = false;
 
   readonly url: string;
-  constructor(url: string | URL) { this.url = String(url); FakeWorker.instances.push(this); }
-  postMessage(request: SoloWorkerRequest) { this.request = request; }
+  constructor(url: string | URL) { super(); this.url = String(url); FakeWorker.instances.push(this); }
+  postMessage(request: SoloWorkerRequest | NonNullable<FakeWorker['evaluation']>) {
+    if (request.purpose === 'evaluate') { this.evaluation = request; return; }
+    if (!this.request) FakeWorker.searchWorkers.push(this);
+    this.request = request;
+  }
   terminate() { this.terminated = true; }
   reply(response: Omit<SoloWorkerResponse, 'requestId'>) {
     this.onmessage?.({ data: { requestId: this.request!.requestId, ...response } } as MessageEvent<SoloWorkerResponse>);
+  }
+  evaluate(winRate: number | null, requestId = this.evaluation!.requestId) {
+    const message = new MessageEvent<SoloWorkerResponse>('message', { data: { requestId, purpose: 'evaluate', winRate } });
+    this.dispatchEvent(message);
+    this.onmessage?.(message);
   }
 }
 
@@ -90,6 +101,7 @@ describe('local computer practice', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     FakeWorker.instances = [];
+    FakeWorker.searchWorkers = [];
     vi.stubGlobal('Worker', FakeWorker);
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: () => unknown) => callback() } });
@@ -104,11 +116,43 @@ describe('local computer practice', () => {
     Reflect.deleteProperty(navigator, 'locks');
   });
 
+  it('胜率只对应当前盘面，提示搜索复用引擎，悔棋后丢弃旧评估并可重试', async () => {
+    const { unmount } = await start('gomoku');
+    const engine = FakeWorker.instances[0]!;
+    const opening = engine.evaluation!.requestId;
+    const odds = () => screen.getByText('我方预计胜率').parentElement!;
+    act(() => engine.evaluate(.756));
+    expect(odds()).toHaveTextContent('76%');
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    expect(FakeWorker.instances).toHaveLength(1);
+    act(() => engine.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+    expect(odds()).toHaveTextContent('76%');
+    fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
+    expect(odds()).toHaveTextContent('…');
+    act(() => engine.evaluate(.1, opening));
+    expect(odds()).toHaveTextContent('…');
+    act(() => engine.evaluate(.72));
+    expect(odds()).toHaveTextContent('72%');
+    const previous = engine.evaluation!.requestId;
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    act(() => engine.evaluate(.72, previous));
+    expect(odds()).toHaveTextContent('…');
+    act(() => engine.evaluate(null));
+    fireEvent.click(screen.getByRole('button', { name: '重试胜率评估' }));
+    expect(engine.terminated).toBe(true);
+    const replacement = FakeWorker.instances.at(-1)!;
+    expect(replacement).not.toBe(engine);
+    act(() => replacement.evaluate(.756));
+    expect(odds()).toHaveTextContent('76%');
+    unmount();
+    expect(replacement.terminated).toBe(true);
+  });
+
   it('五子棋提示只标落点；采用、电脑应手、悔棋、迟到回包和刷新恢复共享进度', async () => {
     const view = await start('gomoku');
     expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' }).querySelectorAll('[role="gridcell"]')).toHaveLength(225);
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    const hintWorker = FakeWorker.instances[0]!;
+    const hintWorker = FakeWorker.searchWorkers[0]!;
     expect(hintWorker.url).toMatch(/engines\/rapfi\/worker\.js$/);
     expect(hintWorker.request).toMatchObject({ purpose: 'hint', difficulty: 'easy', moves: [] });
     act(() => hintWorker.reply({ status: 'ready' }));
@@ -118,8 +162,8 @@ describe('local computer practice', () => {
     expect(screen.getByRole('gridcell', { name: /第 8 行第 8 列.*建议落点/ })).toHaveClass('is-hint');
     await waitFor(async () => expect(await shared('gomoku')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 0 }, gomokuMoves: [] } }));
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
-    await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
-    const pending = FakeWorker.instances[1]!;
+    await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(2));
+    const pending = FakeWorker.searchWorkers[1]!;
     expect(pending.request).toMatchObject({ gameId: 'gomoku', purpose: 'move' });
     act(() => pending.reply({ action: { type: 'place', row: 7, col: 8 } }));
     await waitFor(async () => expect(await shared('gomoku')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 2 }, gomokuMoves: [{ row: 7, col: 7 }, { row: 7, col: 8 }] } }));
@@ -134,7 +178,7 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     expect(screen.getByRole('button', { name: '恢复悔棋' })).toBeDisabled();
-    expect(FakeWorker.instances).toHaveLength(2);
+    expect(FakeWorker.searchWorkers).toHaveLength(2);
     await waitFor(async () => expect(await shared('gomoku')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 2 } } }));
   });
 
@@ -143,17 +187,17 @@ describe('local computer practice', () => {
     const undo = () => screen.getByRole('button', { name: '悔棋' });
     const redo = () => screen.getByRole('button', { name: '恢复悔棋' });
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
-    const pending = FakeWorker.instances[0]!;
+    const pending = FakeWorker.searchWorkers[0]!;
     fireEvent.click(undo());
     fireEvent.click(redo());
-    expect(FakeWorker.instances).toHaveLength(2);
+    expect(FakeWorker.searchWorkers).toHaveLength(2);
     act(() => pending.reply({ action: { type: 'place', row: 0, col: 0 } }));
     expect(screen.getByRole('gridcell', { name: /空位，A15$/ })).toBeVisible();
-    act(() => FakeWorker.instances[1]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
+    act(() => FakeWorker.searchWorkers[1]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     fireEvent.click(undo());
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    act(() => FakeWorker.instances[2]!.reply({ hint: { action: { type: 'place', row: 6, col: 6 } } }));
+    act(() => FakeWorker.searchWorkers[2]!.reply({ hint: { action: { type: 'place', row: 6, col: 6 } } }));
     expect(redo()).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
     expect(redo()).toBeDisabled();
@@ -181,14 +225,14 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('白方');
     expect(screen.getByText('电脑').closest('.practice-seat')).toHaveAttribute('data-active');
-    await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
-    const old = FakeWorker.instances[0]!;
+    await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(1));
+    const old = FakeWorker.searchWorkers[0]!;
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
-    await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(2));
     act(() => old.reply({ action: { type: 'place', row: 7, col: 7 } }));
     expect(screen.getByRole('gridcell', { name: /第 8 行第 8 列，空位/ })).toBeInTheDocument();
-    act(() => FakeWorker.instances[1]!.reply({ action: { type: 'place', row: 7, col: 7 } }));
+    act(() => FakeWorker.searchWorkers[1]!.reply({ action: { type: 'place', row: 7, col: 7 } }));
     expect(screen.getByRole('gridcell', { name: /第 8 行第 8 列，黑子/ })).toBeInTheDocument();
   });
 
@@ -197,15 +241,15 @@ describe('local computer practice', () => {
     const center = screen.getByRole('gridcell', { name: /第 8 行第 8 列，空位/ });
     center.focus();
     fireEvent.keyDown(center, { key: 'Enter' });
-    await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
-    act(() => FakeWorker.instances[0]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
+    await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(1));
+    act(() => FakeWorker.searchWorkers[0]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
     const next = screen.getByRole('gridcell', { name: /第 8 行第 10 列，空位/ });
     expect(next).toHaveFocus();
     fireEvent.keyDown(next, { key: 'Enter' });
-    await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(2));
     const undoButton = screen.getByRole('button', { name: '悔棋' });
     undoButton.focus();
-    act(() => FakeWorker.instances[1]!.reply({ action: { type: 'place', row: 6, col: 8 } }));
+    act(() => FakeWorker.searchWorkers[1]!.reply({ action: { type: 'place', row: 6, col: 8 } }));
     expect(undoButton).toHaveFocus();
   });
 
@@ -215,6 +259,8 @@ describe('local computer practice', () => {
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     expect(screen.getByRole('radio', { name: '执黑 先手' })).toBeChecked();
     expect(screen.queryByRole('grid', { hidden: true })).toBeNull();
+    expect(screen.queryByText('我方预计胜率')).toBeNull();
+    expect(FakeWorker.instances).toHaveLength(0);
     fireEvent.click(startButton);
     expect(within(screen.getByRole('grid')).getAllByRole('gridcell')).toHaveLength(225);
   });
@@ -225,9 +271,9 @@ describe('local computer practice', () => {
     fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(screen.getByText('地狱练习')).toBeVisible();
-    expect(FakeWorker.instances).toHaveLength(0);
+    expect(FakeWorker.searchWorkers).toHaveLength(0);
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
-    const worker = FakeWorker.instances[0]!;
+    const worker = FakeWorker.searchWorkers[0]!;
     expect(worker.request).toMatchObject({ difficulty: 'hell', moves: [{ row: 7, col: 7 }] });
     await screen.findByText('正在加载引擎');
     act(() => worker.reply({ status: 'ready' }));
@@ -240,7 +286,7 @@ describe('local computer practice', () => {
     act(() => worker.reply({ hint: { action: { type: 'place', row: 6, col: 8 } } }));
     expect(screen.getByText('建议 I9')).toBeVisible();
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，I8$/ }));
-    expect(FakeWorker.instances).toHaveLength(1);
+    expect(FakeWorker.searchWorkers).toHaveLength(1);
     expect(worker.request).toMatchObject({ purpose: 'move', moves: [{ row: 7, col: 7 }, { row: 6, col: 7 }, { row: 7, col: 8 }] });
     expect(screen.queryByText('建议 I9')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
@@ -253,14 +299,14 @@ describe('local computer practice', () => {
     await start('gomoku');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    const first = FakeWorker.instances[0]!;
+    const first = FakeWorker.searchWorkers[0]!;
     act(() => vi.advanceTimersByTime(10_000));
     expect(first.terminated).toBe(false);
     act(() => first.reply({ status: 'ready' }));
     act(() => vi.advanceTimersByTime(7_001));
     expect(first.terminated).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: '重试提示' }));
-    const retry = FakeWorker.instances[1]!;
+    const retry = FakeWorker.searchWorkers[1]!;
     expect(retry.url).toBe(first.url);
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，I8$/ }));
     expect(retry.terminated).toBe(true);
@@ -276,7 +322,7 @@ describe('local computer practice', () => {
     const hint = screen.getByRole('button', { name: '提示一步' });
     expect(hint.closest('footer')).toContainElement(screen.getByRole('button', { name: '悔棋' }));
     fireEvent.click(hint);
-    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+    act(() => FakeWorker.searchWorkers[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
     expect(screen.getByText('建议 H8')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
@@ -339,12 +385,12 @@ describe('local computer practice', () => {
     vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 700px)' ? viewport : { matches: query.includes('reduced-motion') });
     await start('gomoku');
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
-    await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
-    act(() => FakeWorker.instances[0]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
+    await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(1));
+    act(() => FakeWorker.searchWorkers[0]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const undo = screen.getByRole('button', { name: '悔棋' });
     undo.focus();
-    act(() => FakeWorker.instances[1]!.reply({ hint: { action: { type: 'place', row: 6, col: 7 } } }));
+    act(() => FakeWorker.searchWorkers[1]!.reply({ hint: { action: { type: 'place', row: 6, col: 7 } } }));
     expect(screen.getByRole('button', { name: '悔棋' })).toBe(undo);
     expect(undo).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
@@ -366,7 +412,7 @@ describe('local computer practice', () => {
     expect(rail).toContainElement(screen.getByRole('button', { name: '提示一步' }));
     expect(screen.queryByRole('radio')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
-    act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+    act(() => FakeWorker.searchWorkers[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(rail).toContainElement(screen.getByRole('button', { name: '开启新一局' }));
     expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
@@ -392,11 +438,12 @@ describe('local computer practice', () => {
     for (const [i, file] of ['F', 'G', 'H', 'I', 'J'].entries()) {
       fireEvent.click(screen.getByRole('gridcell', { name: new RegExp('空位，' + file + '8$') }));
       if (i < 4) {
-        await waitFor(() => expect(FakeWorker.instances).toHaveLength(i + 1));
-        act(() => FakeWorker.instances[i]!.reply({ action: { type: 'place', row: 0, col: i * 3 } }));
+        await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(i + 1));
+        act(() => FakeWorker.searchWorkers[i]!.reply({ action: { type: 'place', row: 0, col: i * 3 } }));
       }
     }
     expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
+    expect(screen.getByText('我方预计胜率').parentElement).toHaveTextContent('100%');
     expect(screen.getByText('黑方连成五子')).toBeVisible();
     expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
     expect(within(toolbar).getAllByRole('button')).toEqual([hint, undo, redo]);
