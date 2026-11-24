@@ -124,6 +124,48 @@ describe('local computer practice', () => {
     render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
     expect(await screen.findByText('已恢复上次练习')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '悔棋' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
+    expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: '恢复悔棋' })).toBeDisabled();
+    expect(FakeWorker.instances).toHaveLength(2);
+    await waitFor(async () => expect(await shared('gomoku')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 2 } } }));
+  });
+
+  it('电脑思考时悔棋再恢复只续算缺少的应手，改走会清除旧分支', async () => {
+    await start('gomoku');
+    const undo = () => screen.getByRole('button', { name: '悔棋' });
+    const redo = () => screen.getByRole('button', { name: '恢复悔棋' });
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    const pending = FakeWorker.instances[0]!;
+    fireEvent.click(undo());
+    fireEvent.click(redo());
+    expect(FakeWorker.instances).toHaveLength(2);
+    act(() => pending.reply({ action: { type: 'place', row: 0, col: 0 } }));
+    expect(screen.getByRole('gridcell', { name: /空位，A15$/ })).toBeVisible();
+    act(() => FakeWorker.instances[1]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
+    expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
+    fireEvent.click(undo());
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    act(() => FakeWorker.instances[2]!.reply({ hint: { action: { type: 'place', row: 6, col: 6 }, reason: '建议落点' } }));
+    expect(redo()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
+    expect(redo()).toBeDisabled();
+    expect(screen.getByRole('gridcell', { name: /黑子，最近一步，G9/ })).toBeVisible();
+  });
+
+  it('悔到空盘仍保留恢复记录，确认新局才清除', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') }));
+    await start('gomoku');
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('悔掉的棋也无法再恢复');
+    fireEvent.click(screen.getByRole('button', { name: '继续这盘' }));
+    expect(screen.getByRole('button', { name: '恢复悔棋' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    fireEvent.click(screen.getByRole('button', { name: '清空并重新开始' }));
+    expect(screen.getByRole('button', { name: '恢复悔棋' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '悔棋' })).toBeDisabled();
   });
 
   it('五子棋电脑先手执黑，旧回包在重新开始后不能改写新棋局', async () => {
@@ -311,6 +353,7 @@ describe('local computer practice', () => {
     const toolbar = screen.getByRole('group', { name: '棋盘操作' });
     const hint = within(toolbar).getByRole('button', { name: '提示一步' });
     const undo = within(toolbar).getByRole('button', { name: '悔棋' });
+    const redo = within(toolbar).getByRole('button', { name: '恢复悔棋' });
     const newRound = screen.getByRole('button', { name: '开启新一局' });
     expect(screen.getByRole('heading', { name: '新一局设置' }).closest('section')).toContainElement(newRound);
     for (const [i, file] of ['F', 'G', 'H', 'I', 'J'].entries()) {
@@ -323,7 +366,8 @@ describe('local computer practice', () => {
     expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
     expect(screen.getByText('黑方连成五子')).toBeVisible();
     expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
-    expect(within(toolbar).getAllByRole('button')).toEqual([hint, undo]);
+    expect(within(toolbar).getAllByRole('button')).toEqual([hint, undo, redo]);
+    expect(redo).toBeDisabled();
     expect(hint).toHaveAccessibleName('提示一步');
     expect(hint).toBeDisabled();
     expect(undo).toBeEnabled();
@@ -333,8 +377,10 @@ describe('local computer practice', () => {
     expect(screen.getByText('轮到你')).toHaveFocus();
     expect(screen.queryByRole('heading', { name: '你赢了' })).toBeNull();
     expect(hint).toBeEnabled();
-    fireEvent.click(screen.getByRole('gridcell', { name: /空位，J8$/ }));
+    fireEvent.click(redo);
     expect(screen.getByRole('heading', { name: '你赢了' })).toBeVisible();
+    expect(screen.getAllByRole('gridcell', { name: /获胜连线/ })).toHaveLength(5);
+    expect(redo).toBeDisabled();
     fireEvent.click(newRound);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getAllByRole('gridcell', { name: /空位/ })).toHaveLength(225);

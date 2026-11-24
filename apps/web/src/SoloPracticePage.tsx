@@ -9,14 +9,14 @@ import type { GameActionCommand } from '@gamehall/protocol';
 import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
-import { Check, Lightbulb, RotateCcw, Undo2, X } from 'lucide-react';
+import { Check, Lightbulb, Redo2, RotateCcw, Undo2, X } from 'lucide-react';
 import { GomokuOpeningChoices, SoloGomokuTable } from './SoloGomokuTable';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
 import { canShareSoloProgress, clearSoloDraft, encodeSoloProgress, readSoloDraft, writeSoloDraft,
-  readSoloSnapshot, soloProgressKey, GOMOKU_HISTORY_MAX, type SoloProgress, type SoloSnapshot, type SoloStarter } from './solo-progress';
+  readSoloSnapshot, replayGomokuMoves, soloProgressKey, GOMOKU_HISTORY_MAX, type GomokuPoint, type SoloProgress, type SoloSnapshot, type SoloStarter } from './solo-progress';
 import { readSharedSoloSnapshot, subscribeSharedSoloProgress, writeSharedSoloProgress } from './solo-shared-store';
 import './solo-practice.css';
 
@@ -168,8 +168,12 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const stateRef = useRef<SoloState | null>(null);
   const history = useRef<SoloState[]>([]);
   const trace = useRef<DotsEdge[]>([]);
-  const gomokuMoves = useRef<Array<{ row: number; col: number }>>([]);
-  const [historyLength, setHistoryLength] = useState(0);
+  const gomokuMoves = useRef<GomokuPoint[]>([]);
+  const redoMoves = useRef<GomokuPoint[]>([]);
+  const [{ canUndo, canRedo }, setHistoryActions] = useState({ canUndo: false, canRedo: false });
+  const updateHistoryActions = useCallback(() => {
+    setHistoryActions({ canUndo: history.current.length > 0, canRedo: redoMoves.current.length > 0 });
+  }, []);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const [shareLimited, setShareLimited] = useState(!canShareSoloProgress());
@@ -315,6 +319,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
         history.current = [...progress.history];
         trace.current = [...(progress.trace ?? [])];
         gomokuMoves.current = [...(progress.gomokuMoves ?? [])];
+        redoMoves.current = progress.gomokuRedo ?? [];
         stateRef.current = progress.state;
         activeDifficultyRef.current = progress.difficulty;
         activeStarterRef.current = progress.starter;
@@ -323,7 +328,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
         setActiveDifficulty(progress.difficulty);
         setActiveStarter(progress.starter);
         setState(progress.state);
-        setHistoryLength(progress.history.length);
+        updateHistoryActions();
       }
       knownTokenRef.current = loaded.draft?.baseToken ?? loaded.legacy?.token ?? loaded.shared.token;
       pendingTokenRef.current = loaded.draft?.pendingToken ?? null;
@@ -337,7 +342,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       setBoot(loaded);
     });
     return () => { active = false; };
-  }, [gameId]);
+  }, [gameId, updateHistoryActions]);
 
   const showConflict = useCallback((snapshot: SoloSnapshot) => {
     conflictRef.current = snapshot;
@@ -345,11 +350,16 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     setConflictNotice(null);
   }, []);
 
+  const currentProgress = useCallback((current: SoloState): SoloProgress => ({
+    gameId, state: current, history: [...history.current],
+    ...(gameId === 'dots-and-boxes' ? { trace: [...trace.current] } : {}),
+    ...(gameId === 'gomoku' ? { gomokuMoves: [...gomokuMoves.current] } : {}),
+    ...(redoMoves.current.length ? { gomokuRedo: redoMoves.current } : {}),
+    difficulty: activeDifficultyRef.current, starter: activeStarterRef.current,
+  }), [gameId]);
+
   const persist = useCallback((current: SoloState) => {
-    const progress: SoloProgress = { gameId, state: current, history: [...history.current],
-      ...(gameId === 'dots-and-boxes' ? { trace: [...trace.current] } : {}),
-      ...(gameId === 'gomoku' ? { gomokuMoves: [...gomokuMoves.current] } : {}),
-      difficulty: activeDifficultyRef.current, starter: activeStarterRef.current };
+    const progress = currentProgress(current);
     latestProgressRef.current = progress;
     const sequence = ++saveSequence.current;
     const epoch = saveEpoch.current;
@@ -412,7 +422,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       } finally { queuedWrites.current--; }
     });
     return saveQueue.current;
-  }, [gameId, showConflict]);
+  }, [gameId, currentProgress, showConflict]);
 
   useEffect(() => {
     if (!boot) return;
@@ -650,7 +660,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     history.current = [];
     trace.current = [];
     gomokuMoves.current = [];
-    setHistoryLength(0);
+    redoMoves.current = [];
+    updateHistoryActions();
     stateRef.current = next;
     activeDifficultyRef.current = difficulty;
     activeStarterRef.current = starter;
@@ -665,7 +676,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
 
   function requestRestart() {
     const current = stateRef.current;
-    if (!current || current.phase === 'finished' || (current.kind === 'dots-and-boxes' ? current.edgeCount : current.moveCount) === 0) { start(); return; }
+    if (!current || current.phase === 'finished' || ((current.kind === 'dots-and-boxes' ? current.edgeCount : current.moveCount) === 0 && !redoMoves.current.length)) { start(); return; }
     restartOpenRef.current = true;
     hintFocusTarget.current = null;
     setConfirmRestart(true);
@@ -713,19 +724,38 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     };
   }, [confirmRestart]);
 
+  function restorePosition(position: SoloState) {
+    cancelComputer();
+    cancelHint();
+    stateRef.current = position;
+    setState(position);
+    updateHistoryActions();
+    persist(position);
+    setError(null);
+    setRound((current) => current + 1);
+  }
+
   function undo() {
     const previous = history.current.pop();
     if (!previous) return;
-    cancelComputer();
-    cancelHint();
     if (previous.kind === 'dots-and-boxes') trace.current = trace.current.slice(0, previous.edgeCount);
-    if (previous.kind === 'gomoku') gomokuMoves.current = gomokuMoves.current.slice(0, previous.moveCount);
-    stateRef.current = previous;
-    setState(previous);
-    setHistoryLength(history.current.length);
-    persist(previous);
-    setError(null);
-    setRound((current) => current + 1);
+    if (previous.kind === 'gomoku') {
+      const removed = gomokuMoves.current.splice(previous.moveCount);
+      redoMoves.current = [...removed, ...redoMoves.current];
+    }
+    restorePosition(previous);
+  }
+
+  function redoGomokuTurn() {
+    const current = stateRef.current;
+    if (current?.kind !== 'gomoku' || !redoMoves.current.length || restartOpenRef.current) return;
+    const turn = redoMoves.current.slice(0, 2);
+    const restored = replayGomokuMoves(current, turn);
+    if (!restored) return;
+    history.current.push(current);
+    gomokuMoves.current.push(...turn);
+    redoMoves.current = redoMoves.current.slice(turn.length);
+    restorePosition(restored);
   }
 
   async function humanAction(action: GameActionCommand['action']): Promise<boolean> {
@@ -752,7 +782,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     if (action.type === 'drawEdge') trace.current.push(action);
     if (current.kind === 'gomoku' && action.type === 'place') gomokuMoves.current.push({ row: action.row, col: action.col });
     humanMoveAt.current = performance.now();
-    setHistoryLength(history.current.length);
+    redoMoves.current = [];
+    updateHistoryActions();
     stateRef.current = next;
     setState(next);
     persist(next);
@@ -796,7 +827,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     history.current = [...progress.history];
     trace.current = [...(progress.trace ?? [])];
     gomokuMoves.current = [...(progress.gomokuMoves ?? [])];
-    setHistoryLength(progress.history.length);
+    redoMoves.current = progress.gomokuRedo ?? [];
+    updateHistoryActions();
     activeDifficultyRef.current = progress.difficulty;
     activeStarterRef.current = progress.starter;
     setDifficulty(progress.difficulty);
@@ -850,10 +882,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     }
     const current = stateRef.current;
     if (!current) { setResolvingConflict(false); return; }
-    const progress: SoloProgress = { gameId, state: current, history: [...history.current],
-      ...(gameId === 'dots-and-boxes' ? { trace: [...trace.current] } : {}),
-      ...(gameId === 'gomoku' ? { gomokuMoves: [...gomokuMoves.current] } : {}),
-      difficulty: activeDifficultyRef.current, starter: activeStarterRef.current };
+    const progress = currentProgress(current);
     const sequence = saveSequence.current;
     const epoch = ++saveEpoch.current;
     const result = await writeSharedSoloProgress(progress, latest.token,
@@ -913,7 +942,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const restartDialog = confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
     <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
       <h2 id="solo-restart-title">{gameId === 'gomoku' ? '开启新一局？' : '重新开始这局？'}</h2>
-      <p id="solo-restart-description">这盘练习会清空，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficultyNames[difficulty]}”设置。</p>
+      <p id="solo-restart-description">这盘练习会清空{canRedo && '，悔掉的棋也无法再恢复'}，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficultyNames[difficulty]}”设置。</p>
       <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestartRef} type="button" onClick={() => closeRestart()}>继续这盘</button><button type="button" className="ui-button is-danger" onClick={() => { closeRestart(false); start(); }}>清空并重新开始</button></div>
     </div>
   </div>, document.body);
@@ -953,7 +982,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     else if (error) primaryTool = <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>;
     const actions = <div className="gomoku-actions" role="group" aria-label="棋盘操作">
       {primaryTool}
-      <button type="button" onClick={undo} disabled={!historyLength} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>
+      <button type="button" onClick={undo} disabled={!canUndo} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>
+      <button type="button" onClick={redoGomokuTurn} disabled={!canRedo} aria-label="恢复悔棋" title="恢复刚才悔掉的一轮"><Redo2 />恢复</button>
     </div>;
     return <><SoloGomokuTable round={round} shellRef={shellRef} state={board} booted={!!boot} active={!thinking}
       difficulty={difficultyNames[activeDifficulty]} playStatusRef={playStatus} turnStatus={error ? '等待重试' : loadingEngine ? '正在加载引擎' : board ? resultText(board) : ''}
@@ -987,7 +1017,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
       <div className="solo-match-controls">
         {error && <div className="solo-error" role="alert">{error}<button className="ui-button" type="button" onClick={retryComputer}>重试这步</button></div>}
         <div className="solo-actions">
-          <button className="ui-button" type="button" onClick={undo} disabled={!historyLength} title={!historyLength ? '还没有可以悔的棋' : '撤回上一轮你的落子和电脑应手'}>悔棋</button>
+          <button className="ui-button" type="button" onClick={undo} disabled={!canUndo} title={!canUndo ? '还没有可以悔的棋' : '撤回上一轮你的落子和电脑应手'}>悔棋</button>
           <button className="ui-button" ref={restartButtonRef} type="button" onClick={requestRestart}>重新开始</button>
           {state.phase === 'playing' && state.turn === 0 && hintState.kind !== 'ready' && <button className="ui-button" ref={hintButtonRef} type="button" onClick={requestHint} disabled={hintState.kind === 'pending'}>{hintState.kind === 'pending' ? '正在寻找落点…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>}
         </div>

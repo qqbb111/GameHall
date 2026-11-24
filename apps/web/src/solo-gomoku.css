@@ -64,7 +64,18 @@
 .practice-seat[data-active] .gomoku-player-stone { border-radius: 50%; outline: 3px solid var(--accent); outline-offset: 3px; }
 .practice-turn { color: var(--turn-ink); font-size: 14px; font-weight: 550; }
 .practice-players .gomoku-actions { margin: 0; border-block-start: 1px solid var(--line); }
+.solo-gomoku .gomoku-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: linear-gradient(var(--line), var(--line)) 33.333% center / 1px 42% no-repeat,
+    linear-gradient(var(--line), var(--line)) 66.667% center / 1px 42% no-repeat;
+}
+.solo-gomoku .gomoku-actions::after { display: none; }
 .practice-players .gomoku-actions button { min-height: 44px; }
+.solo-gomoku .gomoku-actions button { white-space: nowrap; }
+@container practice-rail (max-width: 280px) {
+  .practice-players .gomoku-actions svg { display: none; }
+  .practice-players .gomoku-actions button { font-size: 14px; padding-inline: 0; }
+}
 .solo-gomoku .gomoku-actions button:disabled { opacity: .52; }
 .practice-opening-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
 .practice-table-rail .practice-opening-heading h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .025em; }

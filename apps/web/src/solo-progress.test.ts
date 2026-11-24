@@ -65,11 +65,17 @@ describe('local solo progress', () => {
     for (let remaining = GOMOKU_HISTORY_MAX - 1; remaining >= 0; remaining--) {
       const previous = rewound.history.at(-1);
       if (!previous || previous.kind !== 'gomoku') throw new Error('bad undo fixture');
-      rewound = { ...rewound, state: previous, history: rewound.history.slice(0, -1), gomokuMoves: rewound.gomokuMoves!.slice(0, previous.moveCount) };
+      rewound = { ...rewound, state: previous, history: rewound.history.slice(0, -1),
+        gomokuMoves: gomokuMoves.slice(0, previous.moveCount), gomokuRedo: gomokuMoves.slice(previous.moveCount) };
       expect(rewound.history).toHaveLength(remaining);
       expect(decodeSoloProgress('gomoku', encodeSoloProgress(rewound))).toEqual(rewound);
     }
     const record = JSON.parse(encoded) as Record<string, unknown>;
+    const rewoundRecord = JSON.parse(encodeSoloProgress(rewound));
+    const { gomokuRedo, ...played } = rewound;
+    for (const invalid of [false, [played.gomokuMoves![0]], [...gomokuRedo!, { row: 0, col: 0 }]]) {
+      expect(decodeSoloProgress('gomoku', JSON.stringify({ ...rewoundRecord, gomokuRedo: invalid }))).toEqual(played);
+    }
     expect(() => decodeSoloProgress('connect-four', encoded)).toThrow();
     expect(() => decodeSoloProgress('gomoku', JSON.stringify({ ...record, state: JSON.stringify({ ...state, turn: state.turn === 0 ? 1 : 0 }) }))).toThrow();
     expect(() => decodeSoloProgress('gomoku', JSON.stringify({ ...record, gomokuMoves: [...gomokuMoves, gomokuMoves[0]] }))).toThrow();

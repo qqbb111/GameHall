@@ -6,6 +6,7 @@ import { dotsAfter, type DotsEdge } from './dots-solo';
 import { secureUuid } from './secure-id';
 
 export type SoloStarter = 'human' | 'computer';
+export type GomokuPoint = { row: number; col: number };
 export type SoloProgress = {
   gameId: SoloGameId;
   state: SoloState;
@@ -13,7 +14,8 @@ export type SoloProgress = {
   difficulty: PracticeDifficulty;
   starter: SoloStarter;
   trace?: DotsEdge[];
-  gomokuMoves?: Array<{ row: number; col: number }>;
+  gomokuMoves?: GomokuPoint[];
+  gomokuRedo?: GomokuPoint[];
 };
 export type SoloProgressRead =
   | { kind: 'valid'; progress: SoloProgress }
@@ -98,19 +100,30 @@ function validState(state: SoloState, gameId: SoloGameId, starter: SoloStarter):
   return state.kind === 'connect-four' ? validFour(state) : state.kind === 'reversi' ? validReversi(state) : false;
 }
 
+export function replayGomokuMoves(state: GomokuState, moves: GomokuPoint[], beforeHuman?: GomokuState[]): GomokuState | null {
+  let replay = state;
+  for (const move of moves) {
+    if (!move || Object.keys(move).sort().join(',') !== 'col,row' || !Number.isInteger(move.row) || !Number.isInteger(move.col)
+        || replay.phase !== 'playing') return null;
+    if (replay.turn === 0) beforeHuman?.push(replay);
+    const result = applyGomokuAction(replay, replay.turn, { type: 'place', row: move.row, col: move.col });
+    if (!result.ok) return null;
+    replay = result.state;
+  }
+  return replay;
+}
+
+function validGomokuRedo(progress: SoloProgress, moves: unknown): moves is GomokuPoint[] {
+  return progress.state.kind === 'gomoku' && progress.state.phase === 'playing' && progress.state.turn === 0
+    && Array.isArray(moves) && moves.length > 0 && progress.history.length + Math.ceil(moves.length / 2) <= GOMOKU_HISTORY_MAX
+    && replayGomokuMoves(progress.state, moves) !== null;
+}
+
 function validGomokuProgress(progress: SoloProgress): boolean {
   if (progress.gameId !== 'gomoku' || progress.state.kind !== 'gomoku' || progress.trace !== undefined
       || !Array.isArray(progress.gomokuMoves) || progress.gomokuMoves.length > 225 || progress.history.length > GOMOKU_HISTORY_MAX) return false;
-  let replay = createGomokuState(expectedFirst(progress.starter));
   const beforeHuman: GomokuState[] = [];
-  for (const move of progress.gomokuMoves) {
-    if (!move || Object.keys(move).sort().join(',') !== 'col,row' || !Number.isInteger(move.row) || !Number.isInteger(move.col)
-        || replay.phase !== 'playing') return false;
-    if (replay.turn === 0) beforeHuman.push(replay);
-    const result = applyGomokuAction(replay, replay.turn, { type: 'place', row: move.row, col: move.col });
-    if (!result.ok) return false;
-    replay = result.state;
-  }
+  const replay = replayGomokuMoves(createGomokuState(expectedFirst(progress.starter)), progress.gomokuMoves, beforeHuman);
   if (JSON.stringify(replay) !== JSON.stringify(progress.state)) return false;
   const retained = progress.history.length === 0 ? [] : beforeHuman.slice(-progress.history.length);
   return retained.length === progress.history.length
@@ -135,7 +148,7 @@ function validDotsProgress(progress: SoloProgress): boolean {
 
 function validHistory(progress: SoloProgress): boolean {
   if (progress.gameId === 'gomoku') return validGomokuProgress(progress);
-  if (progress.gomokuMoves !== undefined) return false;
+  if (progress.gomokuMoves !== undefined || progress.gomokuRedo !== undefined) return false;
   if (progress.gameId === 'dots-and-boxes') return validDotsProgress(progress);
   if (progress.trace !== undefined) return false;
   if (progress.state.kind === 'dots-and-boxes' || progress.history.some((state) => state.kind === 'dots-and-boxes')) return false;
@@ -160,11 +173,12 @@ function validHistory(progress: SoloProgress): boolean {
 
 export function encodeSoloProgress(progress: SoloProgress): string {
   if ((progress.gameId === 'dots-and-boxes' || progress.gameId === 'gomoku' ? false : !validState(progress.state, progress.gameId, progress.starter)) || !validHistory(progress)
-      || !supportsDifficulty(progress.gameId, progress.difficulty)) throw new Error('invalid solo progress');
+      || !supportsDifficulty(progress.gameId, progress.difficulty)
+      || (progress.gomokuRedo !== undefined && !validGomokuRedo(progress, progress.gomokuRedo))) throw new Error('invalid solo progress');
   const serialized = JSON.stringify({ version: VERSION, gameId: progress.gameId, difficulty: progress.difficulty,
     starter: progress.starter, state: serializeState(progress.state), history: progress.history.map(serializeState),
     ...(progress.gameId === 'dots-and-boxes' ? { trace: progress.trace } : {}),
-    ...(progress.gameId === 'gomoku' ? { gomokuMoves: progress.gomokuMoves } : {}) });
+    ...(progress.gameId === 'gomoku' ? { gomokuMoves: progress.gomokuMoves, gomokuRedo: progress.gomokuRedo } : {}) });
   if (serialized.length > SOLO_PROGRESS_MAX_BYTES || new TextEncoder().encode(serialized).byteLength > SOLO_PROGRESS_MAX_BYTES) throw new Error('solo progress too large');
   return serialized;
 }
@@ -174,7 +188,7 @@ export function decodeSoloProgress(gameId: SoloGameId, serialized: string): Solo
   const value: unknown = JSON.parse(serialized);
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid solo progress');
   const record = value as Record<string, unknown>;
-  if (gameId === 'gomoku' && Object.keys(record).some((key) => !['version', 'gameId', 'difficulty', 'starter', 'state', 'history', 'gomokuMoves', 'revision'].includes(key))) throw new Error('invalid solo progress');
+  if (gameId === 'gomoku' && Object.keys(record).some((key) => !['version', 'gameId', 'difficulty', 'starter', 'state', 'history', 'gomokuMoves', 'gomokuRedo', 'revision'].includes(key))) throw new Error('invalid solo progress');
   if (record.version !== VERSION || record.gameId !== gameId || !supportsDifficulty(gameId, record.difficulty)
       || !['human', 'computer'].includes(record.starter as string) || typeof record.state !== 'string'
       || !Array.isArray(record.history) || record.history.length > (gameId === 'gomoku' ? GOMOKU_HISTORY_MAX : SOLO_HISTORY_MAX)
@@ -182,13 +196,15 @@ export function decodeSoloProgress(gameId: SoloGameId, serialized: string): Solo
       || gameId === 'dots-and-boxes' && (!Array.isArray(record.trace) || record.trace.length > 24)
       || gameId !== 'dots-and-boxes' && record.trace !== undefined
       || gameId === 'gomoku' && (!Array.isArray(record.gomokuMoves) || record.gomokuMoves.length > 225)
-      || gameId !== 'gomoku' && record.gomokuMoves !== undefined
+      || gameId !== 'gomoku' && (record.gomokuMoves !== undefined || record.gomokuRedo !== undefined)
       || record.revision !== undefined && (typeof record.revision !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(record.revision))) throw new Error('invalid solo progress');
   const progress: SoloProgress = { gameId, difficulty: record.difficulty, starter: record.starter as SoloStarter,
     state: decodeState(gameId, record.state), history: record.history.map((state) => decodeState(gameId, state as string)),
     ...(gameId === 'dots-and-boxes' ? { trace: record.trace as DotsEdge[] } : {}),
-    ...(gameId === 'gomoku' ? { gomokuMoves: record.gomokuMoves as Array<{ row: number; col: number }> } : {}) };
+    ...(gameId === 'gomoku' ? { gomokuMoves: record.gomokuMoves as GomokuPoint[] } : {}) };
   if (gameId === 'dots-and-boxes' || gameId === 'gomoku' ? !validHistory(progress) : !validState(progress.state, gameId, progress.starter) || !validHistory(progress)) throw new Error('invalid solo progress');
+  // The played position is independently valid even if its optional redo line is corrupt.
+  if (record.gomokuRedo !== undefined && validGomokuRedo(progress, record.gomokuRedo)) progress.gomokuRedo = record.gomokuRedo;
   return progress;
 }
 
