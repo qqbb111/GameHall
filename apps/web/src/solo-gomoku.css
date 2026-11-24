@@ -23,6 +23,18 @@
   background: radial-gradient(ellipse 100% 45% at 48% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent), var(--surface);
 }
 .practice-table-rail h2 { margin: 0 0 16px; font: 650 21px/1.35 var(--font-heading); }
+.practice-table-layout[data-opening] {
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
+  background: radial-gradient(ellipse at 50% 40%, var(--table-light), transparent 72%), var(--surface);
+}
+.practice-table-layout[data-opening] .practice-table-rail {
+  position: static; grid-column: 1; width: min(100%, 440px); box-sizing: border-box;
+  padding: 0 clamp(20px, 4vw, 36px); border: 0; background: transparent;
+}
+.practice-table-layout[data-opening] .practice-opening-heading { justify-content: center; margin-bottom: clamp(8px, 3vh, 28px); }
+.practice-table-layout[data-opening] .practice-opening-heading h2 { font-size: clamp(23px, 3.2vh, 32px); }
+.practice-opening-heading [role='status']:empty { display: none; }
+.practice-table-layout[data-opening] .practice-settings-footer { margin-top: clamp(6px, 2vh, 20px); }
 .practice-players { margin-bottom: clamp(18px, 3vh, 36px); border-bottom: 1px solid var(--line); }
 .practice-duel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-height: 29px; }
 .practice-table-rail .practice-duel-heading h2 { margin: 0; font-size: 23px; letter-spacing: .035em; }

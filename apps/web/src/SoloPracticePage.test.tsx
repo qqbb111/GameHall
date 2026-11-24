@@ -160,6 +160,16 @@ describe('local computer practice', () => {
     expect(undoButton).toHaveFocus();
   });
 
+  it.each([false, true])('开局只渲染执子与难度选项，开始后才创建棋盘（窄屏=%s）', async narrow => {
+    vi.stubGlobal('matchMedia', () => ({ matches: narrow }));
+    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    const startButton = await screen.findByRole('button', { name: '开始练习' });
+    expect(screen.getByRole('radio', { name: '执黑 先手' })).toBeChecked();
+    expect(screen.queryByRole('grid', { hidden: true })).toBeNull();
+    fireEvent.click(startButton);
+    expect(within(screen.getByRole('grid')).getAllByRole('gridcell')).toHaveLength(225);
+  });
+
   it('手机棋盘直接采用或取消提示，查看新局设置后保留棋盘和键盘入口', async () => {
     await start('gomoku');
     const grid = screen.getByRole('grid');

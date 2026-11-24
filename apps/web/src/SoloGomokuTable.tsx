@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
-import { createGomokuState, type GomokuState, type Player } from '@gamehall/game-core';
+import type { GomokuState, Player } from '@gamehall/game-core';
 import stoneBowls from './assets/gomoku/stone-bowls.webp';
 import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
@@ -9,8 +9,6 @@ import { useMediaQuery } from './useMediaQuery';
 import type { SoloDifficulty } from './solo-ai';
 import type { SoloStarter } from './solo-progress';
 import type { GameActionCommand } from '@gamehall/protocol';
-
-const emptyBoard = createGomokuState(0);
 
 export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty }: {
   starter: SoloStarter; difficulty: SoloDifficulty; onStarter: (value: SoloStarter) => void; onDifficulty: (value: SoloDifficulty) => void;
@@ -97,16 +95,16 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
       </nav>
     </header>
     {recoveredRoom && <span className="sr-only" role="status">已恢复你的好友房。</span>}
-    <div className="room-layout practice-table-layout">
-      <div className="room-main" inert={settingsCoverBoard || !state} aria-hidden={settingsCoverBoard || !state || undefined}>
-        <GomokuGame key={state ? round : 'setup'} state={state ?? emptyBoard} mySeat={0} active={!!state && active} opponentLabel="电脑" onAction={onAction} hintCell={hintCell}
-          statusRef={state?.phase === 'finished' ? node => { playStatusRef.current = node; } : null}
-          table={{ heading: <span className="practice-board-mode">{state ? difficulty + '练习' : '练习棋盘'}</span>, result,
+    <div className="room-layout practice-table-layout" data-opening={!state || undefined}>
+      {state && <div className="room-main" inert={settingsCoverBoard} aria-hidden={settingsCoverBoard || undefined}>
+        <GomokuGame key={round} state={state} mySeat={0} active={active} opponentLabel="电脑" onAction={onAction} hintCell={hintCell}
+          statusRef={state.phase === 'finished' ? node => { playStatusRef.current = node; } : null}
+          table={{ heading: <span className="practice-board-mode">{difficulty}练习</span>, result,
             ...(narrow && { mobile: {
-              opponent: <>{seat(1)}{state && <span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span>}</>,
+              opponent: <>{seat(1)}<span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span></>,
               self: <>{seat(0)}{hintFeedback}</>, actions,
             } }) }} />
-      </div>
+      </div>}
       <aside className="practice-table-rail" hidden={narrow && !showSettings}>
         {state && !narrow && <section className="practice-players" aria-label="对局双方" hidden={shortDesktop && options}>
           <div className="practice-duel-heading"><h2>对局双方</h2>
