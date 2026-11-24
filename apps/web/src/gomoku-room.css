@@ -200,6 +200,28 @@ body:has(.gomoku-room) { min-height: 0; }
 .gomoku-clock small { color: var(--muted); font-size: 12px; }
 .gomoku-clock b { color: var(--ink); font-size: 21px; line-height: 24px; font-weight: 500; }
 .gomoku-clock[data-urgent] b { color: var(--danger); }
+.gomoku-odds { min-width: 0; padding-block: 5px 2px; }
+.gomoku-odds-labels {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 4px;
+  height: 24px; color: var(--ink); font-size: 13px; line-height: 20px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.gomoku-odds-labels > :last-child { text-align: end; }
+.gomoku-odds-labels b { margin-inline-start: 2px; font-size: 15px; font-weight: 600; }
+.gomoku-odds-labels small, .gomoku-odds-labels button { color: var(--muted); font: inherit; }
+.gomoku-odds-labels button { padding: 0 6px; min-height: 24px; border: 0; color: var(--turn-ink); background: transparent; }
+.gomoku-odds-track {
+  display: flex; height: 6px; overflow: hidden; border-radius: 4px; background: var(--line);
+  outline: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); outline-offset: -1px;
+}
+.gomoku-odds-track i { flex-basis: 0; }
+.gomoku-odds-track [data-side='black'] { background: #35433e; }
+.gomoku-odds-track [data-side='draw'] { background: #b39e7d; }
+.gomoku-odds-track [data-side='white'] { background: #f1e8d8; }
+:root[data-theme='classic'] .gomoku-odds-track [data-side='black'] { background: #53635c; }
+@media (prefers-reduced-motion: no-preference) {
+  .gomoku-odds-track i { transition: flex-grow 180ms ease-out; }
+}
 .gomoku-actions { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
 .gomoku-actions:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .gomoku-actions:has(> :nth-child(2))::after { content: ''; position: absolute; inset: 29% auto 29% 50%; width: 1px; background: var(--line); pointer-events: none; }
@@ -356,6 +378,7 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-mobile-band .gomoku-live-link small { color: var(--table-muted); font-size: 12px; }
   .gomoku-mobile-actions { padding: 9px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
   .gomoku-mobile-actions .gomoku-actions { margin: 0; }
+  .gomoku-mobile-actions > .gomoku-odds { padding: 0 4px 5px; }
   .gomoku-room .gomoku-mobile-actions .gomoku-actions button { height: 46px; color: var(--ink); }
   .gomoku-room .gomoku-mobile-actions .gomoku-actions .is-resign { color: var(--muted); }
   .gomoku-room .gomoku-mobile-actions .is-result { min-height: 46px; align-items: center; text-align: center; }
@@ -382,4 +405,33 @@ body:has(.gomoku-room) { min-height: 0; }
 @media (max-width: 700px) and (max-height: 610px) {
   .gomoku-room { --top-height: 50px; }
   .gomoku-mobile-actions { padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) and (max-height: 440px) and (orientation: landscape) {
+  .room-shell.gomoku-room .gomoku-board-space {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .room-shell.gomoku-room .gomoku-board { --gomoku-board-width: min(50cqw, calc(100cqh - 12px)); }
+  .room-shell.gomoku-room :is(.gomoku-file, .gomoku-rank) { font-size: clamp(6px, calc(var(--gomoku-board-width) / 23), 11px); }
+  .room-shell.gomoku-room .gomoku-mobile-band {
+    display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
+    align-content: center; gap: 6px; width: calc(100% - 8px);
+  }
+  .room-shell.gomoku-room .gomoku-mobile-band .gomoku-player {
+    width: 100%; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: center; text-align: center;
+  }
+  .room-shell.gomoku-room .gomoku-mobile-band .gomoku-player-name { max-width: 100%; }
+  .room-shell.gomoku-room .gomoku-mobile-band .gomoku-clock { gap: 3px; }
+  .room-shell.gomoku-room .gomoku-mobile-band .gomoku-clock b { font-size: 19px; }
+  .room-shell.gomoku-room .gomoku-mobile-band .gomoku-verdict { max-width: 100%; text-align: center; }
+  .room-shell.gomoku-room .gomoku-verdict-title { justify-content: center; font-size: clamp(15px, 3.4vw, 22px); }
+  .gomoku-mobile-actions:has(> .gomoku-odds) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px;
+  }
+  .gomoku-mobile-actions > .gomoku-odds { padding: 0; }
+  .gomoku-mobile-actions .gomoku-odds-labels { font-size: 11px; }
+  .gomoku-mobile-actions .gomoku-odds-labels b { font-size: 12px; margin-inline: 0; }
+}
+@media (max-width: 400px) and (max-height: 440px) and (orientation: landscape) {
+  .gomoku-mobile-actions:has(> .gomoku-odds) .gomoku-actions button { gap: 2px; font-size: 13px; }
+  .gomoku-mobile-actions:has(> .gomoku-odds) .gomoku-actions button svg { display: none; }
 }

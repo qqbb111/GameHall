@@ -4,7 +4,8 @@ import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFo
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
-import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
+import { GomokuActions, GomokuLedger, GomokuOddsBar, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
+import { useRoomGomokuRates } from './useGomokuWinRate';
 import { GomokuMobileOptions } from './GomokuMobileOptions';
 import { resultMessage } from './room-result';
 import { SplendorGame } from './SplendorGame';
@@ -124,6 +125,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const review = useMemo(() => selected && gomoku && movePrefix(gomoku, selected.n) === selected.prefix
     ? gomokuPositionAt(gomoku, selected.n) : null, [gomoku, selected]);
   if (selected && !review) selectMove(null);
+  const shownPosition = review ?? gomoku;
+  const evaluation = useRoomGomokuRates(shownPosition, tableKey);
   const showingMessages = !gomokuMatch || tab === 'messages';
   const chatOpen = Boolean(gomokuMatch && narrowRoom && chatRoomId === room?.roomId);
   const latestPeerMessage = client.messages.findLast((message) => !(message.isMine ?? (message.seat === room?.mySeat)))?.messageId;
@@ -450,6 +453,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const clockNow = room.status === 'paused' ? anchorServerMs : Math.max(anchorServerMs ?? 0, gameClockNow);
   const remainingSeconds = gomoku?.phase === 'playing' && turnDeadline != null && clockNow != null
     ? Math.max(0, Math.ceil((turnDeadline - clockNow) / 1000)) : null;
+  const odds = shownPosition && <GomokuOddsBar {...evaluation} finished={shownPosition.phase === 'finished'} reviewMove={review?.moveCount} />;
   const undoActions = gomoku && !result && <GomokuActions state={gomoku} mySeat={room.mySeat}
     disabled={!canSubmitGameAction} onAction={submitRoomGameAction} resign={resign} mobile={narrowRoom} />;
   function playerRow(seat: number) {
@@ -545,7 +549,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 matchId: room.roomId, heading, result,
                 review: review ? { position: review, onReturn: returnLive } : null,
                 ...(narrowRoom && { mobile: { opponent: playerRow(1 - room.mySeat), self: playerRow(room.mySeat),
-                  actions: result ? <div className="gomoku-actions is-result">{resultAction}</div> : undoActions } }),
+                  actions: <>{odds}{result ? <div className="gomoku-actions is-result">{resultAction}</div> : undoActions}</> } }),
               }} state={game.view as GomokuState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'connect-four' && <ConnectFourGame state={game.view as ConnectFourState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'reversi' && <ReversiGame state={game.view as ReversiState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
@@ -563,6 +567,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           }}>
           {desktopTable && <section className="gomoku-desktop-players" aria-label="对局双方">
             <div className="gomoku-desktop-seats">{[gomoku.blackPlayer, 1 - gomoku.blackPlayer].map(playerRow)}</div>
+            {odds}
             {result ? <div className="gomoku-actions is-result">{resultAction}</div> : undoActions}
           </section>}
           {!gomokuMatch && room.status !== 'waiting' && (

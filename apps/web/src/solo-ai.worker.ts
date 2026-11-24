@@ -2,9 +2,10 @@
 import { connectFourDefinition, dotsAndBoxesDefinition, gomokuDefinition, reversiDefinition } from '@gamehall/game-core';
 import { chooseSoloMove, recommendSoloHint, type SoloAction, type SoloGameId, type SoloHint } from './solo-ai';
 import type { PracticeDifficulty } from './practice-difficulty';
+import type { GomokuRates } from './useGomokuWinRate';
 
 export type SoloWorkerRequest = { requestId: number; purpose: 'move' | 'hint'; gameId: SoloGameId; difficulty: PracticeDifficulty; stateJson: string };
-export type SoloWorkerResponse = { requestId: number; purpose?: 'evaluate'; winRate?: number | null; action?: SoloAction; hint?: SoloHint; status?: 'ready'; error?: string };
+export type SoloWorkerResponse = { requestId: number; purpose?: 'evaluate'; rates?: GomokuRates | null; action?: SoloAction; hint?: SoloHint; status?: 'ready'; error?: string };
 
 self.onmessage = (event: MessageEvent<SoloWorkerRequest>) => {
   const { requestId, purpose, gameId, difficulty, stateJson } = event.data;

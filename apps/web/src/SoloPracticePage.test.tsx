@@ -31,7 +31,8 @@ class FakeWorker extends EventTarget {
     this.onmessage?.({ data: { requestId: this.request!.requestId, ...response } } as MessageEvent<SoloWorkerResponse>);
   }
   evaluate(winRate: number | null, requestId = this.evaluation!.requestId) {
-    const message = new MessageEvent<SoloWorkerResponse>('message', { data: { requestId, purpose: 'evaluate', winRate } });
+    const rates = winRate === null ? null : { black: winRate, white: 1 - winRate, draw: 0 };
+    const message = new MessageEvent<SoloWorkerResponse>('message', { data: { requestId, purpose: 'evaluate', rates } });
     this.dispatchEvent(message);
     this.onmessage?.(message);
   }

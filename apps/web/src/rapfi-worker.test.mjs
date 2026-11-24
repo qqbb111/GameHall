@@ -23,7 +23,7 @@ function engineWorker() {
   context.importScripts = file => runInContext(readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
   context.importScripts('worker.js');
   let nextRequestId = 0;
-  return async (blackPlayer, sequence, purpose = 'move', difficulty = 'hell') => {
+  return async (blackPlayer, sequence, purpose = 'move', difficulty = 'hell', suffixFrom = 0) => {
     let state = createGomokuState(blackPlayer);
     const moves = sequence.map(([col, row]) => ({ row, col }));
     for (const move of moves) {
@@ -32,11 +32,14 @@ function engineWorker() {
       state = result.state;
     }
     const requestId = ++nextRequestId;
-    await context.onmessage({ data: { requestId, purpose, difficulty, stateJson: JSON.stringify(state), moves } });
+    await context.onmessage({ data: { requestId, purpose, difficulty, stateJson: JSON.stringify(state), moves: moves.slice(suffixFrom) } });
     if (purpose === 'evaluate') {
       const reply = replies.find(message => message.requestId === requestId);
-      expect(reply).toEqual({ requestId, purpose, winRate: expect.any(Number) });
-      return reply.winRate;
+      expect(reply).toEqual({ requestId, purpose, winRate: expect.any(Number),
+        rates: { black: expect.any(Number), white: expect.any(Number), draw: expect.any(Number) } });
+      expect(reply.winRate).toBe(blackPlayer === 0 ? reply.rates.black : reply.rates.white);
+      expect(reply.rates.black + reply.rates.white + reply.rates.draw).toBeCloseTo(1, 3);
+      return reply.rates;
     }
     expect(replies.at(-2)).toEqual({ requestId, status: 'ready' });
     if (purpose === 'hint') {
@@ -52,14 +55,18 @@ describe('bundled Rapfi freestyle engine', () => {
     const request = engineWorker();
     const [black, hint] = await Promise.all([request(0, [], 'evaluate'), request(0, [], 'hint')]);
     const white = await request(1, [], 'evaluate');
-    expect(black).toBeCloseTo(.7559, 2);
-    expect(white).toBeCloseTo(.0426, 2);
+    expect(black.black).toBeCloseTo(.7559, 2);
+    expect(black.white).toBeCloseTo(.0426, 2);
+    expect(black.draw).toBeCloseTo(.2015, 2);
+    expect(white).toEqual(black);
     expect(hint).toEqual({ type: 'place', row: 7, col: 7 });
-    expect(await request(0, [], 'evaluate')).toBe(black);
-    expect(await request(0, [[7, 7]], 'evaluate')).not.toBe(black);
+    expect(await request(0, [], 'evaluate')).toEqual(black);
+    expect(await request(0, [[7, 7]], 'evaluate')).not.toEqual(black);
     const openFour = [[4, 7], [1, 0], [5, 7], [8, 1], [6, 7], [5, 3], [7, 7]];
-    expect(await request(0, openFour, 'evaluate')).toBeGreaterThan(.99);
-    expect(await request(1, openFour, 'evaluate')).toBeLessThan(.01);
+    const attack = await request(0, openFour, 'evaluate');
+    expect(attack.black).toBeGreaterThan(.99);
+    expect((await request(1, openFour, 'evaluate')).white).toBeLessThan(.01);
+    expect(await request(0, openFour, 'evaluate', 'hell', openFour.length - 1)).toEqual(attack);
   });
   it('advises the human as black or white in every tier and can revisit an empty board', async () => {
     const choose = engineWorker();

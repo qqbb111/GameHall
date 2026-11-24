@@ -2,9 +2,48 @@ import { ArrowDown, Check, RotateCcw, Smile, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { GOMOKU_TURN_MS, type GomokuAction, type GomokuState } from '@gamehall/game-core';
 import type { RoomMemberView } from '@gamehall/protocol';
+import { formatGomokuRate, type GomokuRates } from './useGomokuWinRate';
 
 const turnSeconds = GOMOKU_TURN_MS / 1000;
 const urgentSeconds = 10;
+
+const oddsOrder = ['black', 'draw', 'white'] as const;
+
+function oddsLabels(rates: GomokuRates | null | undefined, finished: boolean) {
+  if (!rates) return ['—', '—', '—'];
+  if (finished || oddsOrder.some(side => rates[side] < .01 || rates[side] > .99)) {
+    return oddsOrder.map(side => formatGomokuRate(rates[side], finished));
+  }
+  // Distribute the remaining percentage points by largest remainder so the labels total 100.
+  const total = rates.black + rates.draw + rates.white;
+  const exact = oddsOrder.map(side => 100 * rates[side] / total);
+  const whole = exact.map(Math.floor);
+  const remaining = 100 - whole.reduce((sum, value) => sum + value, 0);
+  const fractions = exact.map((value, index) => ({ index, fraction: value - whole[index]! }));
+  for (const { index } of fractions.sort((a, b) => b.fraction - a.fraction).slice(0, remaining)) {
+    whole[index] = whole[index]! + 1;
+  }
+  return whole.map(value => `${value}%`);
+}
+
+export function GomokuOddsBar({ rates, finished, reviewMove, retry }: {
+  rates: GomokuRates | null | undefined; finished: boolean; reviewMove: number | undefined; retry: () => void;
+}) {
+  const title = reviewMove !== undefined ? `第 ${reviewMove} 手预计胜率` : finished ? '本局结果' : '预计胜率';
+  const [black, draw, white] = oddsLabels(rates, finished);
+  return <div className="gomoku-odds" role="group" aria-label={title} title={title} aria-busy={rates === undefined}>
+    <div className="gomoku-odds-labels">
+      <span>黑胜 <b>{black}</b></span>
+      {rates === null ? <button type="button" onClick={retry} aria-label="重试胜率评估">重试</button>
+        : <small>{rates ? `和棋 ${draw}` : '评估中'}</small>}
+      <span>白胜 <b>{white}</b></span>
+    </div>
+    <div className="gomoku-odds-track" aria-hidden="true">
+      {rates && oddsOrder.map(side =>
+        <i key={side} data-side={side} style={{ flexGrow: rates[side] }} />)}
+    </div>
+  </div>;
+}
 
 export function GomokuClock({ seconds, running }: { seconds: number; running: boolean }) {
   const urgent = running && seconds <= urgentSeconds;

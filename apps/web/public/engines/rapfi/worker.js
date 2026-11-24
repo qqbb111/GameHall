@@ -16,7 +16,7 @@ async function loadEngine() {
       if (move) bestMove = { type: 'place', col: Number(move[1]), row: Number(move[2]) };
       // The evaluator reports win, loss and draw separately, always from Black's perspective.
       const rates = /^MESSAGE Evaluator Eval\[Black\]: \S+ WR: ([\d.]+) LR: ([\d.]+) DR: ([\d.]+)$/.exec(output);
-      if (rates) winRates = { black: Number(rates[1]), white: Number(rates[2]) };
+      if (rates) winRates = { black: Number(rates[1]), white: Number(rates[2]), draw: Number(rates[3]) };
     },
   });
   engine.sendCommand('START 15');
@@ -26,12 +26,25 @@ async function loadEngine() {
   return engine;
 }
 
+// Older rooms retained the board and only the tail of the move list. Static NNUE
+// evaluation needs the occupied intersections and side to move, not the order of the opening.
+function boardSetup(state) {
+  const black = [], white = [];
+  state.board.forEach((stone, index) => {
+    if (stone !== null) (stone === state.blackPlayer ? black : white).push({ row: Math.floor(index / 15), col: index % 15 });
+  });
+  if (black.length + white.length !== state.moveCount || black.length !== Math.ceil(state.moveCount / 2)) throw new Error('Invalid board');
+  return Array.from({ length: state.moveCount }, (_, ply) => (ply % 2 ? white : black)[Math.floor(ply / 2)]);
+}
+
 self.onmessage = async ({ data }) => {
-  const { requestId, moves } = data;
+  const { requestId } = data;
   const evaluate = data.purpose === 'evaluate';
   if (evaluate) latestEvaluation = requestId;
   try {
     const state = JSON.parse(data.stateJson);
+    const recorded = data.moves ?? state.moves;
+    const moves = evaluate && recorded?.length !== state.moveCount ? boardSetup(state) : recorded;
     const isHint = data.purpose === 'hint';
     const canSearch = (isHint && state.turn === 0)
       || (data.purpose === 'move' && data.difficulty === 'hell' && state.turn === 1);
@@ -53,8 +66,8 @@ self.onmessage = async ({ data }) => {
       engine.sendCommand(['YXBOARD', ...entries, 'DONE'].join('\n'));
       engine.sendCommand('TRACESEARCH');
       const winRate = state.blackPlayer === 0 ? winRates?.black : winRates?.white;
-      if (!Number.isFinite(winRate) || winRate < 0 || winRate > 1) throw new Error('Missing evaluation');
-      self.postMessage({ requestId, purpose: 'evaluate', winRate });
+      if (!winRates || !Object.values(winRates).every(rate => Number.isFinite(rate) && rate >= 0 && rate <= 1)) throw new Error('Missing evaluation');
+      self.postMessage({ requestId, purpose: 'evaluate', winRate, rates: winRates });
       return;
     }
     self.postMessage({ requestId, status: 'ready' });
@@ -69,7 +82,7 @@ self.onmessage = async ({ data }) => {
     if (!bestMove || bestMove.row >= 15 || bestMove.col >= 15 || state.board[bestMove.row * 15 + bestMove.col] !== null) throw new Error('No legal move');
     self.postMessage(isHint ? { requestId, hint: { action: bestMove } } : { requestId, action: bestMove });
   } catch {
-    if (evaluate) self.postMessage({ requestId, purpose: 'evaluate', winRate: null });
+    if (evaluate) self.postMessage({ requestId, purpose: 'evaluate', winRate: null, rates: null });
     else self.postMessage({ requestId, error: '引擎未能完成这步，请重试。' });
   }
 };

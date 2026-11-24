@@ -565,6 +565,53 @@ describe('RoomPage result copy', () => {
     }
   });
 
+  it('双方胜率使用固定棋色，忽略时钟和悔棋申请，并跟随回看、返回实战及终局', () => {
+    class Engine extends EventTarget {
+      postMessage = vi.fn();
+      terminate = vi.fn();
+    }
+    const engine = new Engine();
+    vi.stubGlobal('Worker', class { constructor() { return engine; } });
+    try {
+      const client = playableClient('gomoku');
+      const first = applyGomokuAction(createGomokuRoomState(1, 1000), 1, { type: 'place', row: 7, col: 7 }, 1000);
+      if (!first.ok) throw Error(first.error.message);
+      const second = applyGomokuAction(first.state, 0, { type: 'place', row: 8, col: 7 }, 1100);
+      if (!second.ok) throw Error(second.error.message);
+      client.game = { ...client.game!, view: second.state };
+      const view = render(<RoomPage client={client} />);
+      const bar = (name = '预计胜率') => screen.getByRole('group', { name });
+      const respond = (requestId: number, black: number, draw: number, white: number) => act(() => {
+        engine.dispatchEvent(new MessageEvent('message', { data: { requestId, purpose: 'evaluate', rates: { black, draw, white } } }));
+      });
+      const request = () => engine.postMessage.mock.lastCall![0].requestId as number;
+      const liveRequest = request();
+      respond(liveRequest, .72, .21, .07);
+      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
+      client.room = { ...client.room!, mySeat: 1 };
+      client.game = { ...client.game!, version: 2, view: { ...second.state, deadlineAtMs: 9999, undoRequest: { requestedBy: 1, count: 2 } } };
+      view.rerender(<RoomPage client={client} />);
+      expect(engine.postMessage).toHaveBeenCalledTimes(1);
+      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
+      fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
+      fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
+      respond(liveRequest, .9, .05, .05);
+      expect(bar('第 1 手预计胜率')).toHaveAttribute('aria-busy', 'true');
+      respond(request(), .334, .333, .333);
+      expect(bar('第 1 手预计胜率')).toHaveTextContent('黑胜 34%和棋 33%白胜 33%');
+      fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+      respond(request(), .72, .21, .07);
+      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
+      client.room = { ...client.room!, status: 'finished' };
+      client.game = { ...client.game!, status: 'finished', view: { ...second.state, phase: 'finished', result: { type: 'win', winner: 0, reason: 'resign' } } };
+      view.rerender(<RoomPage client={client} />);
+      expect(bar('本局结果')).toHaveTextContent('黑胜 0%和棋 0%白胜 100%');
+      expect(engine.postMessage).toHaveBeenCalledTimes(3);
+      view.unmount();
+      expect(engine.terminate).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('历史棋面固定在所选前缀，对方落子时仍只读；回到实战或悔棋移除所选手后显示最新棋面', () => {
     const client = playableClient('gomoku');
     const initial = createGomokuRoomState(0, 1000);
