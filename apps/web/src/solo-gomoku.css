@@ -30,11 +30,11 @@
 .practice-seats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding-block: clamp(12px, 2.8vh, 34px) clamp(12px, 2vh, 24px); }
 .practice-seats .practice-seat { display: grid; grid-template: auto auto / minmax(0,1fr); justify-items: center; align-content: end; gap: 8px; min-height: 0; padding: 0; }
 .practice-bowl {
-  width: min(82%, clamp(66px, 12vh, 124px)); aspect-ratio: 1;
-  background: url('./assets/gomoku/stone-bowls.webp') left center / 200% 100% no-repeat;
+  width: min(82%, clamp(66px, 12vh, 124px)); height: auto; aspect-ratio: 1;
+  object-fit: cover; object-position: left center; pointer-events: none;
   filter: drop-shadow(0 4px 3px #13150f38);
 }
-.practice-bowl[data-color='white'] { background-position: right center; }
+.practice-bowl[data-color='white'] { object-position: right center; }
 .practice-seats .gomoku-player-name { position: relative; justify-content: center; gap: 6px; padding-bottom: 9px; }
 .practice-seats .gomoku-player-name strong { font-size: 17px; font-weight: 600; }
 .practice-seats [data-active] .gomoku-player-name::after {

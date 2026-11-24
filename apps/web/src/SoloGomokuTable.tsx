@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { createGomokuState, type GomokuState, type Player } from '@gamehall/game-core';
+import stoneBowls from './assets/gomoku/stone-bowls.webp';
 import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
 import { ThemeToggle } from './Theme';
@@ -43,7 +44,7 @@ function PracticeSeat({ state, seat, onTable, turnStatus, focusRef }: {
   const current = state.phase === 'playing' && state.turn === seat;
   const black = state.blackPlayer === seat;
   return <div className="gomoku-player practice-seat" data-active={current || undefined}>
-    {onTable ? <span className="practice-bowl" data-color={black ? 'black' : 'white'} aria-hidden="true" />
+    {onTable ? <img className="practice-bowl" src={stoneBowls} data-color={black ? 'black' : 'white'} width={320} height={320} alt="" draggable={false} />
       : <span className="gomoku-player-stone" aria-hidden="true"><i className={`turn-stone ${black ? 'black' : 'white'}`} /></span>}
     <span className="gomoku-player-name"><strong>{seat === 0 ? '你' : '电脑'}</strong><small>{black ? '黑方' : '白方'}</small></span>
     {!onTable && <strong className="practice-turn" role="status" tabIndex={current ? -1 : undefined} ref={current ? focusRef : undefined}>{current && turnStatus}</strong>}

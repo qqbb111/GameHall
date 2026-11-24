@@ -163,6 +163,7 @@ describe('local computer practice', () => {
   it('手机棋盘直接采用或取消提示，查看新局设置后保留棋盘和键盘入口', async () => {
     await start('gomoku');
     const grid = screen.getByRole('grid');
+    expect(screen.getByRole('main').querySelector('.practice-bowl')).toBeNull();
     const hint = screen.getByRole('button', { name: '提示一步' });
     expect(hint.closest('footer')).toContainElement(screen.getByRole('button', { name: '悔棋' }));
     fireEvent.click(hint);
@@ -198,7 +199,9 @@ describe('local computer practice', () => {
     const turn = within(players).getByRole('status');
     expect(turn).toHaveTextContent('轮到你');
     const seats = [...players.querySelectorAll('.practice-seat')];
-    expect(seats.map(seat => seat.querySelector('.practice-bowl')?.getAttribute('data-color'))).toEqual(['black', 'white']);
+    const bowls = seats.map(seat => seat.querySelector('img.practice-bowl'));
+    expect(bowls.map(bowl => bowl?.getAttribute('data-color'))).toEqual(['black', 'white']);
+    for (const bowl of bowls) expect(bowl).toHaveAttribute('src', expect.stringMatching(/^\/src\/assets\/gomoku\/stone-bowls\.webp$/));
     expect(rail).toContainElement(screen.getByRole('button', { name: '悔棋' }));
     const colors = screen.getByRole('group', { name: '你的执子' });
     expect(rail).toContainElement(colors);
