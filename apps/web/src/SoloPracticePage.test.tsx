@@ -194,6 +194,11 @@ describe('local computer practice', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     await start('gomoku');
     const rail = screen.getByRole('complementary');
+    const players = within(rail).getByRole('region', { name: '对局双方' });
+    const turn = within(players).getByRole('status');
+    expect(turn).toHaveTextContent('轮到你');
+    const seats = [...players.querySelectorAll('.practice-seat')];
+    expect(seats.map(seat => seat.querySelector('.practice-bowl')?.getAttribute('data-color'))).toEqual(['black', 'white']);
     expect(rail).toContainElement(screen.getByRole('button', { name: '悔棋' }));
     const colors = screen.getByRole('group', { name: '你的执子' });
     expect(rail).toContainElement(colors);
@@ -204,10 +209,12 @@ describe('local computer practice', () => {
     expect(white).toBeChecked();
     expect(screen.getByText('下一局应用')).toBeVisible();
     expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('黑方');
+    expect(seats[0]?.querySelector('.practice-bowl')).toHaveAttribute('data-color', 'black');
     fireEvent.click(black);
     expect(screen.queryByText('下一局应用')).toBeNull();
     expect(screen.getByText('你').closest('.practice-seat')).toHaveAttribute('data-active');
     fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    expect(turn).toHaveTextContent('电脑正在思考');
     expect(screen.getByText('电脑').closest('.practice-seat')).toHaveAttribute('data-active');
     expect(screen.getByText('你').closest('.practice-seat')).not.toHaveAttribute('data-active');
     expect(screen.queryByRole('timer')).not.toBeInTheDocument();

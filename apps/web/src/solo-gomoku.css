@@ -17,19 +17,45 @@
 .practice-board-mode { color: var(--table-muted); font: 600 20px/1.25 var(--font-heading); }
 .practice-table-rail {
   grid-column: var(--rail-start) / -1; min-width: 0; min-height: 0;
-  padding: clamp(20px, 3vh, 36px) var(--rail-pad, 20px);
-  border-inline-start: 1px solid var(--line); background: var(--surface);
+  container: practice-rail / inline-size;
+  padding: clamp(20px, 3.5vh, 40px) var(--rail-pad, 20px);
+  border-inline-start: 1px solid var(--line);
+  background: radial-gradient(ellipse 100% 45% at 48% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent), var(--surface);
 }
 .practice-table-rail h2 { margin: 0 0 16px; font: 650 21px/1.35 var(--font-heading); }
-.practice-players { margin-bottom: 24px; border-bottom: 1px solid var(--line); }
-.practice-hint-space { min-height: 54px; }
+.practice-players { margin-bottom: clamp(18px, 3vh, 36px); border-bottom: 1px solid var(--line); }
+.practice-duel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-height: 29px; }
+.practice-table-rail .practice-duel-heading h2 { margin: 0; font-size: 23px; letter-spacing: .035em; }
+.practice-duel-heading .practice-turn { font-weight: 500; white-space: nowrap; }
+.practice-seats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding-block: clamp(12px, 2.8vh, 34px) clamp(12px, 2vh, 24px); }
+.practice-seats .practice-seat { display: grid; grid-template: auto auto / minmax(0,1fr); justify-items: center; align-content: end; gap: 8px; min-height: 0; padding: 0; }
+.practice-bowl {
+  width: min(82%, clamp(66px, 12vh, 124px)); aspect-ratio: 1;
+  background: url('./assets/gomoku/stone-bowls.webp') left center / 200% 100% no-repeat;
+  filter: drop-shadow(0 4px 3px #13150f38);
+}
+.practice-bowl[data-color='white'] { background-position: right center; }
+.practice-seats .gomoku-player-name { position: relative; justify-content: center; gap: 6px; padding-bottom: 9px; }
+.practice-seats .gomoku-player-name strong { font-size: 17px; font-weight: 600; }
+.practice-seats [data-active] .gomoku-player-name::after {
+  content: ''; position: absolute; inset: auto 0 0; margin: auto; width: 20px; height: 2px; background: var(--accent);
+}
+.practice-hint-space { min-height: 48px; }
+@container practice-rail (max-width: 310px) {
+  .practice-hint-space { min-height: 68px; }
+}
+@container practice-rail (max-width: 225px) {
+  .practice-table-rail .practice-duel-heading h2 { font-size: 18px; white-space: nowrap; }
+  .practice-hint-space { min-height: 88px; }
+}
 .practice-seat { padding-inline: 5px; }
 .practice-seat[data-active] .gomoku-player-stone { border-radius: 50%; outline: 3px solid var(--accent); outline-offset: 3px; }
 .practice-turn { color: var(--turn-ink); font-size: 14px; font-weight: 550; }
-.practice-players .gomoku-actions { border-block-start: 1px solid var(--line); padding-top: 6px; }
+.practice-players .gomoku-actions { margin: 0; border-block-start: 1px solid var(--line); }
+.practice-players .gomoku-actions button { min-height: 44px; }
 .solo-gomoku .gomoku-actions button:disabled { opacity: .52; }
 .practice-opening-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
-.practice-table-rail .practice-opening-heading h2 { margin: 0; }
+.practice-table-rail .practice-opening-heading h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .025em; }
 .practice-opening-heading [role='status'] { color: var(--muted); font-size: 13px; }
 .practice-preferences fieldset { position: relative; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .practice-color-pair, .practice-difficulty-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -37,30 +63,34 @@
 .practice-preferences label:hover { background: var(--hover-wash); }
 .practice-preferences input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .practice-preferences label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-.practice-color-pair { padding-block: 6px 10px; }
+.practice-color-pair { padding-block: 8px 14px; }
 .practice-color-pair label { padding: 4px; }
 .practice-stone-sample {
   flex: none; display: grid; place-items: center; width: 44px; height: 44px;
   background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 1px no-repeat,
     linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat;
 }
-.practice-stone-sample .turn-stone { width: 27px; height: 27px; box-shadow: inset 0 0 0 1px #645a482e, 0 2px 3px #161a1440; }
-.practice-color-pair input:checked + .practice-stone-sample .turn-stone { outline: 2px solid var(--accent); outline-offset: 3px; }
+.practice-stone-sample .turn-stone { display: grid; place-items: center; width: 25px; height: 25px; box-shadow: inset 0 0 0 1px #93826969, 0 2px 3px #161a1440; }
+.practice-stone-sample svg { visibility: hidden; color: #fff6de; }
+.practice-stone-sample .white svg { color: #345143; }
+.practice-color-pair input:checked + .practice-stone-sample svg { visibility: visible; }
 .practice-color-caption { display: grid; gap: 2px; line-height: 1.3; white-space: nowrap; }
 .practice-color-caption strong { font-size: 16px; font-weight: 600; }
 .practice-color-caption small { color: var(--muted); font-size: 13px; }
 .practice-difficulty legend {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 0;
   color: var(--muted); font-size: 13px; line-height: 18px;
 }
-.practice-difficulty legend::before, .practice-difficulty legend::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.practice-difficulty legend::before, .practice-difficulty legend::after { content: ''; width: 24px; height: 1px; background: var(--line); }
 .practice-difficulty-pair label { color: var(--muted); }
 .practice-level-name { position: relative; }
 .practice-level-name svg { position: absolute; top: 50%; inset-inline-end: calc(100% + 5px); transform: translateY(-50%); visibility: hidden; }
 .practice-difficulty-pair label:has(:checked) { color: var(--ink); font-weight: 650; }
 .practice-difficulty-pair input:checked + .practice-level-name svg { visibility: visible; color: var(--turn-ink); }
-.practice-settings-footer { margin-top: 10px; }
+.practice-settings-footer { margin-top: 12px; }
 .practice-settings-footer > button { width: 100%; min-height: 44px; }
+.practice-settings-footer > button:not(.is-primary) { color: var(--ink); border-color: var(--line); background: transparent; font-weight: 550; }
+.practice-settings-footer > button:not(.is-primary):hover { background: var(--hover-wash); border-color: var(--line-strong); }
 .practice-preferences p, .practice-save-status { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 12px 0; }
 .practice-board-feedback { display: flex; align-items: center; gap: 4px; min-height: 44px; color: var(--turn-ink); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .practice-board-feedback > span { flex: 1; }
@@ -79,6 +109,14 @@
 .practice-storage > button { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding-inline: 14px; border: 0; background: transparent; color: var(--warning); }
 .practice-storage > div { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 4px; }
 .practice-storage :is(.solo-conflict, .solo-save-note) { margin: 0; border: 0; background: transparent; }
+@media (min-width: 701px) {
+  .solo-gomoku .practice-table-layout > .room-main {
+    background: radial-gradient(ellipse at 42% 31%, var(--table-light), transparent 72%),
+      radial-gradient(ellipse at 100% 90%, #151b1410, transparent 58%),
+      repeating-linear-gradient(6deg, var(--table-thread) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(94deg, var(--table-cross-thread) 0 1px, transparent 1px 3px), var(--table);
+  }
+}
 @media (max-width: 700px) {
   .practice-table-header { padding-inline: max(12px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right)); }
   .practice-table-brand { gap: 7px; }
@@ -101,11 +139,9 @@
 @media (max-height: 800px) {
   .practice-table-rail { padding-block: 14px max(14px, env(safe-area-inset-bottom)); }
   .practice-table-rail h2 { margin-bottom: 8px; }
-  .practice-players { margin-bottom: 14px; }
-  .practice-players .practice-seat { min-height: 46px; }
-  .practice-players .gomoku-actions { margin-top: 6px; }
-  .practice-hint-space { min-height: 48px; }
-  .practice-opening-heading, .practice-settings-footer { margin-block: 8px; }
+  .practice-players { margin-bottom: 12px; }
+  .practice-seats { padding-block: 6px 8px; }
+  .practice-opening-heading, .practice-settings-footer { margin-block: 6px; }
   .practice-preferences p, .practice-save-status { margin-block: 6px; }
 }
 @media (min-width: 701px) and (max-height: 640px) {
@@ -120,6 +156,11 @@
   .practice-color-pair label { padding-block: 0; }
   .practice-preferences p, .practice-save-status { margin-block: 2px; }
   .practice-settings-tools { padding-top: 2px; margin-top: 4px; }
+  .practice-seats { padding-block: 4px; }
+  .practice-seats .practice-seat { gap: 2px; }
+  .practice-seats .practice-bowl { width: 42px; }
+  .practice-seats .gomoku-player-name { padding-bottom: 4px; }
+  .practice-hint-space { min-height: 0; }
 }
 @media (max-width: 700px) and (max-height: 340px) {
   .practice-table-header:has([aria-controls='practice-table-options'][aria-expanded='true']) .practice-kind { display: none; }
@@ -128,8 +169,12 @@
   .practice-save-status { margin-block: 0; line-height: 1.4; }
 }
 @media (min-width: 701px) and (max-height: 340px) {
-  .practice-players h2 { display: none; }
-  .practice-players .practice-seat { min-height: 40px; }
+  .practice-duel-heading { min-height: 20px; }
+  .practice-table-rail .practice-duel-heading h2 { font-size: 16px; }
+  .practice-seats .practice-seat { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .practice-seats .practice-bowl { width: 34px; }
+  .practice-seats .gomoku-player-name { gap: 3px; }
+  .practice-seats .gomoku-player-name strong { font-size: 14px; }
 }
 @media (max-width: 700px) and (max-height: 440px) and (orientation: landscape) {
   .solo-gomoku .gomoku-board-space { grid-template: minmax(0,1fr) / minmax(0,1fr) auto minmax(0,1fr); }

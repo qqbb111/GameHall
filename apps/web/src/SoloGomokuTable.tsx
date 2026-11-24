@@ -20,7 +20,7 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
       <div className="practice-color-pair">
         {(['human', 'computer'] as const).map(side => <label key={side}>
           <input type="radio" name="practice-starter" checked={starter === side} onChange={() => onStarter(side)} />
-          <span className="practice-stone-sample" aria-hidden="true"><i className={`turn-stone ${side === 'human' ? 'black' : 'white'}`} /></span>
+          <span className="practice-stone-sample" aria-hidden="true"><i className={`turn-stone ${side === 'human' ? 'black' : 'white'}`}><Check size={13} strokeWidth={2.6} /></i></span>
           <span className="practice-color-caption"><strong>{side === 'human' ? '执黑' : '执白'}</strong> <small>{side === 'human' ? '先手' : '后手'}</small></span>
         </label>)}
       </div>
@@ -37,14 +37,16 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
   </>;
 }
 
-function PracticeSeat({ state, seat, turnStatus, focusRef }: {
-  state: GomokuState; seat: Player; turnStatus: string; focusRef: Ref<HTMLElement>;
+function PracticeSeat({ state, seat, onTable, turnStatus, focusRef }: {
+  state: GomokuState; seat: Player; onTable: boolean; turnStatus: string; focusRef: Ref<HTMLElement>;
 }) {
   const current = state.phase === 'playing' && state.turn === seat;
+  const black = state.blackPlayer === seat;
   return <div className="gomoku-player practice-seat" data-active={current || undefined}>
-    <span className="gomoku-player-stone" aria-hidden="true"><i className={`turn-stone ${state.blackPlayer === seat ? 'black' : 'white'}`} /></span>
-    <span className="gomoku-player-name"><strong>{seat === 0 ? '你' : '电脑'}</strong><small>{state.blackPlayer === seat ? '黑方' : '白方'}</small></span>
-    <strong className="practice-turn" role="status" tabIndex={current ? -1 : undefined} ref={current ? focusRef : undefined}>{current && turnStatus}</strong>
+    {onTable ? <span className="practice-bowl" data-color={black ? 'black' : 'white'} aria-hidden="true" />
+      : <span className="gomoku-player-stone" aria-hidden="true"><i className={`turn-stone ${black ? 'black' : 'white'}`} /></span>}
+    <span className="gomoku-player-name"><strong>{seat === 0 ? '你' : '电脑'}</strong><small>{black ? '黑方' : '白方'}</small></span>
+    {!onTable && <strong className="practice-turn" role="status" tabIndex={current ? -1 : undefined} ref={current ? focusRef : undefined}>{current && turnStatus}</strong>}
   </div>;
 }
 
@@ -68,7 +70,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
   const settingsCoverBoard = narrow && showSettings;
   const utilitiesInHeader = !narrow || !state || (shortPhone && showSettings);
   const back = recoveredRoom ? '返回对局' : '返回大厅';
-  const seat = (player: Player) => state && <PracticeSeat state={state} seat={player} turnStatus={turnStatus} focusRef={playStatusRef} />;
+  const seat = (player: Player) => state && <PracticeSeat state={state} seat={player} onTable={!narrow} turnStatus={turnStatus} focusRef={playStatusRef} />;
   const last = state?.lastMove;
   const hintFeedback = feedback && <div className="practice-board-feedback">{feedback}</div>;
   const result = state?.result?.type === 'win' ? `${state.result.winner === state.blackPlayer ? '黑' : '白'}方连成五子` : '棋盘已满';
@@ -106,7 +108,10 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
       </div>
       <aside className="practice-table-rail" hidden={narrow && !showSettings}>
         {state && !narrow && <section className="practice-players" aria-label="对局双方" hidden={shortDesktop && options}>
-          <h2>对局双方</h2>{seat(0)}{seat(1)}
+          <div className="practice-duel-heading"><h2>对局双方</h2>
+            {state.phase === 'playing' && <strong className="practice-turn" role="status" tabIndex={-1} ref={playStatusRef}>{turnStatus}</strong>}
+          </div>
+          <div className="practice-seats">{seat(0)}{seat(1)}</div>
           {actions}<div className="practice-hint-space">{hintFeedback}</div>
         </section>}
         <section id="practice-table-options" className="practice-preferences" hidden={!showSettings}>
