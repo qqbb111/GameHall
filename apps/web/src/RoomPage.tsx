@@ -113,7 +113,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   }, []);
   const newestMessageId = client.messages.at(-1)?.messageId;
   const [expandRoomNotes] = useState(() => window.innerWidth >= 960);
-  const narrowRoom = useMediaQuery('(max-width: 700px)');
+  const narrowWindow = useMediaQuery('(max-width: 700px)');
+  const shortWindow = useMediaQuery('(max-height: 300px)');
+  const narrowRoom = narrowWindow || shortWindow;
   const [chatRoomId, setChatRoomId] = useState<string | null>(null);
   const gomokuMatch = room?.gameId === 'gomoku' && room.status !== 'waiting' && game?.gameId === 'gomoku';
   const gomoku = gomokuMatch ? game.view as GomokuState : null;
@@ -493,7 +495,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const mobileResign = mobileMatch && confirmAction === 'resign';
 
   return (
-    <div className={`room-shell room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : ''}`}>
+    <div className={`room-shell room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : ''}`} data-mobile={mobileMatch || undefined}>
       <header className="room-topbar">
         {mobileMatch ? <>
           <div className="gomoku-mobile-brand"><span className="brand-mark" aria-hidden="true"><span /></span>{heading}</div>

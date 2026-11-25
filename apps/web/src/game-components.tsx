@@ -160,6 +160,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
     setObserved({ matchId, sawPlay: playing });
   }
   const outcome = state.result?.type === 'win' ? (state.result.winner === mySeat ? 'win' : 'loss') : state.result?.type;
+  const verdict = outcome === 'win' ? '你赢了' : outcome === 'loss' ? `${opponentLabel}获胜` : '和棋';
   const myColor = state.blackPlayer === mySeat ? '黑方' : '白方';
   const turnLabel = onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你落子' : `等待${opponentLabel}落子`);
   const review = table?.review;
@@ -173,7 +174,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
     {review ? <span>正在回看第 {review.position.moveCount} 手</span> : outcome ? <>
       <h2 className="gomoku-verdict-title">
         {outcome === 'win' && <VictoryLaurel />}
-        {outcome === 'win' ? '你赢了' : outcome === 'loss' ? `${opponentLabel}获胜` : '和棋'}
+        {verdict}
         {outcome === 'win' && <VictoryLaurel />}
       </h2>
       <p>{table?.result}</p>
@@ -190,6 +191,10 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
       {table ? <>
         {!mobile && <div className="surface-title room-heading">
           {reviewHeading ?? <>{table.heading}{moves}</>}
+        </div>}
+        {mobile && table.matchId && <div className="gomoku-space-notice">
+          <strong>{review ? `回看第 ${review.position.moveCount} 手` : outcome ? verdict : turnLabel}</strong>
+          <span>放大窗口或还原页面比例，即可查看棋盘</span>
         </div>}
         <div className="gomoku-board-space">
           {mobile ? <div className="gomoku-mobile-band">{mobile.opponent}</div> : status}

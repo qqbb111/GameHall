@@ -540,10 +540,10 @@ describe('RoomPage result copy', () => {
     expect(screen.getByRole('timer')).toHaveAttribute('title', '行棋计时已暂停');
   });
 
-  it('拖动窗口跨过窄屏断点时仍使用本手剩余时间', () => {
+  it.each(['(max-width: 700px)', '(max-height: 300px)'])('跨过 %s 断点保留本手剩余时间与棋盘操作', (breakpoint) => {
     vi.useFakeTimers();
     const media = Object.assign(new EventTarget(), { matches: false });
-    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 700px)' ? media : new EventTarget());
+    vi.stubGlobal('matchMedia', (query: string) => query === breakpoint ? media : new EventTarget());
     try {
       const client = playableClient('gomoku');
       client.game = { ...client.game!, view: createGomokuRoomState(0, 1000) };
@@ -554,8 +554,11 @@ describe('RoomPage result copy', () => {
       expect(screen.getByRole('timer')).toHaveTextContent('00:08');
       act(() => { media.matches = true; media.dispatchEvent(new Event('change')); });
       expect(screen.getByRole('timer')).toHaveTextContent('00:08');
+      expect(screen.getByRole('button', { name: '房间消息' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '认输' })).toBeEnabled();
       act(() => vi.advanceTimersByTime(2_000));
       act(() => { media.matches = false; media.dispatchEvent(new Event('change')); });
+      expect(container.querySelector('.room-shell')).not.toHaveAttribute('data-mobile');
       expect(screen.getByRole('timer')).toHaveTextContent('00:06');
       expect(screen.getByRole('timer')).toHaveAttribute('data-urgent');
       expect(container.querySelector('.gomoku-ring-remaining')).toHaveAttribute('stroke-dasharray', '6 120');

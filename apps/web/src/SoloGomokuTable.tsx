@@ -78,7 +78,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
     setSettingsRound(null);
     settingsButton.current?.focus({ preventScroll: true });
   }
-  return <main className="gomoku-room solo-gomoku" ref={shellRef} onKeyDown={event => {
+  return <main className="gomoku-room solo-gomoku" data-mobile={narrow || undefined} ref={shellRef} onKeyDown={event => {
     if (event.key === 'Escape' && separateSettings && options && !(event.target as HTMLElement).closest('dialog')) {
       event.stopPropagation();
       closeOptions();
