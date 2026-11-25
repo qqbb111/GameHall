@@ -22,6 +22,25 @@ export function App() {
   const homeFriendEntry = useRef<{ origin: string; top: number } | null>(null);
 
   useEffect(() => {
+    // Native dialogs can focus their first control during a tap, before the click finishes.
+    const root = document.documentElement;
+    const pointer = () => root.setAttribute('data-pointer-input', '');
+    const keyboard = (event: KeyboardEvent) => {
+      if (!event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey &&
+          (event.key.startsWith('Arrow') || ['Tab', 'Enter', ' ', 'Escape', 'Home', 'End'].includes(event.key))) {
+        root.removeAttribute('data-pointer-input');
+      }
+    };
+    document.addEventListener('pointerdown', pointer, true);
+    document.addEventListener('keydown', keyboard, true);
+    return () => {
+      document.removeEventListener('pointerdown', pointer, true);
+      document.removeEventListener('keydown', keyboard, true);
+      root.removeAttribute('data-pointer-input');
+    };
+  }, []);
+
+  useEffect(() => {
     const onPopState = () => setPracticeRoute((current) => ({ gameId: practiceFromSearch(window.location.search), source: 'pop', revision: current.revision + 1 }));
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);

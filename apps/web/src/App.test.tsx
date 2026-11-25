@@ -28,6 +28,24 @@ vi.mock('./LightsOutPracticePage', () => ({ LightsOutPracticePage: ({ onExit }: 
 import { App } from './App';
 
 describe('App nickname persistence', () => {
+  it('触摸打开控件后，Tab 与方向键可以重新启用键盘焦点提示', () => {
+    mocks.useClient.mockReturnValue({ loading: false, room: null } as unknown as GameHallClient);
+    const { unmount } = render(<App />);
+    const root = document.documentElement;
+    const button = screen.getByRole('button', { name: '创建五子棋房间' });
+    fireEvent.pointerDown(button, { pointerType: 'touch' });
+    expect(root).toHaveAttribute('data-pointer-input');
+    fireEvent.keyDown(button, { key: 'Enter', isComposing: true });
+    expect(root).toHaveAttribute('data-pointer-input');
+    fireEvent.keyDown(button, { key: 'Tab' });
+    expect(root).not.toHaveAttribute('data-pointer-input');
+    fireEvent.pointerDown(button);
+    fireEvent.keyDown(button, { key: 'ArrowRight' });
+    expect(root).not.toHaveAttribute('data-pointer-input');
+    fireEvent.pointerDown(button);
+    unmount();
+    expect(root).not.toHaveAttribute('data-pointer-input');
+  });
   afterEach(() => {
     window.localStorage.clear();
     mocks.useClient.mockReset();

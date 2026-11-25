@@ -353,7 +353,7 @@ body:has(.gomoku-room) { min-height: 0; }
   :root[data-theme='classic'] .gomoku-room { --table: #1b3b31; --surface: #112d26; --presence: #92bb98; }
   .gomoku-room:has(> .pause-banner) { grid-template-rows: var(--top-height) auto minmax(0, 1fr); }
   .gomoku-room .room-topbar { display: flex; justify-content: space-between; min-height: 0; padding: 0 max(8px, env(safe-area-inset-right)) 0 max(17px, env(safe-area-inset-left)); background: var(--surface); }
-  .gomoku-room button { -webkit-tap-highlight-color: color-mix(in srgb, var(--ink) 10%, transparent); }
+  .gomoku-room button { -webkit-tap-highlight-color: transparent; }
   .gomoku-mobile-brand, .gomoku-mobile-tools { display: flex; align-items: center; }
   .gomoku-mobile-brand { gap: 9px; }
   .gomoku-mobile-brand .brand-mark { width: 23px; height: 23px; }
@@ -368,7 +368,7 @@ body:has(.gomoku-room) { min-height: 0; }
   }
   .gomoku-chat-switch:active { color: var(--turn-ink); }
   .gomoku-chat-switch:focus-visible { outline: none; }
-  .gomoku-chat-switch:focus-visible span { text-decoration: underline 2px; text-underline-offset: 5px; }
+  :root:not([data-pointer-input]) .gomoku-chat-switch:focus-visible span { text-decoration: underline 2px; text-underline-offset: 5px; }
   .gomoku-options-trigger { width: 44px; position: relative; }
   .gomoku-options-trigger::before { content: ''; position: absolute; left: 0; width: 1px; height: 16px; background: var(--line); }
   .gomoku-room .room-layout { grid-template-columns: minmax(0, 1fr); }

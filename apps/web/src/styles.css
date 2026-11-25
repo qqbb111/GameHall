@@ -95,6 +95,26 @@ button, input, select, textarea { font: inherit; }
 button, summary { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .58; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 700px), (any-pointer: coarse) {
+  :where(button, summary, nav a, .brand, label, [role='tab'],
+    :is(.site-shell, .room-shell, .practice-shell, .gomoku-room, .ui-dialog) :is(h1, h2, h3, h4),
+    .player-card, .connection-badge, .invite-code small, .room-result-wait, .room-message time,
+    .gomoku-player, .gomoku-verdict, .gomoku-moves, .gomoku-last-coordinate, .gomoku-odds-labels,
+    .gomoku-record-foot, .gomoku-record-empty, .message-empty, .near-limit, .practice-kind, .practice-move-note) {
+    -webkit-user-select: none; user-select: none;
+  }
+  :where(input:not([type='radio']):not([type='checkbox']), textarea, [contenteditable='true'],
+    .invite-code strong, .room-message p, .game-guide-content p) {
+    -webkit-user-select: text; user-select: text;
+  }
+  :root[data-pointer-input] :is(button, a, summary, input, textarea, select, dialog, [tabindex], [role='dialog'], [role='alertdialog']):focus,
+  :root[data-pointer-input] :is(.practice-preferences label, .catalog-search):focus-within {
+    outline: none;
+  }
+  :root:not([data-pointer-input]) .ui-button.is-quiet:focus-visible {
+    outline: none; box-shadow: inset 0 -2px var(--accent);
+  }
+}
 h1, h2, h3, h4 { font-family: var(--font-heading); }
 .sr-only { width: 1px; height: 1px; position: absolute; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 [hidden] { display: none !important; }
@@ -142,13 +162,16 @@ h1, h2, h3, h4 { font-family: var(--font-heading); }
   font-weight: 650;
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
-.ui-button:hover:not(:disabled) { border-color: var(--primary); background: var(--surface-green); }
 .ui-button.is-primary { border-color: var(--primary); color: var(--on-primary); background: var(--primary); }
-.ui-button.is-primary:hover:not(:disabled) { border-color: var(--primary-hover); background: var(--primary-hover); }
 .ui-button.is-quiet { border-color: transparent; background: transparent; color: var(--muted); }
-.ui-button.is-quiet:hover:not(:disabled) { color: var(--ink); background: var(--surface-soft); }
 .ui-button.is-danger { border-color: var(--danger); color: var(--on-danger); background: var(--danger); }
-.ui-button.is-danger:hover:not(:disabled) { background: var(--danger-hover); }
+@media (hover: hover) {
+  .ui-button:hover:not(:disabled) { border-color: var(--primary); background: var(--surface-green); }
+  .ui-button.is-primary:hover:not(:disabled) { border-color: var(--primary-hover); background: var(--primary-hover); }
+  .ui-button.is-quiet:hover:not(:disabled) { border-color: transparent; color: var(--ink); background: var(--surface-soft); }
+  .ui-button.is-danger:hover:not(:disabled) { background: var(--danger-hover); }
+}
+.ui-button.is-quiet:active:not(:disabled) { color: var(--ink); background: var(--surface-soft); }
 .theme-toggle { flex: none; min-width: 44px; padding-inline: 0; }
 .theme-toggle.has-label { padding-inline: var(--space-2); }
 .game-guide-trigger { flex: none; width: 44px; padding-inline: 0; }
