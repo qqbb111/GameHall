@@ -337,6 +337,15 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-actions button, .gomoku-room .gomoku-actions .room-top-action { height: 34px; }
 }
 @media (max-width: 700px) {
+  html:has(.room-shell.gomoku-room), body:has(.room-shell.gomoku-room) {
+    overflow: hidden; overscroll-behavior: none; background: var(--surface);
+  }
+  .room-shell.gomoku-room { position: fixed; inset: 0; width: 100%; min-height: 0; }
+  .room-shell.gomoku-room .room-main { isolation: isolate; }
+  .room-shell.gomoku-room .room-main[aria-hidden='true'] { visibility: hidden; }
+  .room-shell.gomoku-room .room-layout[data-chat-open] { background: var(--surface); }
+  .room-shell.gomoku-room :is(.room-topbar, .room-main, .gomoku-tabs, .gomoku-record-foot) { touch-action: pinch-zoom; }
+  .room-shell.gomoku-room :is(.message-list, .gomoku-ledger) { overscroll-behavior: none; }
   .gomoku-room {
     --top-height: 58px; --presence: #557657; --table: #e9e6d9; --surface: #faf7ee;
     grid-template-rows: var(--top-height) minmax(0, 1fr);

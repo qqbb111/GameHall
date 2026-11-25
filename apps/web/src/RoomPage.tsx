@@ -151,10 +151,16 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     // A soft keyboard can resize only the visual viewport in either layout.
     // Constrain the chat independently so the board keeps its geometry.
     const fitChat = () => {
+      if (viewport.scale !== 1 || Math.abs(viewport.height - window.innerHeight) < 1) {
+        sidebar.style.removeProperty('--chat-inset');
+        sidebar.style.removeProperty('--chat-height');
+        return;
+      }
       const origin = sidebar.offsetParent?.getBoundingClientRect().top ?? 0;
-      const top = Math.max(origin, viewport.offsetTop);
+      const offset = Math.max(0, Math.min(viewport.offsetTop, window.innerHeight - viewport.height));
+      const top = Math.max(origin, offset);
       sidebar.style.setProperty('--chat-inset', Math.max(0, top - origin) + 'px');
-      sidebar.style.setProperty('--chat-height', Math.max(0, viewport.height + viewport.offsetTop - top) + 'px');
+      sidebar.style.setProperty('--chat-height', Math.max(0, viewport.height + offset - top) + 'px');
     };
     fitChat();
     const layout = sidebar.offsetParent;
@@ -162,10 +168,12 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     if (layout) observer.observe(layout);
     viewport.addEventListener('resize', fitChat);
     viewport.addEventListener('scroll', fitChat);
+    window.addEventListener('resize', fitChat);
     return () => {
       observer.disconnect();
       viewport.removeEventListener('resize', fitChat);
       viewport.removeEventListener('scroll', fitChat);
+      window.removeEventListener('resize', fitChat);
       sidebar.style.removeProperty('--chat-inset');
       sidebar.style.removeProperty('--chat-height');
     };
@@ -249,7 +257,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     if (confirmAction && pending) confirmDialogRef.current?.focus();
   }, [confirmAction, pending]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = messageListRef.current;
     if (list && showingMessages) list.scrollTop = followMessagesRef.current ? list.scrollHeight : historyScrollTop.current;
   }, [client.messages.length, newestMessageId, room?.roomId, chatOpen, showingMessages]);
@@ -522,7 +530,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
 
       {gomokuMatch && pauseBanner}
       <main className="room-layout" data-chat-open={chatOpen || undefined}>
-        <section className="room-main" inert={chatOpen}>
+        <section className="room-main" inert={chatOpen} aria-hidden={chatOpen || undefined}>
           {!gomokuMatch && <div className="room-heading">{heading}{invite}</div>}
 
           {!gomokuMatch && pauseBanner}

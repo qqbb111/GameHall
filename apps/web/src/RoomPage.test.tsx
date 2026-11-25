@@ -688,6 +688,7 @@ describe('RoomPage result copy', () => {
       const close = screen.getByRole('button', { name: '返回棋盘' });
       expect(close).toHaveFocus();
       expect(board.closest('.room-main')).toHaveAttribute('inert');
+      expect(board.closest('.room-main')).toHaveAttribute('aria-hidden', 'true');
       const field = screen.getByLabelText('发一条消息');
       expect(field.closest('details')).toBeNull();
       fireEvent.change(field, { target: { value: '这一步我再想想' } });
@@ -698,6 +699,7 @@ describe('RoomPage result copy', () => {
       expect(open).toHaveFocus();
       expect(open).not.toHaveAccessibleDescription('有未读消息');
       expect(screen.getByRole('grid')).toBe(board);
+      expect(board.closest('.room-main')).not.toHaveAttribute('aria-hidden');
       expect(board.closest('.room-main')).not.toHaveAttribute('inert');
       client.messages = [...client.messages, { ...client.messages[0]!, messageId: 'next' }];
       rerender(<RoomPage client={client} />);
