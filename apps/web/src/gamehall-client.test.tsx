@@ -266,6 +266,30 @@ describe('useGameHallClient connection recovery', () => {
     expect(result.current.room).toBeNull();
   });
 
+  it('五子棋实时预览忽略历史和自己的消息，重发去重，到期后聊天仍然完整', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionResponse('ABC234')));
+    const { result } = renderHook(() => useGameHallClient());
+    await waitFor(() => expect(socketMocks.sockets).toHaveLength(1));
+    const socket = socketMocks.sockets[0]!;
+    const message = { roomId: 'room', messageId: 'new', seat: 1, content: '新消息' };
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        socket.trigger('room:snapshot', { roomId: 'room', code: 'ABC234', gameId: 'gomoku', status: 'active', mySeat: 0, version: 2 });
+        socket.trigger('room:message:history', { roomId: 'room', messages: [{ ...message, messageId: 'history' }] });
+        socket.trigger('room:message', { ...message, messageId: 'mine', seat: 0 });
+        socket.trigger('room:message', message);
+        socket.trigger('room:message', { ...message });
+      });
+      expect(result.current.messageToasts).toEqual([message]);
+      act(() => { vi.advanceTimersByTime(5_000); });
+      expect(result.current.messageToasts).toEqual([]);
+      expect(result.current.messages.map(item => item.messageId)).toEqual(['history', 'mine', 'new']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('会话过期后重建 Socket 并忽略旧 Socket 的迟到事件', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(sessionResponse('ABC234'))
       .mockResolvedValueOnce(sessionResponse(null, 'session-2'));

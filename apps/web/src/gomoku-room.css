@@ -361,7 +361,14 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-mobile-brand h1:focus { outline: none; }
   .gomoku-room .room-topbar .connection-badge { position: static; width: auto; height: auto; clip-path: none; font-size: 0; gap: 0; margin-inline: 0 8px; }
   .gomoku-room .connection-badge svg { display: block; width: 16px; height: 16px; }
-  .gomoku-mobile-tools .gomoku-chat-switch { position: relative; min-width: 72px; gap: 7px; }
+  .gomoku-mobile-tools .gomoku-chat-switch {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-width: 72px; min-height: 44px; padding: 0 10px; border: 0; background: transparent;
+    color: var(--ink); font-size: .875rem; font-weight: 650; -webkit-tap-highlight-color: transparent;
+  }
+  .gomoku-chat-switch:active { color: var(--turn-ink); }
+  .gomoku-chat-switch:focus-visible { outline: none; }
+  .gomoku-chat-switch:focus-visible span { text-decoration: underline 2px; text-underline-offset: 5px; }
   .gomoku-options-trigger { width: 44px; position: relative; }
   .gomoku-options-trigger::before { content: ''; position: absolute; left: 0; width: 1px; height: 16px; background: var(--line); }
   .gomoku-room .room-layout { grid-template-columns: minmax(0, 1fr); }
@@ -372,6 +379,27 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-room .gomoku-board { --gomoku-board-width: min(calc(100cqw - 24px), max(0px, calc(100cqh - 110px))); }
   .gomoku-mobile-band { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; width: calc(100% - 44px); }
   .gomoku-mobile-band .gomoku-player { flex: 1; min-width: 0; min-height: 0; grid-template-columns: 37px minmax(0, 1fr) auto; }
+  .gomoku-mobile-band .gomoku-player:has(.gomoku-message-preview) {
+    grid-template-columns: 37px fit-content(26%) minmax(0, 1fr) auto;
+  }
+  .gomoku-message-preview { position: relative; height: 38px; min-width: 0; overflow: hidden; }
+  .gomoku-preview-line {
+    position: absolute; inset: 0 0 auto; text-align: end; line-height: 19px;
+    color: var(--table-ink); font-size: 14px; transition: transform 220ms ease-out, opacity 220ms ease-out;
+  }
+  .gomoku-preview-line[data-previous] { transform: translateY(19px); opacity: .60; }
+  .gomoku-preview-line span {
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    animation: gomoku-preview-fade ease-out both;
+  }
+  @keyframes gomoku-preview-fade {
+    0%, 100% { opacity: 0; }
+    4%, 90% { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gomoku-preview-line { transition: none; }
+    .gomoku-preview-line span { animation: none; }
+  }
   .gomoku-mobile-band .gomoku-player-stone { width: 27px; height: 27px; justify-self: center; }
   .gomoku-mobile-band .gomoku-turn-ring { width: 37px; height: 37px; }
   .gomoku-mobile-band .gomoku-online { width: 7px; height: 7px; right: -2px; bottom: -2px; box-shadow: 0 0 0 2px var(--table); }
@@ -411,6 +439,12 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-resign-sheet p { margin: 0; color: var(--muted); font-weight: 400; }
   .gomoku-resign-sheet .ui-dialog-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 18px; }
 }
+@media (max-width: 360px) and (orientation: portrait) {
+  .gomoku-mobile-band .gomoku-player:has(.gomoku-message-preview) {
+    grid-template-columns: 37px fit-content(31%) minmax(0, 1fr) auto; column-gap: 5px;
+  }
+  .gomoku-mobile-band .gomoku-player-name strong { font-size: 16px; }
+}
 @media (max-width: 700px) and (max-height: 610px) {
   .gomoku-room { --top-height: 50px; }
   .gomoku-mobile-actions { padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
@@ -429,6 +463,9 @@ body:has(.gomoku-room) { min-height: 0; }
     width: 100%; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: center; text-align: center;
   }
   .room-shell.gomoku-room .gomoku-mobile-band .gomoku-player-name { max-width: 100%; }
+  .room-shell.gomoku-room .gomoku-mobile-band .gomoku-player:has(.gomoku-message-preview) { grid-template-columns: minmax(0, 1fr); }
+  .room-shell.gomoku-room .gomoku-message-preview { width: 100%; order: 1; }
+  .room-shell.gomoku-room .gomoku-preview-line { text-align: center; }
   .room-shell.gomoku-room .gomoku-mobile-band .gomoku-clock { gap: 3px; }
   .room-shell.gomoku-room .gomoku-mobile-band .gomoku-clock b { font-size: 19px; }
   .room-shell.gomoku-room .gomoku-mobile-band .gomoku-verdict { max-width: 100%; text-align: center; }

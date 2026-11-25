@@ -4,7 +4,7 @@ import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFo
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
-import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
+import { GomokuActions, GomokuLedger, GomokuMessagePreview, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
 import { GomokuOddsBar } from './GomokuOddsBar';
 import { useRoomGomokuRates } from './useRoomGomokuRates';
 import { GomokuMobileOptions } from './GomokuMobileOptions';
@@ -468,6 +468,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   function playerRow(seat: number) {
     const reviewSeat = gomoku?.phase === 'playing' ? 1 - gomoku.turn : 1 - currentRoom.mySeat;
     return gomoku && <GomokuPlayer key={seat} state={gomoku} seat={seat} mine={seat === currentRoom.mySeat}
+      messagePreview={narrowRoom && !chatOpen && seat !== currentRoom.mySeat &&
+        <GomokuMessagePreview key={currentRoom.roomId} messages={client.messageToasts.filter(message => message.roomId === currentRoom.roomId && message.seat === seat)} />}
       reviewControl={narrowRoom && review && seat === reviewSeat ? <button type="button" className="gomoku-live-link" aria-label="返回实战" onClick={returnLive}>
         <small>回看第 {review.moveCount} 手</small><span>返回实战</span>
       </button> : null}
@@ -497,7 +499,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           <div className="gomoku-mobile-brand"><span className="brand-mark" aria-hidden="true"><span /></span>{heading}</div>
           <div className="gomoku-mobile-tools">
             {connectionBadge}
-            <button ref={chatButton} className="ui-button is-quiet gomoku-chat-switch" type="button"
+            <button ref={chatButton} className="gomoku-chat-switch" type="button"
               aria-label={chatOpen ? '返回棋盘' : '房间消息'} aria-controls="gomoku-room-sidebar" aria-expanded={chatOpen}
               aria-description={!chatOpen && chatUnread ? '有未读消息' : undefined}
               onClick={() => setChatRoomId(chatOpen ? null : room.roomId)}>
@@ -645,7 +647,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
 
       {client.error && <div className="command-toast" role="alert"><strong>{client.error.message}</strong><button className="ui-button" type="button" onClick={client.clearError}>知道了</button></div>}
       {!gomokuMatch && <div className="message-toasts" aria-live="polite">
-        {client.messageToasts.map((item) => <div key={item.id}><strong>{item.nickname}</strong><span>{item.content}</span></div>)}
+        {client.messageToasts.filter(item => item.roomId === room.roomId).map((item) => <div key={item.messageId}><strong>{item.nickname}</strong><span>{item.content}</span></div>)}
       </div>}
 
       {confirmAction && (

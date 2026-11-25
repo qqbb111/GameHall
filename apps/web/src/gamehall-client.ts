@@ -35,11 +35,7 @@ function engineRejectionCode(cause: Error): string | null {
   } catch { return null; }
 }
 
-export type MessageToast = {
-  id: string;
-  nickname: string;
-  content: string;
-};
+export const gomokuMessagePreviewMs = 5_000;
 
 export function useGameHallClient() {
   const socketRef = useRef<GameHallSocket | null>(null);
@@ -66,7 +62,7 @@ export function useGameHallClient() {
   const [game, setGame] = useState<GameSnapshot | null>(null);
   const [error, setError] = useState<CommandError | null>(null);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
-  const [messageToasts, setMessageToasts] = useState<MessageToast[]>([]);
+  const [messageToasts, setMessageToasts] = useState<RoomMessage[]>([]);
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current === null) return;
@@ -170,17 +166,18 @@ export function useGameHallClient() {
         setMessages(payload.messages.slice(-100));
       });
       socket.on('room:message', (message) => {
-        if (!isCurrent() || message.roomId !== latestRoomRef.current?.roomId) return;
+        const room = latestRoomRef.current;
+        if (!isCurrent() || !room || message.roomId !== room.roomId) return;
         setMessages((current) => current.some((item) => item.messageId === message.messageId)
           ? current
           : [...current, message].slice(-100));
-        let id: string;
-        try { id = secureUuid(); }
-        catch { return; }
-        setMessageToasts((current) => [...current.slice(-2), { id, nickname: message.nickname, content: message.content }]);
+        const boardPreview = room.gameId === 'gomoku' && room.status !== 'waiting';
+        if (boardPreview && (message.isMine ?? message.seat === room.mySeat)) return;
+        setMessageToasts((current) => current.some(item => item.roomId === message.roomId && item.messageId === message.messageId)
+          ? current : [...current.slice(-2), message]);
         window.setTimeout(() => {
-          if (isCurrent()) setMessageToasts((current) => current.filter((item) => item.id !== id));
-        }, 2_600);
+          if (mountedRef.current) setMessageToasts((current) => current.filter(item => item !== message));
+        }, boardPreview ? gomokuMessagePreviewMs : 2_600);
       });
     }
 

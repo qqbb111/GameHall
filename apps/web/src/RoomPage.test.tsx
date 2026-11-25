@@ -731,6 +731,37 @@ describe('RoomPage result copy', () => {
     }
   });
 
+  it('手机棋盘只预览本次停留时对手新发的两条消息，返回棋盘不会重播', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      const client = finishedClient('gomoku');
+      const peer = (content: string) => ({ roomId: 'room', messageId: content, nickname: '好友', seat: 1 as const, content, sentAtMs: 1000 });
+      client.messages = [peer('聊天历史')];
+      client.messageToasts = [peer('进入前的消息')];
+      const { rerender } = render(<RoomPage client={client} />);
+      const preview = () => screen.getByRole('log', { name: '对手新消息' });
+      expect(preview()).toBeEmptyDOMElement();
+      client.messageToasts = [peer('第一条'), peer('第二条'), peer('👍')];
+      rerender(<RoomPage client={client} />);
+      expect(preview().children).toHaveLength(2);
+      expect(within(preview()).getByText('第二条').parentElement).toHaveAttribute('data-previous');
+      expect(within(preview()).getByText('👍').parentElement).not.toHaveAttribute('data-previous');
+      fireEvent.click(screen.getByRole('button', { name: '房间消息' }));
+      client.messageToasts = [peer('聊天页收到')];
+      rerender(<RoomPage client={client} />);
+      fireEvent.click(screen.getByRole('button', { name: '返回棋盘' }));
+      expect(preview()).toBeEmptyDOMElement();
+      client.messageToasts = [peer('聊天页收到'), { ...peer('我发的'), seat: 0 }, { ...peer('另一房间'), roomId: 'other' }, peer('再下一局？')];
+      rerender(<RoomPage client={client} />);
+      expect(preview()).toHaveTextContent(/^再下一局？$/);
+      client.messageToasts = [];
+      rerender(<RoomPage client={client} />);
+      expect(preview()).toBeEmptyDOMElement();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('手机棋盘按双方席位排列，悔棋请求、应答与认输确认在原位操作', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
