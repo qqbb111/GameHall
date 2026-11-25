@@ -565,59 +565,73 @@ describe('RoomPage result copy', () => {
     }
   });
 
-  it('双方胜率使用固定棋色，忽略时钟和悔棋申请，并跟随回看、返回实战及终局', () => {
-    class Engine extends EventTarget {
-      postMessage = vi.fn();
-      terminate = vi.fn();
-    }
-    const engine = new Engine();
-    vi.stubGlobal('Worker', class { constructor() { return engine; } });
+  it('联机按实际棋面取胜率，切标签、逐手回看和返回实战时保留三段并复用已看过的估计', async () => {
+    const requests: Array<{ url: string; reply: (body: unknown) => void }> = [];
+    const fetchOdds = vi.fn((url: string) => new Promise<Response>(resolve => {
+      requests.push({ url, reply: body => resolve(Response.json(body)) });
+    }));
+    vi.stubGlobal('fetch', fetchOdds);
     try {
       const client = playableClient('gomoku');
-      const first = applyGomokuAction(createGomokuRoomState(1, 1000), 1, { type: 'place', row: 7, col: 7 }, 1000);
-      if (!first.ok) throw Error(first.error.message);
-      const second = applyGomokuAction(first.state, 0, { type: 'place', row: 8, col: 7 }, 1100);
-      if (!second.ok) throw Error(second.error.message);
-      client.game = { ...client.game!, view: first.state };
+      const positions = [createGomokuRoomState(1, 1000)];
+      for (const [row, col] of [[7, 7], [8, 7], [7, 8]] as const) {
+        const previous = positions.at(-1)!;
+        const step = applyGomokuAction(previous, previous.turn, { type: 'place', row, col }, 1100);
+        if (!step.ok) throw Error(step.error.message);
+        positions.push(step.state as typeof previous);
+      }
+      client.game = { ...client.game!, view: positions[2]! };
       const view = render(<RoomPage client={client} />);
       const bar = (name = '预计胜率') => screen.getByRole('group', { name });
-      const respond = (requestId: number, black: number, draw: number, white: number) => act(() => {
-        engine.dispatchEvent(new MessageEvent('message', { data: { requestId, purpose: 'evaluate', rates: { black, draw, white } } }));
-      });
-      const request = () => engine.postMessage.mock.lastCall![0].requestId as number;
-      respond(request(), .52, .30, .18);
-      const blackSegment = bar().querySelector('[data-side="black"]');
-      client.game = { ...client.game!, view: second.state };
+      const respond = async (ply: number, black: number, draw: number, white: number) => {
+        const state = positions[ply]!;
+        const position = state.board.map(cell => cell === null ? '.' : cell === state.blackPlayer ? 'b' : 'w').join('');
+        await act(async () => requests.at(-1)!.reply({ position, rates: { black, draw, white } }));
+      };
+      expect(requests[0]!.url).toMatch(/gomoku\/odds\?ply=2$/);
+      await respond(2, .52, .3, .18);
+      const segment = bar().querySelector('[data-side="black"]');
+      client.game = { ...client.game!, view: positions[3]! };
       view.rerender(<RoomPage client={client} />);
-      expect(bar()).toHaveAttribute('aria-busy', 'true');
       expect(bar()).toHaveTextContent('黑胜 52%和棋 30%白胜 18%');
-      expect(bar().querySelector('[data-side="black"]')).toBe(blackSegment);
-      const liveRequest = request();
-      respond(liveRequest, .72, .21, .07);
-      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
-      client.room = { ...client.room!, mySeat: 1 };
-      client.game = { ...client.game!, version: 2, view: { ...second.state, deadlineAtMs: 9999, undoRequest: { requestedBy: 1, count: 2 } } };
+      await respond(3, .72, .21, .07);
+      client.game = { ...client.game!, view: { ...positions[3], deadlineAtMs: 9999, undoRequest: { requestedBy: 1, count: 2 } } };
       view.rerender(<RoomPage client={client} />);
-      expect(engine.postMessage).toHaveBeenCalledTimes(2);
-      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
       fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
+      expect(bar().querySelector('[data-side="black"]')).toBe(segment);
+      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
+      fireEvent.click(screen.getByRole('button', { name: /第 2 手，白棋/ }));
+      expect(bar('第 2 手预计胜率')).toHaveTextContent('黑胜 52%和棋 30%白胜 18%');
+      expect(fetchOdds).toHaveBeenCalledTimes(2);
       fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
-      respond(liveRequest, .9, .05, .05);
-      expect(bar('第 1 手预计胜率')).toHaveAttribute('aria-busy', 'true');
-      expect(bar('第 1 手预计胜率')).toHaveTextContent('评估中');
-      respond(request(), .334, .333, .333);
+      const loading = bar('第 1 手预计胜率');
+      expect(loading).toHaveAccessibleDescription('正在更新，当前显示第 2 手的评估');
+      expect(loading.querySelector('[data-side="black"]')).toBe(segment);
+      expect(loading).toHaveTextContent('黑胜 52%和棋 30%白胜 18%');
+      fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+      await respond(1, .334, .333, .333);
+      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
+      fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
       expect(bar('第 1 手预计胜率')).toHaveTextContent('黑胜 34%和棋 33%白胜 33%');
       fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
-      expect(bar()).not.toHaveTextContent('34%');
-      respond(request(), .72, .21, .07);
-      expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
       client.room = { ...client.room!, status: 'finished' };
-      client.game = { ...client.game!, status: 'finished', view: { ...second.state, phase: 'finished', result: { type: 'win', winner: 0, reason: 'resign' } } };
+      client.game = { ...client.game!, status: 'finished', view: { ...positions[3], phase: 'finished', result: { type: 'win', winner: 0, reason: 'resign' } } };
       view.rerender(<RoomPage client={client} />);
       expect(bar('本局结果')).toHaveTextContent('黑胜 0%和棋 0%白胜 100%');
-      expect(engine.postMessage).toHaveBeenCalledTimes(4);
-      view.unmount();
-      expect(engine.terminate).toHaveBeenCalledOnce();
+      expect(fetchOdds).toHaveBeenCalledTimes(3);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('临时旧服务缺少胜率接口时由本地 Rapfi 接手', async () => {
+    const worker = Object.assign(new EventTarget(), { postMessage: vi.fn(), terminate: vi.fn() });
+    vi.stubGlobal('Worker', class { constructor() { return worker; } });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'NOT_FOUND' }, { status: 404 })));
+    try {
+      render(<RoomPage client={playableClient('gomoku')} />);
+      await waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce());
+      const { requestId } = worker.postMessage.mock.calls[0]![0];
+      act(() => worker.dispatchEvent(new MessageEvent('message', { data: { requestId, purpose: 'evaluate', rates: { black: .7, draw: .2, white: .1 } } })));
+      expect(screen.getByRole('group', { name: '预计胜率' })).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');
     } finally { vi.unstubAllGlobals(); }
   });
 

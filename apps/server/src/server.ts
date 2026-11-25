@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { gomokuPositionAt } from '@gamehall/game-core';
 import * as cookie from 'cookie';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
@@ -25,6 +27,7 @@ import {
 } from '@gamehall/protocol';
 import { loadConfig, type ServerConfig } from './config';
 import { GameHallDatabase } from './database';
+import { GomokuOdds } from './gomoku-odds';
 import { RoomService, type GameHallIo, type GameHallSocket, type SocketData } from './room-service';
 import { createSessionToken, hashToken, SlidingWindowLimiter, socketProof, verifySocketProof } from './security';
 
@@ -76,6 +79,9 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
     },
   });
   const roomService = new RoomService(database, io);
+  const gomokuOdds = new GomokuOdds(config.isProduction
+    ? path.resolve(config.webDistPath, 'engines/rapfi')
+    : fileURLToPath(new URL('../../web/public/engines/rapfi', import.meta.url)));
   const limiter = new SlidingWindowLimiter();
   let closing = false;
 
@@ -203,6 +209,27 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
       reconnectableRoomCode: roomService.getReconnectableRoomCode(session.id),
     };
     response.json(body);
+  });
+
+  app.get('/api/rooms/:roomId/gomoku/odds', async (request, response) => {
+    response.setHeader('Cache-Control', 'private, no-store');
+    const session = sessionForToken(parseCookieToken(request.headers.cookie), Date.now());
+    if (!session) { response.status(401).json({ error: 'SESSION_REQUIRED' }); return; }
+    const rawPly = request.query.ply;
+    if (Object.keys(request.query).some(key => key !== 'ply') || (rawPly !== undefined
+        && (typeof rawPly !== 'string' || !/^(0|[1-9]\d{0,2})$/.test(rawPly) || Number(rawPly) > 225))) {
+      response.status(400).json({ error: 'INVALID_POSITION' }); return;
+    }
+    if (!limiter.allow(`session:${session.id}:gomoku:odds`, 180, 60_000)) {
+      response.setHeader('Retry-After', '60');
+      response.status(429).json({ error: 'RATE_LIMITED' }); return;
+    }
+    const state = roomService.memberGomokuState(request.params.roomId, session.id);
+    if (!state) { response.status(404).json({ error: 'ROOM_NOT_FOUND' }); return; }
+    const requested = rawPly === undefined ? state : gomokuPositionAt(state, Number(rawPly));
+    if (!requested) { response.status(409).json({ error: 'POSITION_UNAVAILABLE' }); return; }
+    try { response.json(await gomokuOdds.evaluate(requested)); }
+    catch { response.status(503).json({ error: 'EVALUATOR_UNAVAILABLE' }); }
   });
 
   io.use((socket, next) => {
@@ -466,6 +493,7 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
       close: async () => {
         if (closing) return;
         closing = true;
+        await gomokuOdds.close();
         clearInterval(sweepTimer);
         clearInterval(limiterTimer);
         clearInterval(heartbeatTimer);

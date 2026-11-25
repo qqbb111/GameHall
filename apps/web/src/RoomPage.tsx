@@ -6,7 +6,7 @@ import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
 import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
 import { GomokuOddsBar } from './GomokuOddsBar';
-import { useRoomGomokuRates } from './useGomokuWinRate';
+import { useRoomGomokuRates } from './useRoomGomokuRates';
 import { GomokuMobileOptions } from './GomokuMobileOptions';
 import { resultMessage } from './room-result';
 import { SplendorGame } from './SplendorGame';
@@ -127,7 +127,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     ? gomokuPositionAt(gomoku, selected.n) : null, [gomoku, selected]);
   if (selected && !review) selectMove(null);
   const shownPosition = review ?? gomoku;
-  const evaluation = useRoomGomokuRates(shownPosition, tableKey, review?.moveCount);
+  const evaluation = useRoomGomokuRates(shownPosition, room?.roomId ?? null, tableKey);
   const showingMessages = !gomokuMatch || tab === 'messages';
   const chatOpen = Boolean(gomokuMatch && narrowRoom && chatRoomId === room?.roomId);
   const latestPeerMessage = client.messages.findLast((message) => !(message.isMine ?? (message.seat === room?.mySeat)))?.messageId;
@@ -462,7 +462,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const clockNow = room.status === 'paused' ? anchorServerMs : Math.max(anchorServerMs ?? 0, gameClockNow);
   const remainingSeconds = gomoku?.phase === 'playing' && turnDeadline != null && clockNow != null
     ? Math.max(0, Math.ceil((turnDeadline - clockNow) / 1000)) : null;
-  const odds = shownPosition && <GomokuOddsBar {...evaluation} finished={shownPosition.phase === 'finished'} reviewMove={review?.moveCount} />;
+  const odds = shownPosition && <GomokuOddsBar {...evaluation} reviewMove={review?.moveCount} />;
   const undoActions = gomoku && !result && <GomokuActions state={gomoku} mySeat={room.mySeat}
     disabled={!canSubmitGameAction} onAction={submitRoomGameAction} resign={resign} mobile={narrowRoom} />;
   function playerRow(seat: number) {

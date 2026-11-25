@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/server.ts'],
+  entry: ['src/index.ts', 'src/server.ts', 'src/gomoku-odds-worker.js'],
   format: ['esm'],
   platform: 'node',
   target: 'node24',

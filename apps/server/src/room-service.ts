@@ -331,6 +331,14 @@ export class RoomService {
     });
   }
 
+  memberGomokuState(roomId: string, sessionId: string): GomokuState | null {
+    if (!this.getMember(roomId, sessionId)) return null;
+    const room = this.getRoom(roomId);
+    if (room?.game_id !== 'gomoku' || (room.status === 'finished' && room.cleanup_at_ms <= Date.now())) return null;
+    const state = parseGameState(room);
+    return state?.kind === 'gomoku' ? state : null;
+  }
+
   getReconnectableRoomCode(sessionId: string, nowMs = Date.now()): string | null {
     const row = this.database.raw.prepare(`
       SELECT r.code

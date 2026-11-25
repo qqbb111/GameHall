@@ -17,6 +17,19 @@ export function discardWorker(worker: Worker | null, cache: RapfiCache) {
 }
 
 export type GomokuRates = { black: number; draw: number; white: number };
+export function validGomokuRates(value: GomokuRates | null | undefined): value is GomokuRates {
+  return !!value && [value.black, value.draw, value.white].every(rate => Number.isFinite(rate) && rate >= 0 && rate <= 1)
+    && Math.abs(value.black + value.draw + value.white - 1) <= .001;
+}
+
+export function gomokuResultRates(state: GomokuState | null): GomokuRates | undefined {
+  if (state?.result?.type === 'draw') return { black: 0, draw: 1, white: 0 };
+  if (state?.result?.type === 'win') {
+    const blackWon = state.result.winner === state.blackPlayer;
+    return { black: blackWon ? 1 : 0, draw: 0, white: blackWon ? 0 : 1 };
+  }
+}
+
 type EvaluationScope = string | number | null;
 type Evaluation = { scope: EvaluationScope; position: string; rates: GomokuRates | null };
 type EvaluationReply = { requestId: number; purpose?: string; rates?: GomokuRates | null };
@@ -56,8 +69,7 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
     function receive({ data }: MessageEvent<EvaluationReply>) {
       if (!active || data?.purpose !== 'evaluate' || data.requestId !== requestId) return;
       const rates = data.rates;
-      if (!rates || ![rates.black, rates.draw, rates.white].every(rate => Number.isFinite(rate) && rate >= 0 && rate <= 1)
-          || Math.abs(rates.black + rates.draw + rates.white - 1) > .001) {
+      if (!validGomokuRates(rates)) {
         if (worker && !worker.onmessage) discardWorker(worker, cache);
         fail();
         return;
@@ -80,17 +92,6 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
   const previous = evaluation?.scope === scope ? evaluation : null;
   const pending = position !== null && previous?.position !== position;
   // Keep the last completed estimate on screen while the next move is evaluated.
-  // A different game or replay position starts with its own first estimate.
-  let rates = pending ? previous?.rates ?? undefined : previous?.rates;
-  if (state?.result?.type === 'win') {
-    const blackWon = state.result.winner === state.blackPlayer;
-    rates = { black: blackWon ? 1 : 0, white: blackWon ? 0 : 1, draw: 0 };
-  } else if (state?.result?.type === 'draw') rates = { black: 0, white: 0, draw: 1 };
+  const rates = gomokuResultRates(state) ?? (pending ? previous?.rates ?? undefined : previous?.rates);
   return { rates, pending, retry: () => { setEvaluation(null); setAttempt(previous => previous + 1); } };
-}
-
-export function useRoomGomokuRates(state: GomokuState | null, roomKey: string | null, reviewMove?: number) {
-  const cache = useRef<Worker | null>(null);
-  useEffect(() => () => discardWorker(cache.current, cache), [roomKey]);
-  return useGomokuEvaluation(state, cache, reviewMove === undefined ? roomKey : `${roomKey}/review/${reviewMove}`);
 }
