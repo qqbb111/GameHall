@@ -5,16 +5,27 @@ import { describe, expect, it } from 'vitest';
 import { applyGomokuAction, createGomokuState } from '@gamehall/game-core';
 
 // Run the shipped classic worker (including its WASM and weights) with local asset reads.
-function engineWorker() {
+function engineWorker(onDownload) {
   const root = path.resolve('public/engines/rapfi');
   const replies = [];
   const context = createContext({
     URL, console, TextDecoder, TextEncoder, performance, setTimeout, clearTimeout,
     WorkerGlobalScope: class {}, location: new URL('http://localhost/engines/rapfi/worker.js'),
-    postMessage: message => replies.push(message),
+    postMessage: message => {
+      if (message.status === 'download') onDownload?.(message);
+      else replies.push(message);
+    },
     fetch: async url => {
       const file = path.basename(new URL(url).pathname);
-      return new Response(readFileSync(path.join(root, file)), {
+      const bytes = readFileSync(path.join(root, file));
+      const body = onDownload && file.endsWith('.data') ? new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 131_072));
+          controller.enqueue(bytes.subarray(131_072));
+          controller.close();
+        },
+      }) : bytes;
+      return new Response(body, {
         headers: { 'Content-Type': file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' },
       });
     },
@@ -51,6 +62,15 @@ function engineWorker() {
 }
 
 describe('bundled Rapfi freestyle engine', () => {
+  it('reports the actual bytes streamed by the bundled weight loader without a Content-Length header', async () => {
+    const progress = [];
+    const request = engineWorker(message => progress.push(message));
+    expect((await request(0, [], 'evaluate')).black).toBeCloseTo(.7559, 4);
+    expect(progress).toEqual([
+      { status: 'download', loaded: 131_072, total: 10_063_007 },
+      { status: 'download', loaded: 10_063_007, total: 10_063_007 },
+    ]);
+  });
   it('reads the human color’s win probability, excludes draws and evaluates the played board after a hint', async () => {
     const request = engineWorker();
     const [black, hint] = await Promise.all([request(0, [], 'evaluate'), request(0, [], 'hint')]);

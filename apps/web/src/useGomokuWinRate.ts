@@ -4,11 +4,50 @@ import type { GomokuPoint } from './solo-progress';
 
 export type RapfiCache = RefObject<Worker | null>;
 export const readyRapfiWorkers = new WeakSet<Worker>();
-export const ENGINE_LOAD_TIMEOUT = 60_000;
-export const SEARCH_TIMEOUT = 7_000;
+const ENGINE_LOAD_TIMEOUT = 60_000;
+const SEARCH_TIMEOUT = 7_000;
+type Download = { lastByteAt: number; loaded: number; percent?: number; listeners: Set<() => void> };
+const downloads = new WeakMap<Worker, Download>();
 
 export function getRapfiWorker(cache: RapfiCache) {
-  return cache.current ??= new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js');
+  if (cache.current) return cache.current;
+  // The static host also caches worker scripts. Refresh the message protocol
+  // on existing deployments while keeping the large model and WASM URLs stable.
+  const worker = new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js?v=2');
+  const download: Download = { lastByteAt: Date.now(), loaded: 0, listeners: new Set() };
+  downloads.set(worker, download);
+  worker.addEventListener('message', ({ data }) => {
+    if (data?.status !== 'download' || !Number.isSafeInteger(data.loaded) || !Number.isSafeInteger(data.total)
+        || data.total <= 0 || data.loaded <= download.loaded || readyRapfiWorkers.has(worker)) return;
+    download.loaded = data.loaded;
+    download.lastByteAt = Date.now();
+    download.percent = Math.min(100, Math.floor(100 * data.loaded / data.total));
+    for (const notify of download.listeners) notify();
+  });
+  return cache.current = worker;
+}
+
+export function markRapfiReady(worker: Worker) {
+  if (readyRapfiWorkers.has(worker)) return;
+  readyRapfiWorkers.add(worker);
+  for (const notify of downloads.get(worker)?.listeners ?? []) notify();
+}
+
+// A new position shares the original worker's inactivity deadline. Only bytes
+// that actually arrived give every pending evaluation/move/hint more load time.
+export function watchWorkerResponse(worker: Worker, fail: () => void, progress?: (percent: number | undefined) => void) {
+  const download = downloads.get(worker);
+  let timer: number;
+  function arm() {
+    window.clearTimeout(timer);
+    const loading = download && !readyRapfiWorkers.has(worker);
+    const remaining = loading ? Math.max(0, download.lastByteAt + ENGINE_LOAD_TIMEOUT - Date.now()) : SEARCH_TIMEOUT;
+    timer = window.setTimeout(fail, remaining);
+    progress?.(loading ? download.percent : undefined);
+  }
+  download?.listeners.add(arm);
+  arm();
+  return () => { window.clearTimeout(timer); download?.listeners.delete(arm); };
 }
 
 export function discardWorker(worker: Worker | null, cache: RapfiCache) {
@@ -37,6 +76,7 @@ type EvaluationReply = { requestId: number; purpose?: string; rates?: GomokuRate
 export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache, scope: EvaluationScope, moves?: RefObject<GomokuPoint[]>) {
   const sequence = useRef(0);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [download, setDownload] = useState<{ position: string; scope: EvaluationScope; percent: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Two socket snapshots can represent the same position even when their timers or undo votes differ.
   const position = useMemo(() => state?.phase === 'playing' ? JSON.stringify({
@@ -50,10 +90,9 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
     const requestId = ++sequence.current;
     let active = true;
     let worker: Worker | undefined;
-    const warm = cache.current && readyRapfiWorkers.has(cache.current);
-    const timer = window.setTimeout(workerFailed, warm ? SEARCH_TIMEOUT : ENGINE_LOAD_TIMEOUT);
+    let stopWatching: (() => void) | undefined;
     function detach() {
-      window.clearTimeout(timer);
+      stopWatching?.();
       worker?.removeEventListener('message', receive);
       worker?.removeEventListener('error', workerFailed);
     }
@@ -75,13 +114,21 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
         return;
       }
       detach();
-      if (worker) readyRapfiWorkers.add(worker);
+      if (worker) markRapfiReady(worker);
       setEvaluation({ scope, position: requestedPosition, rates });
     }
     try {
       worker = getRapfiWorker(cache);
       worker.addEventListener('message', receive);
       worker.addEventListener('error', workerFailed);
+      stopWatching = watchWorkerResponse(worker, workerFailed, percent => {
+        if (!active) return;
+        setDownload(current => {
+          if (percent === undefined) return null;
+          if (current?.position === position && current.scope === scope && current.percent === percent) return current;
+          return { scope, position, percent };
+        });
+      });
       worker.postMessage({ purpose: 'evaluate', requestId, stateJson: position, moves: moves?.current });
     } catch {
       queueMicrotask(() => { if (active) workerFailed(); });
@@ -93,5 +140,6 @@ export function useGomokuEvaluation(state: GomokuState | null, cache: RapfiCache
   const pending = position !== null && previous?.position !== position;
   // Keep the last completed estimate on screen while the next move is evaluated.
   const rates = gomokuResultRates(state) ?? (pending ? previous?.rates ?? undefined : previous?.rates);
-  return { rates, pending, retry: () => { setEvaluation(null); setAttempt(previous => previous + 1); } };
+  const loadPercent = pending && download?.position === position && download.scope === scope ? download.percent : undefined;
+  return { rates, pending, loadPercent, retry: () => { setEvaluation(null); setDownload(null); setAttempt(previous => previous + 1); } };
 }

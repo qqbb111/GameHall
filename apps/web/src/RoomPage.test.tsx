@@ -629,6 +629,8 @@ describe('RoomPage result copy', () => {
     try {
       render(<RoomPage client={playableClient('gomoku')} />);
       await waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce());
+      act(() => worker.dispatchEvent(new MessageEvent('message', { data: { status: 'download', loaded: 125, total: 500 } })));
+      expect(screen.getByText('加载模型 25%')).toBeVisible();
       const { requestId } = worker.postMessage.mock.calls[0]![0];
       act(() => worker.dispatchEvent(new MessageEvent('message', { data: { requestId, purpose: 'evaluate', rates: { black: .7, draw: .2, white: .1 } } })));
       expect(screen.getByRole('group', { name: '预计胜率' })).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');

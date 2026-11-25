@@ -94,6 +94,7 @@ export function useRoomGomokuRates(state: GomokuState | null, roomId: string | n
   const pending = !!position && !exact && !failed;
   return {
     rates: failed ? null : sample?.rates, pending, finished: sample?.finished ?? false,
+    loadPercent: table.legacy ? local.loadPercent : undefined,
     previousPly: pending ? sample?.ply : undefined,
     retry: () => {
       table.retry();

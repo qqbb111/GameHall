@@ -25,8 +25,9 @@ function oddsLabels(rates: GomokuRates | null | undefined, finished: boolean) {
   return whole.map(value => `${value}%`);
 }
 
-export function GomokuOddsBar({ rates, pending, finished, reviewMove, previousPly, retry }: {
+export function GomokuOddsBar({ rates, pending, finished, reviewMove, previousPly, loadPercent, retry }: {
   rates: GomokuRates | null | undefined; pending: boolean; finished: boolean; reviewMove?: number | undefined; previousPly?: number | undefined; retry: () => void;
+  loadPercent?: number | undefined;
 }) {
   const title = reviewMove !== undefined ? `第 ${reviewMove} 手预计胜率` : finished ? '本局结果' : '预计胜率';
   const [black, draw, white] = oddsLabels(rates, finished);
@@ -37,7 +38,7 @@ export function GomokuOddsBar({ rates, pending, finished, reviewMove, previousPl
     <div className="gomoku-odds-labels">
       <span>黑胜 <b>{black}</b></span>
       {rates === null ? <button type="button" onClick={retry} aria-label="重试胜率评估">重试</button>
-        : <small>{rates ? `和棋 ${draw}` : '评估中'}</small>}
+        : <small>{rates ? `和棋 ${draw}` : loadPercent === undefined ? '评估中' : `加载模型 ${loadPercent}%`}</small>}
       <span>白胜 <b>{white}</b></span>
     </div>
     <div className="gomoku-odds-track" aria-hidden="true">

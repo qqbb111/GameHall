@@ -28,6 +28,9 @@ class FakeWorker extends EventTarget {
     this.request = request;
   }
   terminate() { this.terminated = true; }
+  progress(loaded: number) {
+    this.dispatchEvent(new MessageEvent('message', { data: { status: 'download', loaded, total: 1_000 } }));
+  }
   reply(response: Omit<SoloWorkerResponse, 'requestId'>) {
     this.onmessage?.({ data: { requestId: this.request!.requestId, ...response } } as MessageEvent<SoloWorkerResponse>);
   }
@@ -186,7 +189,7 @@ describe('local computer practice', () => {
     expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' }).querySelectorAll('[role="gridcell"]')).toHaveLength(225);
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const hintWorker = FakeWorker.searchWorkers[0]!;
-    expect(hintWorker.url).toMatch(/engines\/rapfi\/worker\.js$/);
+    expect(hintWorker.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
     expect(hintWorker.request).toMatchObject({ purpose: 'hint', difficulty: 'easy', moves: [] });
     act(() => hintWorker.reply({ status: 'ready' }));
     expect(screen.getByRole('button', { name: '寻找落点…' })).toBeDisabled();
@@ -340,6 +343,46 @@ describe('local computer practice', () => {
     expect(worker.terminated).toBe(true);
     act(() => worker.reply({ action: { type: 'place', row: 8, col: 8 } }));
     expect(screen.getByRole('gridcell', { name: /空位，I7$/ })).toBeVisible();
+  });
+
+  it.each(['提示', '电脑落子'])('慢速网络中的%s与评估共用实际下载进度，停止收包 60 秒才超时', async purpose => {
+    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
+    const engine = FakeWorker.instances.find(worker => worker.evaluation)!;
+    if (purpose === '提示') fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    else fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    act(() => vi.advanceTimersByTime(40_000));
+    act(() => engine.progress(230));
+    expect(screen.getByText('加载模型 23%')).toBeVisible();
+    act(() => vi.advanceTimersByTime(40_000));
+    act(() => engine.progress(680));
+    expect(engine.terminated).toBe(false);
+    expect(screen.getByText('加载模型 68%')).toBeVisible();
+    act(() => vi.advanceTimersByTime(59_000));
+    act(() => engine.progress(680));
+    act(() => vi.advanceTimersByTime(1_001));
+    expect(engine.terminated).toBe(true);
+    expect(screen.getByRole('button', { name: '重试胜率评估' })).toBeVisible();
+    expect(screen.getByRole('button', { name: purpose === '提示' ? '重试提示' : '重试这步' })).toBeVisible();
+  });
+
+  it('连续落子复用没有收到新字节的模型，原有下载期限仍然生效', async () => {
+    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    const startButton = await screen.findByRole('button', { name: '开始练习' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    fireEvent.click(startButton);
+    const engine = FakeWorker.instances.find(worker => worker.evaluation)!;
+    act(() => engine.progress(100));
+    act(() => vi.advanceTimersByTime(45_000));
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    act(() => FakeWorker.searchWorkers[0]!.reply({ action: { type: 'place', row: 6, col: 7 } }));
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.getByRole('gridcell', { name: /白子，最近一步，H9/ })).toBeVisible();
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(engine.terminated).toBe(true);
+    expect(screen.getByRole('button', { name: '重试胜率评估' })).toBeVisible();
   });
 
   it('Rapfi 提示分别等待加载和搜索，超时后可以重试，也可以直接落子', async () => {

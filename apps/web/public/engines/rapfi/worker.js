@@ -8,8 +8,21 @@ let winRates;
 let latestEvaluation;
 
 async function loadEngine() {
+  let lastPercent = -1, lastReport = 0;
   const engine = await Rapfi({
     locateFile: name => new URL(name, self.location.href).href,
+    setStatus(status) {
+      const bytes = /^Downloading data\.\.\. \((\d+)\/(\d+)\)$/.exec(status);
+      if (!bytes) return;
+      const loaded = Number(bytes[1]), total = Number(bytes[2]);
+      if (!loaded || !total) return;
+      const percent = Math.min(100, Math.floor(100 * loaded / total));
+      const now = performance.now();
+      if (percent === lastPercent && now - lastReport < 1000) return;
+      lastPercent = percent;
+      lastReport = now;
+      self.postMessage({ status: 'download', loaded, total });
+    },
     onReceiveStdout(line) {
       const output = line.trim();
       const move = /^(\d+),(\d+)$/.exec(output);
