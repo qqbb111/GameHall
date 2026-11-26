@@ -266,9 +266,9 @@ describe('RoomPage result copy', () => {
     client.game = null;
     client.startRoom = vi.fn().mockResolvedValue({ ok: true }); client.reopenRoom = vi.fn().mockResolvedValue({ ok: true });
     const rendered = render(<RoomPage client={client} />);
-    expect(rendered.container.querySelectorAll('.waiting-seats .player-card')).toHaveLength(4);
-    expect(screen.queryByRole('button', { name: '我准备好了' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('房主 · 等待开局')).toHaveLength(1);
+    expect(rendered.container.querySelectorAll('.waiting-seats .waiting-seat')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: '准备' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('房主')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
     await waitFor(() => expect(client.startRoom).toHaveBeenCalledTimes(1));
     client.room = { ...client.room!, status: 'finished' };
@@ -329,12 +329,12 @@ describe('RoomPage result copy', () => {
     client.game = null;
     client.setReady = vi.fn().mockResolvedValue({ ok: true });
     const rendered = render(<RoomPage client={client} />);
-    fireEvent.click(screen.getByRole('button', { name: /已准备，点击取消/ }));
+    fireEvent.click(screen.getByRole('button', { name: '取消准备' }));
     await waitFor(() => expect(client.setReady).toHaveBeenCalledWith(false));
     client.room = { ...client.room, hostSeat: 0 };
     rendered.rerender(<RoomPage client={client} />);
     expect(screen.getByRole('button', { name: '开始游戏' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /已准备，点击取消/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消准备' })).not.toBeInTheDocument();
   });
 
   it('24 点按真实终局原因展示胜负，恢复超时仍产生可见结果', () => {
@@ -465,28 +465,47 @@ describe('RoomPage result copy', () => {
     expect(screen.queryByText('五子棋怎么玩')).not.toBeInTheDocument();
   });
 
-  it('成员加入时保持原等待区，手机默认折叠消息并保留规则入口', () => {
-    vi.stubGlobal('innerWidth', 390);
+  it('成员状态变化时保留入席卡和准备按钮，手机消息支持键盘返回并保留草稿', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       const client = finishedClient('gomoku');
       const [host, guest] = client.room!.members;
       client.room = { ...client.room!, status: 'waiting', members: [{ ...host!, ready: false }] };
       client.game = null;
       const { rerender } = render(<RoomPage client={client} />);
-      const waiting = screen.getByRole('region', { name: '把邀请链接发给好友' });
-      const messages = screen.getByText('房间消息').closest('details');
-      expect(messages).not.toHaveAttribute('open');
+      const waiting = screen.getByRole('region', { name: '等待好友加入' });
+      const open = screen.getByRole('button', { name: '房间消息' });
+      expect(open).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('log')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: '玩法规则' })).toBeInTheDocument();
+      fireEvent.click(open);
+      expect(screen.getByRole('button', { name: '返回房间' })).toHaveFocus();
+      expect(waiting.closest('header, .room-main')).toHaveAttribute('inert');
+      const field = screen.getByLabelText('发一条消息');
+      fireEvent.change(field, { target: { value: '等你开局' } });
+      fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+      expect(open).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(open).toHaveFocus();
+      fireEvent.click(open);
+      expect(screen.getByLabelText('发一条消息')).toHaveValue('等你开局');
+      fireEvent.click(screen.getByRole('button', { name: '返回房间' }));
+      expect(open).toHaveFocus();
       client.room = { ...client.room, members: [{ ...host!, ready: false }, { ...guest!, ready: false }] };
       rerender(<RoomPage client={client} />);
-      expect(screen.getByRole('region', { name: '两位玩家已经到齐' })).toBe(waiting);
-      const ready = screen.getByRole('button', { name: '我准备好了' });
+      expect(screen.getByRole('region', { name: '等待双方准备' })).toBe(waiting);
+      const ready = screen.getByRole('button', { name: '准备' });
       expect(ready).toBeEnabled();
-      expect(ready.querySelector('.room-action-label')).toHaveAttribute('data-alternate', '已准备，点击取消');
+      expect(ready.querySelector('.room-action-label')).toHaveAttribute('data-alternate', '取消准备');
       client.room = { ...client.room, members: [{ ...host!, ready: true }, guest!] };
       rerender(<RoomPage client={client} />);
-      expect(screen.getByRole('button', { name: '已准备，点击取消' })).toBe(ready);
-      expect(ready.querySelector('.room-action-label')).toHaveAttribute('data-alternate', '我准备好了');
+      expect(screen.getByRole('region', { name: '等待好友准备' })).toBe(waiting);
+      expect(screen.getByRole('button', { name: '取消准备' })).toBe(ready);
+      expect(ready.querySelector('.room-action-label')).toHaveAttribute('data-alternate', '准备');
+      client.room = { ...client.room, members: [{ ...host!, ready: true }, { ...guest!, online: false }] };
+      rerender(<RoomPage client={client} />);
+      expect(screen.getByRole('region', { name: '等待好友重新连接' })).toBe(waiting);
+      expect(ready).toBeDisabled();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -965,9 +984,13 @@ describe('RoomPage result copy', () => {
     fireEvent.click(invite);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${window.location.pathname}?room=ABC234`));
     await waitFor(() => expect(inviteLabel).toHaveTextContent('链接已复制'));
-    expect(inviteLabel).toHaveAttribute('data-alternate', '邀请好友');
-    fireEvent.click(screen.getByRole('button', { name: '复制六位房间码' }));
+    expect(inviteLabel).toHaveAttribute('data-alternate', '复制邀请链接');
+    const code = screen.getByRole('button', { name: '复制邀请码' });
+    const codeLabel = code.querySelector('.room-action-label');
+    expect(codeLabel).toHaveAttribute('data-alternate', '邀请码已复制');
+    fireEvent.click(code);
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('ABC234'));
+    await waitFor(() => expect(codeLabel).toHaveTextContent('邀请码已复制'));
   });
 
   it('品牌与离开按钮复用同一确认流程，并支持 Escape 与焦点恢复', async () => {

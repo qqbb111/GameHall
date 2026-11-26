@@ -18,6 +18,7 @@ import { GameGuide } from './GameGuide';
 import type { OnlineGameAvailability } from './online-game-heading';
 import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
+import { WaitingRoomCard } from './WaitingRoomCard';
 
 const quickMessages = ['👍', '👏', '😄', '🤔', '🔥', '🎉', '😮', '😭'] as const;
 
@@ -85,6 +86,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const { room, game } = client;
   const [copiedTarget, setCopiedTarget] = useState<'link' | 'code' | null>(null);
   const copiedTimer = useRef<number | null>(null);
+  const manualCopyDialog = useRef<HTMLDialogElement>(null);
+  const manualCopyInput = useRef<HTMLInputElement>(null);
+  const [manualCopyValue, setManualCopyValue] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [gameActionRequest, setGameActionRequest] = useState<{ roomId: string; id: number } | null>(null);
   const gameActionInFlight = useRef<{ roomId: string; id: number; promise: ReturnType<GameHallClient['submitGameAction']> } | null>(null);
@@ -117,6 +121,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const shortWindow = useMediaQuery('(max-height: 300px)');
   const narrowRoom = narrowWindow || shortWindow;
   const [chatRoomId, setChatRoomId] = useState<string | null>(null);
+  const waiting = room?.status === 'waiting';
   const gomokuMatch = room?.gameId === 'gomoku' && room.status !== 'waiting' && game?.gameId === 'gomoku';
   const gomoku = gomokuMatch ? game.view as GomokuState : null;
   const desktopTable = !!gomoku && !narrowRoom;
@@ -131,25 +136,35 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const shownPosition = review ?? gomoku;
   const evaluation = useRoomGomokuRates(shownPosition, room?.roomId ?? null, tableKey);
   const showingMessages = !gomokuMatch || tab === 'messages';
-  const chatOpen = Boolean(gomokuMatch && narrowRoom && chatRoomId === room?.roomId);
+  const chatOpen = Boolean((waiting || gomokuMatch) && narrowRoom && chatRoomId === room?.roomId);
   const latestPeerMessage = client.messages.findLast((message) => !(message.isMine ?? (message.seat === room?.mySeat)))?.messageId;
   const [seenPeerMessage, setSeenPeerMessage] = useState(latestPeerMessage);
-  if ((!gomokuMatch || !narrowRoom || (chatOpen && showingMessages)) && seenPeerMessage !== latestPeerMessage) {
+  if ((!(waiting || gomokuMatch) || !narrowRoom || (chatOpen && showingMessages)) && seenPeerMessage !== latestPeerMessage) {
     setSeenPeerMessage(latestPeerMessage);
   }
   const chatUnread = !!latestPeerMessage && seenPeerMessage !== latestPeerMessage;
   const sidebarRef = useRef<HTMLElement>(null);
   const chatButton = useRef<HTMLButtonElement>(null);
+  const backToWaiting = useRef<HTMLButtonElement>(null);
   const previousChatOpen = useRef(false);
   useLayoutEffect(() => {
-    if ((chatOpen || previousChatOpen.current) && narrowRoom) chatButton.current?.focus({ preventScroll: true });
+    if ((chatOpen || previousChatOpen.current) && narrowRoom) {
+      const target = waiting && chatOpen ? backToWaiting.current : chatButton.current;
+      target?.focus({ preventScroll: true });
+    }
     previousChatOpen.current = chatOpen;
-  }, [chatOpen, narrowRoom]);
+  }, [chatOpen, narrowRoom, waiting]);
+
+  useLayoutEffect(() => {
+    if (manualCopyValue === null || !waiting) return;
+    manualCopyDialog.current?.showModal();
+    manualCopyInput.current?.select();
+  }, [manualCopyValue, waiting]);
 
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
     const sidebar = sidebarRef.current;
-    if (!gomokuMatch || (narrowRoom && !chatOpen) || !viewport || !sidebar) return;
+    if ((!waiting && !gomokuMatch) || (narrowRoom && !chatOpen) || !viewport || !sidebar) return;
     // A soft keyboard can resize only the visual viewport in either layout.
     // Constrain the chat independently so the board keeps its geometry.
     const fitChat = () => {
@@ -179,7 +194,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       sidebar.style.removeProperty('--chat-inset');
       sidebar.style.removeProperty('--chat-height');
     };
-  }, [gomokuMatch, narrowRoom, chatOpen]);
+  }, [gomokuMatch, waiting, narrowRoom, chatOpen]);
 
   const [now, setNow] = useState(room?.serverTimeMs ?? 0);
   const [gameClockNow, setGameClockNow] = useState(room?.serverTimeMs ?? 0);
@@ -238,7 +253,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     document.body.style.overflow = 'hidden';
     cancelButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !pendingRef.current) setConfirmAction(null);
+      if (event.key === 'Escape' && !event.isComposing && !pendingRef.current) setConfirmAction(null);
       if (event.key !== 'Tab') return;
       const controls = [...(confirmDialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
       if (!controls.length) { event.preventDefault(); confirmDialogRef.current?.focus(); return; }
@@ -301,11 +316,17 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const multiplayer = room?.gameId === 'splendor' || room?.gameId === 'texas-holdem';
   const statusText = useMemo(() => {
     if (!room) return '';
-    if (room.status === 'waiting') return room.members.length < 2 ? '等待好友加入' : multiplayer ? '等待准备与房主开局' : '等待双方准备';
+    if (room.status === 'waiting') {
+      if (room.members.length < 2) return '等待好友加入';
+      if (room.members.some(member => !member.online)) return '等待好友重新连接';
+      if (multiplayer) return '等待准备与房主开局';
+      if (me?.ready) return '等待好友准备';
+      return '等待双方准备';
+    }
     if (room.status === 'paused') return '对局暂停';
     if (room.status === 'finished') return '本局结束';
     return '对局进行中';
-  }, [multiplayer, room]);
+  }, [me?.ready, multiplayer, room]);
 
   if (!room) return null;
   const currentRoom = room;
@@ -359,7 +380,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
       copiedTimer.current = window.setTimeout(() => setCopiedTarget(null), 1_800);
     } catch {
-      window.prompt(target === 'link' ? '复制下面的邀请链接' : '复制下面的房间码', value);
+      if (waiting) setManualCopyValue(value);
+      else window.prompt(target === 'link' ? '复制下面的邀请链接' : '复制下面的房间码', value);
     }
   }
 
@@ -418,15 +440,30 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     <div className="invite-code" aria-label={`房间邀请码 ${room.code}`}>
       <small>房间邀请码</small><strong>{room.code}</strong>
       <div className="invite-actions" aria-live="polite">
-        <button className={`ui-button copy-button ${room.status === 'waiting' ? 'is-primary' : 'is-icon'} ${copiedTarget === 'link' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('link')} title="复制邀请链接" aria-label="复制邀请链接">
+        <button className={`ui-button copy-button is-icon ${copiedTarget === 'link' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('link')} title="复制邀请链接" aria-label="复制邀请链接">
           {copiedTarget === 'link' ? <Check size={17} /> : <Link2 size={17} />}
-          {room.status === 'waiting' && <RoomActionLabel active={copiedTarget === 'link'} idleText="邀请好友" activeText="链接已复制" />}
         </button>
         <button className={`ui-button copy-button is-icon ${copiedTarget === 'code' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('code')} title="复制六位房间码" aria-label="复制六位房间码">
           {copiedTarget === 'code' ? <Check size={15} /> : <Clipboard size={15} />}
         </button>
         <span className="sr-only">{copiedTarget === 'code' ? '房间码已复制' : copiedTarget === 'link' ? '链接已复制' : ''}</span>
       </div>
+    </div>
+  );
+  const waitingInvite = (
+    <div className="waiting-invite">
+      <div className="waiting-code"><span>邀请码</span><strong>{room.code}</strong></div>
+      <div className="waiting-invite-actions">
+        <button className="ui-button is-primary" type="button" aria-label="复制邀请链接" onClick={() => void copyInvite('link')}>
+          {copiedTarget === 'link' ? <Check size={17} /> : <Link2 size={17} />}
+          <RoomActionLabel active={copiedTarget === 'link'} idleText="复制邀请链接" activeText="链接已复制" />
+        </button>
+        <button className="ui-button" type="button" aria-label="复制邀请码" onClick={() => void copyInvite('code')}>
+          {copiedTarget === 'code' ? <Check size={17} /> : <Clipboard size={17} />}
+          <RoomActionLabel active={copiedTarget === 'code'} idleText="复制邀请码" activeText="邀请码已复制" />
+        </button>
+      </div>
+      <span className="sr-only" role="status">{copiedTarget === 'code' ? '邀请码已复制' : copiedTarget === 'link' ? '链接已复制' : ''}</span>
     </div>
   );
   let resultAction = null;
@@ -445,8 +482,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   }
   const heading = (
     <div className="room-heading-title">
-      {room.status === 'waiting' && <span>{gameNames[room.gameId]}</span>}
-      <h1 ref={roomHeadingRef} className={result && !gomokuMatch ? 'sr-only' : undefined} tabIndex={-1}>{room.status === 'waiting' ? statusText : gameNames[room.gameId]}</h1>
+      <h1 ref={roomHeadingRef} className={result && !gomokuMatch ? 'sr-only' : undefined} tabIndex={-1}>{gameNames[room.gameId]}</h1>
       {!gomokuMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
     </div>
   );
@@ -459,7 +495,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     <DoorOpen size={18} aria-hidden="true" /><span>离开房间</span>
   </button>;
   const connectionBadge = <div className={`connection-badge is-${client.connection}`} aria-live="polite">
-    {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}
+    {waiting ? <><i aria-hidden="true" /><span>{connectionLabel(client.connection)}</span></>
+      : <>{client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}{connectionLabel(client.connection)}</>}
   </div>;
   const clockNow = room.status === 'paused' ? anchorServerMs : Math.max(anchorServerMs ?? 0, gameClockNow);
   const remainingSeconds = gomoku?.phase === 'playing' && turnDeadline != null && clockNow != null
@@ -483,8 +520,20 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     else document.getElementById(`gomoku-${tab}-tab`)?.focus({ preventScroll: true });
   }
   const draftLength = countVisibleCharacters(messageDraft);
-  const MessagePanel = gomokuMatch ? 'section' : 'details';
-  const messagePanelProps = gomokuMatch ? { 'aria-label': '房间消息' } : {
+  const messageInput = <input
+    className="ui-input"
+    id="room-message-input"
+    type="text"
+    value={messageDraft}
+    onCompositionStart={() => { composingMessage.current = true; }}
+    onCompositionEnd={(event) => { composingMessage.current = false; setMessageDraft(truncateVisibleCharacters(event.currentTarget.value, 100)); }}
+    onChange={(event) => setMessageDraft(composingMessage.current ? event.target.value : truncateVisibleCharacters(event.target.value, 100))}
+    disabled={client.connection !== 'online'}
+    placeholder={gomokuMatch || waiting ? '发一条消息…' : '最多 100 个字'}
+    autoComplete="off"
+  />;
+  const MessagePanel = gomokuMatch || waiting ? 'section' : 'details';
+  const messagePanelProps = gomokuMatch || waiting ? { 'aria-label': '房间消息' } : {
     open: expandRoomNotes,
     onToggle: (event: React.ToggleEvent<HTMLDetailsElement>) => {
       const list = messageListRef.current;
@@ -493,11 +542,33 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   };
   const mobileMatch = gomokuMatch && narrowRoom;
   const mobileResign = mobileMatch && confirmAction === 'resign';
+  const tableClass = waiting ? '' : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
 
   return (
-    <div className={`room-shell room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : ''}`} data-mobile={mobileMatch || undefined}>
-      <header className="room-topbar">
-        {mobileMatch ? <>
+    <div className={`room-shell room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${tableClass}`} data-mobile={mobileMatch || undefined}>
+      <header className="room-topbar" inert={waiting && chatOpen}>
+        {waiting ? <>
+          <div className="waiting-brand">
+            <button className="brand room-brand-button" type="button" aria-label="返回主界面并离开房间" onClick={event => openConfirmation('leave', event.currentTarget)}>
+              <span className="brand-mark"><span /></span><strong>GameHall</strong>
+            </button>
+            <span title={gameNames[room.gameId]}>{gameNames[room.gameId]}</span>
+          </div>
+          <div className="room-utilities">
+            <div className="waiting-connection">
+              {connectionBadge}
+              {client.connection === 'offline' && <button type="button" className="ui-button is-quiet waiting-retry" aria-label="重新连接" title="重新连接" onClick={reconnectRoom}><RotateCcw size={16} /><span>重新连接</span></button>}
+            </div>
+            {narrowRoom && <button ref={chatButton} className="ui-button is-quiet waiting-open-chat" type="button"
+              aria-label="房间消息" aria-expanded={chatOpen} aria-controls="waiting-room-chat"
+              aria-description={chatUnread ? '有未读消息' : undefined} onClick={() => setChatRoomId(room.roomId)}>
+              <MessageCircle size={18} /><span>消息</span>{chatUnread && <i aria-hidden="true" />}
+            </button>}
+            <GameGuide key={room.roomId} gameId={room.gameId} showLabel />
+            <ThemeToggle />
+            {leave}
+          </div>
+        </> : mobileMatch ? <>
           <div className="gomoku-mobile-brand"><span className="brand-mark" aria-hidden="true"><span /></span>{heading}</div>
           <div className="gomoku-mobile-tools">
             {connectionBadge}
@@ -535,25 +606,19 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       {gomokuMatch && pauseBanner}
       <main className="room-layout" data-chat-open={chatOpen || undefined}>
         <section className="room-main" inert={chatOpen} aria-hidden={chatOpen || undefined}>
-          {!gomokuMatch && <div className="room-heading">{heading}{invite}</div>}
+          {!gomokuMatch && !waiting && <div className="room-heading">{heading}{invite}</div>}
 
-          {!gomokuMatch && pauseBanner}
+          {!gomokuMatch && !waiting && pauseBanner}
 
-          {room.status === 'waiting' ? (
-            <section className="waiting-panel" aria-labelledby="waiting-title">
-              <h2 id="waiting-title">{room.members.length < 2 ? '把邀请链接发给好友' : multiplayer ? `${room.members.length} 位玩家已入席` : '两位玩家已经到齐'}</h2>
-              <p>{multiplayer ? '其他成员准备且全员在线后，由房主开始游戏。' : room.members.length < 2 ? '好友通过六位邀请码或分享链接加入。' : '双方点击准备后立即开局。'}</p>
-              <div className="waiting-seats">
-                {(multiplayer ? [0, 1, 2, 3] : [0, 1]).map((seat) => <PlayerCard key={seat} member={room.members.find((member) => member.seat === seat)} mine={room.mySeat === seat} host={multiplayer && seat === room.hostSeat} />)}
-              </div>
-              {multiplayer && isHost
-                ? <button className="ui-button is-primary ready-button" type="button" disabled={pending || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>{pending ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}{hostStartLabel}</button>
-                : <button className={`ui-button ready-button ${me?.ready ? 'is-ready' : 'is-primary'}`} type="button" aria-pressed={Boolean(me?.ready)} disabled={pending || room.members.length < 2 || client.connection !== 'online'} onClick={() => void run(() => client.setReady(!me?.ready))}>
-                  {pending ? <LoaderCircle className="spin" size={18} /> : me?.ready ? <Check size={18} /> : <ShieldCheck size={18} />}
-                  <RoomActionLabel active={Boolean(me?.ready)} idleText="我准备好了" activeText="已准备，点击取消" />
-                </button>}
-            </section>
-          ) : null}
+          {waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
+            invite={waitingInvite} action={multiplayer && isHost
+              ? <button className="ui-button ready-button" type="button" disabled={pending || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>
+                {pending ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}{hostStartLabel}
+              </button>
+              : <button className="ui-button ready-button" type="button" aria-pressed={Boolean(me?.ready)} disabled={pending || room.members.length < 2 || (!multiplayer && !opponent?.online) || client.connection !== 'online'} onClick={() => void run(() => client.setReady(!me?.ready))}>
+                {pending ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />}
+                <RoomActionLabel active={Boolean(me?.ready)} idleText="准备" activeText="取消准备" />
+              </button>} />}
 
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
@@ -574,7 +639,10 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           )}
         </section>
 
-        <aside ref={sidebarRef} className="room-sidebar" aria-label="房间信息与操作" id={gomokuMatch ? 'gomoku-room-sidebar' : undefined} inert={Boolean(gomokuMatch && narrowRoom && !chatOpen)}
+        <aside ref={sidebarRef} className="room-sidebar" aria-label="房间信息与操作"
+          id={waiting ? 'waiting-room-chat' : gomokuMatch ? 'gomoku-room-sidebar' : undefined}
+          hidden={waiting && narrowRoom && !chatOpen}
+          inert={Boolean((waiting || gomokuMatch) && narrowRoom && !chatOpen)}
           onKeyDown={(event) => {
             if (chatOpen && event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); setChatRoomId(null); }
           }}>
@@ -603,9 +671,13 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           </div>}
           <MessagePanel hidden={!showingMessages} role={gomokuMatch ? 'tabpanel' : undefined}
             id={gomokuMatch ? 'gomoku-messages-panel' : undefined} aria-labelledby={gomokuMatch ? 'gomoku-messages-tab' : undefined} className="room-messages-panel" {...messagePanelProps}>
-            {!gomokuMatch && <summary className="sidebar-title"><span>房间消息</span><small>最近 100 条</small></summary>}
-            <div className="message-list" ref={bindMessageList} onScroll={handleMessageScroll} aria-live="polite" aria-label="房间消息记录">
-              {client.messages.length === 0 && <p className="message-empty">暂无消息</p>}
+            {waiting ? <header className="waiting-chat-head">
+              {narrowRoom ? <button ref={backToWaiting} className="ui-button is-quiet" type="button" aria-label="返回房间" onClick={() => setChatRoomId(null)}><ArrowLeft size={19} /></button>
+                : <MessageCircle size={19} aria-hidden="true" />}
+              <h2>房间消息</h2>
+            </header> : !gomokuMatch && <summary className="sidebar-title"><span>房间消息</span><small>最近 100 条</small></summary>}
+            <div className="message-list" ref={bindMessageList} onScroll={handleMessageScroll} role={waiting ? 'log' : undefined} tabIndex={waiting ? 0 : undefined} aria-live="polite" aria-label="房间消息记录">
+              {client.messages.length === 0 && <p className="message-empty">{waiting && <span aria-hidden="true"><MessageCircle size={22} /></span>}暂无消息</p>}
               {client.messages.map((message) => (
                 <article className={`room-message ${(message.isMine ?? (!multiplayer && message.seat === room.mySeat)) ? 'is-mine' : 'is-theirs'}`} key={message.messageId}>
                   <div><strong>{(message.isMine ?? (!multiplayer && message.seat === room.mySeat)) ? '你' : message.nickname}</strong><time>{messageTime(message.sentAtMs)}</time></div>
@@ -613,24 +685,17 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 </article>
               ))}
             </div>
-            {!gomokuMatch && <div className="quick-message-grid" aria-label="快捷表情">
+            {!gomokuMatch && !waiting && <div className="quick-message-grid" aria-label="快捷表情">
               {quickMessages.map((message) => <button className="ui-button" type="button" key={message} disabled={pending || client.connection !== 'online'} onClick={() => void sendMessage(message)} aria-label={`发送 ${message}`}>{message}</button>)}
             </div>}
             <form className="message-composer" onSubmit={(event) => { event.preventDefault(); if (!composingMessage.current && messageDraft.trim()) void sendMessage(messageDraft, messageDraft); }}>
               <label htmlFor="room-message-input">发一条消息</label>
               <div>
-                <input
-                  className="ui-input"
-                  id="room-message-input"
-                  type="text"
-                  value={messageDraft}
-                  onCompositionStart={() => { composingMessage.current = true; }}
-                  onCompositionEnd={(event) => { composingMessage.current = false; setMessageDraft(truncateVisibleCharacters(event.currentTarget.value, 100)); }}
-                  onChange={(event) => setMessageDraft(composingMessage.current ? event.target.value : truncateVisibleCharacters(event.target.value, 100))}
-                  disabled={client.connection !== 'online'}
-                  placeholder={gomokuMatch ? '发一条消息…' : '最多 100 个字'}
-                  autoComplete="off"
-                />
+                {waiting && <GomokuReactions choices={quickMessages} disabled={pending || client.connection !== 'online'} send={message => void sendMessage(message)} />}
+                {waiting ? <div className="waiting-message-input">
+                  {messageInput}
+                  {draftLength >= 90 && <span className="waiting-message-count" aria-hidden="true">{draftLength} / 100</span>}
+                </div> : messageInput}
                 {gomokuMatch && <GomokuReactions choices={quickMessages} disabled={pending || client.connection !== 'online'} send={message => void sendMessage(message)} />}
                 <button className="ui-button is-primary" type="submit" disabled={pending || client.connection !== 'online' || messageDraft.trim().length === 0} aria-label="发送消息"><Send size={16} /></button>
               </div>
@@ -648,9 +713,15 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       </main>
 
       {client.error && <div className="command-toast" role="alert"><strong>{client.error.message}</strong><button className="ui-button" type="button" onClick={client.clearError}>知道了</button></div>}
-      {!gomokuMatch && <div className="message-toasts" aria-live="polite">
+      {!gomokuMatch && !waiting && <div className="message-toasts" aria-live="polite">
         {client.messageToasts.filter(item => item.roomId === room.roomId).map((item) => <div key={item.messageId}><strong>{item.nickname}</strong><span>{item.content}</span></div>)}
       </div>}
+
+      {waiting && <dialog ref={manualCopyDialog} className="ui-dialog waiting-manual-copy" aria-labelledby="manual-copy-title" onClose={() => setManualCopyValue(null)}>
+        <h2 id="manual-copy-title">手动复制邀请内容</h2>
+        <button className="ui-button is-quiet ui-dialog-close" type="button" aria-label="关闭手动复制" onClick={() => manualCopyDialog.current?.close()}><X size={18} /></button>
+        <input ref={manualCopyInput} className="ui-input" value={manualCopyValue ?? ''} readOnly autoFocus aria-label="可手动复制的邀请内容" />
+      </dialog>}
 
       {confirmAction && (
         <div className="ui-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !pending) setConfirmAction(null); }}>

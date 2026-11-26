@@ -48,12 +48,6 @@
   align-items: center;
   gap: 1px var(--space-3);
 }
-.room-status-waiting .invite-code {
-  padding: 8px 10px 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-}
 .invite-code small { grid-column: 1; color: var(--muted); font-size: .72rem; }
 .invite-code strong { grid-column: 1; color: var(--accent); font: 700 1.14rem var(--font-mono); letter-spacing: .08em; }
 .invite-actions { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; gap: var(--space-1); }
@@ -80,18 +74,13 @@
 .spin { animation: spin 1.25s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.waiting-panel, .room-sidebar > details {
+.room-sidebar > details {
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-paper);
 }
-.waiting-panel { padding: clamp(16px, 4vw, 36px); }
-.waiting-panel h2 { margin: 0 0 var(--space-2); font-size: clamp(1.18rem, 3vw, 1.6rem); }
-.waiting-panel > p { margin: 0; color: var(--muted); font-size: .87rem; line-height: 1.6; }
-.waiting-seats, .active-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.waiting-seats { margin-block: var(--space-5); }
-.active-seats { grid-template-columns: minmax(0, 1fr); }
+.active-seats { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .active-seats .player-card { padding-block: 6px; }
 .player-card {
   display: flex;
@@ -163,9 +152,6 @@
   .room-shell:not(.room-status-waiting) .room-heading { min-height: 56px; }
   .room-leave { width: 44px; }
   .room-leave > span { display: none; }
-  .room-status-waiting .room-heading { align-items: start; flex-direction: column; }
-  .room-status-waiting .invite-code { width: 100%; justify-content: space-between; }
-  .room-status-waiting .ready-button { width: 100%; }
   .player-avatar { display: none; }
   .pause-banner { flex-wrap: wrap; }
 }
@@ -174,7 +160,6 @@
   .room-topbar .brand strong { display: none; }
   .room-top-action { gap: 4px; padding-inline: 6px; }
   .room-top-action:is(.is-primary, .is-ready) > svg { display: none; }
-  .waiting-seats { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 420px) {
   .room-topbar .brand strong { display: none; }
