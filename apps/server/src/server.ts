@@ -15,6 +15,9 @@ import {
   leaveRoomSchema,
   syncRoomSchema,
   roomMessageSchema,
+  roomVoiceRequestSchema,
+  ROOM_VOICE_DURATION_HEADER,
+  ROOM_VOICE_MAX_BYTES,
   readyRoomSchema,
   startRoomSchema,
   reopenRoomSchema,
@@ -29,6 +32,7 @@ import { loadConfig, type ServerConfig } from './config';
 import { GameHallDatabase } from './database';
 import { GomokuOdds } from './gomoku-odds';
 import { RoomService, type GameHallIo, type GameHallSocket, type SocketData } from './room-service';
+import { hasAudioSignature, parseVoiceDuration, parseVoiceType } from './room-voice';
 import { createSessionToken, hashToken, SlidingWindowLimiter, socketProof, verifySocketProof } from './security';
 
 type InterServerEvents = Record<string, never>;
@@ -103,6 +107,7 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com'],
           imgSrc: ["'self'", 'data:'],
+          mediaSrc: ["'self'", 'blob:'],
           connectSrc: ["'self'", 'ws:', 'wss:'],
           upgradeInsecureRequests: upgradeInsecureRequests ? [] : null,
         },
@@ -112,7 +117,7 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
   const secureHeaders = securityHeaders(true);
   const plainDevHeaders = securityHeaders(false);
   app.use((request, response, next) => (config.isProduction || request.secure ? secureHeaders : plainDevHeaders)(request, response, next));
-  app.use(express.json({ limit: '8kb' }));
+  const readJson = express.json({ limit: '8kb' });
 
   function sessionForToken(token: string | null, nowMs: number): SessionRow | undefined {
     if (!token) return undefined;
@@ -170,7 +175,7 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
     else response.json({ ok: true });
   });
 
-  app.post('/api/session', (request, response) => {
+  app.post('/api/session', readJson, (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     const nowMs = Date.now();
     const address = request.ip ?? request.socket.remoteAddress ?? 'unknown';
@@ -210,6 +215,74 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
     };
     response.json(body);
   });
+
+  const voiceRoute = '/api/rooms/:roomId/voice-messages/:messageId';
+  const readVoiceBody = express.raw({ type: () => true, limit: ROOM_VOICE_MAX_BYTES, inflate: false });
+
+  function voiceSession(request: Request, response: Response) {
+    response.setHeader('Cache-Control', 'private, no-store');
+    const origin = request.headers.origin;
+    if (origin !== undefined && !config.allowedOrigins.has(origin)) {
+      response.status(403).json({ error: 'ORIGIN_NOT_ALLOWED' });
+      return null;
+    }
+    const session = authorizedSession(origin, request.headers.cookie, request.get(SOCKET_PROOF_HEADER));
+    if (!session) { response.status(401).json({ error: 'SESSION_REQUIRED' }); return null; }
+    const write = request.method === 'POST';
+    const address = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+    const allowed = limiter.allow(`http:voice:${write ? 'upload' : 'playback'}:${address}`, write ? 36 : 360, 60_000)
+      && limiter.allow(`session:${session.id}:voice:${write ? 'upload' : 'playback'}`, write ? 12 : 180, 60_000);
+    if (!allowed) {
+      response.setHeader('Retry-After', '60');
+      response.status(429).json({ error: 'RATE_LIMITED' });
+      return null;
+    }
+    return session;
+  }
+
+  app.post(voiceRoute, async (request, response) => {
+    const session = voiceSession(request, response);
+    if (!session) return;
+    const command = roomVoiceRequestSchema.safeParse(request.params);
+    if (!command.success) { response.status(400).json({ error: 'INVALID_VOICE' }); return; }
+    if (!roomService.canAccessRoomVoice(session.id, command.data.roomId)) { response.status(404).json({ error: 'ROOM_NOT_FOUND' }); return; }
+    const mimeType = parseVoiceType(request.get('content-type'));
+    if (!mimeType) { response.status(415).json({ error: 'UNSUPPORTED_VOICE_TYPE' }); return; }
+    const durationMs = parseVoiceDuration(request.get(ROOM_VOICE_DURATION_HEADER));
+    if (!durationMs) { response.status(400).json({ error: 'INVALID_VOICE_DURATION' }); return; }
+    try {
+      await new Promise<void>((resolve, reject) => readVoiceBody(request, response, (error: unknown) => error ? reject(error) : resolve()));
+    } catch (error) {
+      const type = (error as { type?: string })?.type;
+      if (type === 'entity.too.large') { response.status(413).json({ error: 'VOICE_TOO_LARGE' }); return; }
+      if (type === 'encoding.unsupported') { response.status(415).json({ error: 'UNSUPPORTED_VOICE_TYPE' }); return; }
+      if (type === 'request.aborted') return;
+      throw error;
+    }
+    const data: unknown = request.body;
+    if (!Buffer.isBuffer(data) || !hasAudioSignature(data, mimeType)) {
+      response.status(400).json({ error: 'INVALID_VOICE' }); return;
+    }
+    if (!authorizedSession(request.headers.origin, request.headers.cookie, request.get(SOCKET_PROOF_HEADER))) {
+      response.status(401).json({ error: 'SESSION_REQUIRED' }); return;
+    }
+    // Membership is checked again at commit time, after receiving the potentially slow HTTP body.
+    const result = roomService.sendVoiceMessage(session.id, command.data, { data, mimeType, durationMs });
+    if (result.ok) response.status(200).json(result);
+    else response.status(result.error.code === 'MESSAGE_ID_REUSED' ? 409 : 404).json({ error: result.error.code });
+  });
+
+  app.get(voiceRoute, (request, response) => {
+    const session = voiceSession(request, response);
+    if (!session) return;
+    const command = roomVoiceRequestSchema.safeParse(request.params);
+    if (!command.success) { response.status(404).json({ error: 'VOICE_NOT_FOUND' }); return; }
+    const voice = roomService.readVoiceMessage(session.id, command.data);
+    if (!voice) { response.status(404).json({ error: 'VOICE_NOT_FOUND' }); return; }
+    response.type(voice.mimeType).send(Buffer.from(voice.data));
+  });
+
+  app.use(readJson);
 
   app.get('/api/rooms/:roomId/gomoku/odds', async (request, response) => {
     response.setHeader('Cache-Control', 'private, no-store');

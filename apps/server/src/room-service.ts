@@ -53,12 +53,14 @@ import type {
   RematchCommand,
   RoomMessage,
   RoomMessageCommand,
+  RoomVoiceRequest,
   RoomSnapshot,
   ServerToClientEvents,
   StartRoomCommand,
   SyncRoomCommand,
 } from '@gamehall/protocol';
 import type { GameHallDatabase } from './database';
+import type { StoredVoice, VoiceType } from './room-voice';
 import { normalizeNickname, normalizeRoomMessage, requestHash } from './security';
 
 type InterServerEvents = Record<string, never>;
@@ -778,25 +780,55 @@ export class RoomService {
   }
 
   sendMessage(sessionId: string, command: RoomMessageCommand): CommandAck {
-    const room = this.getRoom(command.roomId);
-    if (!room) return errorAck('room:message:send', command.messageId, 'ROOM_NOT_FOUND', '房间不存在');
-    const member = this.getMember(command.roomId, sessionId);
-    if (!member) return errorAck('room:message:send', command.messageId, 'NOT_A_MEMBER', '你不在这个房间');
-    const content = normalizeRoomMessage(command.content);
-    if (!content) {
-      return errorAck('room:message:send', command.messageId, 'INVALID_MESSAGE', '消息需为 1–100 个可见字符，且不能包含控制字符');
-    }
+    return this.saveMessage(sessionId, command, command.content);
+  }
 
+  canAccessRoomVoice(sessionId: string, roomId: string): boolean {
+    return Boolean(this.getMember(roomId, sessionId));
+  }
+
+  sendVoiceMessage(sessionId: string, command: RoomVoiceRequest, voice: StoredVoice): CommandAck {
+    return this.saveMessage(sessionId, command, '语音消息', voice);
+  }
+
+  readVoiceMessage(sessionId: string, command: RoomVoiceRequest): StoredVoice | null {
+    const row = this.database.raw.prepare(`
+      SELECT v.mime_type, v.duration_ms, v.data FROM room_voice_messages v
+      JOIN room_messages m ON m.message_id=v.message_id
+      JOIN room_members member ON member.room_id=m.room_id AND member.session_id=?
+      WHERE m.room_id=? AND m.message_id=?
+    `).get(sessionId, command.roomId, command.messageId) as
+      { mime_type: VoiceType; duration_ms: number; data: Uint8Array } | undefined;
+    return row ? { mimeType: row.mime_type, durationMs: row.duration_ms, data: row.data } : null;
+  }
+
+  private saveMessage(sessionId: string, command: RoomVoiceRequest, rawContent: string, voice?: StoredVoice): CommandAck {
+    const event = voice ? 'room:voice:send' : 'room:message:send';
+    const room = this.getRoom(command.roomId);
+    if (!room) return errorAck(event, command.messageId, 'ROOM_NOT_FOUND', '房间不存在');
+    const member = this.getMember(command.roomId, sessionId);
+    if (!member) return errorAck(event, command.messageId, 'NOT_A_MEMBER', '你不在这个房间');
+    const content = voice ? rawContent : normalizeRoomMessage(rawContent);
+    if (!content) return errorAck(event, command.messageId, 'INVALID_MESSAGE', '消息需为 1–100 个可见字符，且不能包含控制字符');
     let message: RoomMessage | null = null;
     const result = this.database.transaction((): CommandAck => {
       const existing = this.database.raw.prepare(`
-        SELECT room_id, sender_session_id, content FROM room_messages WHERE message_id=?
-      `).get(command.messageId) as { room_id: string; sender_session_id: string; content: string } | undefined;
+        SELECT m.room_id, m.sender_session_id, m.content, v.mime_type, v.duration_ms
+        FROM room_messages m LEFT JOIN room_voice_messages v ON m.message_id=v.message_id
+        WHERE m.message_id=?
+      `).get(command.messageId) as {
+        room_id: string; sender_session_id: string; content: string; mime_type: VoiceType | null; duration_ms: number | null;
+      } | undefined;
       if (existing) {
-        if (existing.room_id === command.roomId && existing.sender_session_id === sessionId && existing.content === content) {
-          return { ok: true, roomId: command.roomId, version: room.version };
+        if (existing.room_id === command.roomId && existing.sender_session_id === sessionId && existing.content === content &&
+          existing.mime_type === (voice?.mimeType ?? null) && existing.duration_ms === (voice?.durationMs ?? null)) {
+          const stored = voice && this.database.raw.prepare('SELECT data FROM room_voice_messages WHERE message_id=?')
+            .get(command.messageId) as { data: Uint8Array } | undefined;
+          if (!voice || (stored && Buffer.from(stored.data).equals(voice.data))) {
+            return { ok: true, roomId: command.roomId, version: room.version };
+          }
         }
-        return errorAck('room:message:send', command.messageId, 'MESSAGE_ID_REUSED', '同一个消息编号不能用于不同内容');
+        return errorAck(event, command.messageId, 'MESSAGE_ID_REUSED', '同一个消息编号不能用于不同内容');
       }
 
       const sentAtMs = Date.now();
@@ -804,6 +836,9 @@ export class RoomService {
         INSERT INTO room_messages(message_id, room_id, sender_session_id, seat, nickname, content, sent_at_ms)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(command.messageId, command.roomId, sessionId, member.seat, member.nickname, content, sentAtMs);
+      if (voice) this.database.raw.prepare(`
+        INSERT INTO room_voice_messages(message_id, mime_type, duration_ms, data) VALUES (?, ?, ?, ?)
+      `).run(command.messageId, voice.mimeType, voice.durationMs, voice.data);
       this.database.raw.prepare(`
         DELETE FROM room_messages
         WHERE room_id=? AND sequence NOT IN (
@@ -817,13 +852,13 @@ export class RoomService {
         nickname: member.nickname,
         content,
         sentAtMs,
+        ...(voice && { voice: { durationMs: voice.durationMs } }),
       };
       return { ok: true, roomId: command.roomId, version: room.version };
     });
     const sentMessage = message as RoomMessage | null;
     if (sentMessage) {
-      if (room.game_id !== 'splendor') this.io.to(command.roomId).emit('room:message', sentMessage);
-      else for (const recipient of this.getMembers(room.id)) {
+      for (const recipient of this.getMembers(room.id)) {
         for (const socketId of this.connections.get(recipient.session_id) ?? []) {
           this.io.to(socketId).emit('room:message', { ...sentMessage, isMine: recipient.session_id === sessionId });
         }
@@ -963,8 +998,9 @@ export class RoomService {
 
   private emitMessageHistoryToSession(roomId: string, sessionId: string): void {
     const messages = this.database.raw.prepare(`
-      SELECT message_id, room_id, sender_session_id, seat, nickname, content, sent_at_ms
-      FROM room_messages WHERE room_id=? ORDER BY sequence ASC
+      SELECT m.message_id, m.room_id, m.sender_session_id, m.seat, m.nickname, m.content, m.sent_at_ms, v.duration_ms
+      FROM room_messages m LEFT JOIN room_voice_messages v ON m.message_id=v.message_id
+      WHERE m.room_id=? ORDER BY m.sequence ASC
     `).all(roomId) as Array<{
       message_id: string;
       sender_session_id: string;
@@ -973,6 +1009,7 @@ export class RoomService {
       nickname: string;
       content: string;
       sent_at_ms: number;
+      duration_ms: number | null;
     }>;
     const payload = {
       roomId,
@@ -983,7 +1020,8 @@ export class RoomService {
         nickname: item.nickname,
         content: item.content,
         sentAtMs: item.sent_at_ms,
-        ...(this.getRoom(roomId)?.game_id === 'splendor' ? { isMine: item.sender_session_id === sessionId } : {}),
+        isMine: item.sender_session_id === sessionId,
+        ...(item.duration_ms !== null && { voice: { durationMs: item.duration_ms } }),
       })),
     };
     for (const socketId of this.connections.get(sessionId) ?? []) {

@@ -1,0 +1,45 @@
+.room-shell .message-composer { position: relative; }
+.room-shell .message-composer > div { grid-template-columns: minmax(0, 1fr) 44px 44px; }
+.room-status-waiting .message-composer > div { grid-template-columns: 44px 44px minmax(0, 1fr) 44px; }
+.gomoku-room .message-composer > div { grid-template-columns: minmax(0, 1fr) 44px 42px; }
+.gomoku-room .gomoku-reactions { right: 102px; }
+.gomoku-room .message-composer > .near-limit { right: 142px; }
+.room-voice-composer { display: grid; min-width: 0; }
+.room-shell .message-composer .room-voice-composer > .voice-trigger {
+  width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 7px;
+}
+.voice-trigger[aria-expanded='true'] { color: var(--ink); background: var(--surface-green); }
+.room-voice-popover {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 calc(100% + 5px);
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+}
+.voice-panel-status {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 54px; margin-bottom: 5px; color: var(--muted); font-size: 13px; line-height: 1.4;
+}
+.voice-time { white-space: nowrap; font: 600 13px/1 var(--font-mono); }
+.voice-panel-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.room-shell .room-voice-popover .voice-panel-actions .ui-button {
+  min-width: 0; min-height: 44px; height: 44px; gap: 3px; padding-inline: 0;
+  border-radius: 7px; white-space: nowrap; font-size: 12px;
+}
+.room-shell .voice-panel-actions .ui-button[aria-disabled='true'] { opacity: .58; cursor: default; }
+.room-voice-message {
+  width: 94px; height: 44px; padding: 0; gap: 8px;
+  border-color: var(--line); background: var(--surface-soft); border-radius: 7px;
+}
+.room-message > div.room-voice-message-row {
+  display: grid; grid-template-columns: 94px minmax(0, 1fr); align-items: center; gap: 8px;
+  width: min(100%, 214px); color: var(--danger); font-size: 12px;
+}
+.room-message.is-mine .room-voice-message { background: var(--surface-green); }
+.room-voice-message[data-playback='playing'] { border-color: var(--primary); }
+.room-voice-message[data-playback='error'] { color: var(--danger); border-color: var(--danger-line); }
+.room-shell :is(.room-voice-message, .room-voice-composer button) { user-select: none; touch-action: manipulation; }

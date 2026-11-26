@@ -32,6 +32,16 @@ export const roomMessageSchema = z.object({
   // The server performs the authoritative visible-grapheme and safety checks.
   content: z.string().min(1).max(2_000),
 }).strict();
+
+export const ROOM_VOICE_MAX_DURATION_MS = 60_000;
+export const ROOM_VOICE_MAX_BYTES = 1024 * 1024;
+export const ROOM_VOICE_DURATION_HEADER = 'x-gamehall-voice-duration-ms';
+export const roomVoiceRequestSchema = z.object({ roomId, messageId: commandId }).strict();
+export type RoomVoiceRequest = z.infer<typeof roomVoiceRequestSchema>;
+
+export function roomVoicePath(roomId: string, messageId: string): string {
+  return `/api/rooms/${encodeURIComponent(roomId)}/voice-messages/${encodeURIComponent(messageId)}`;
+}
 const transportActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('drop'), col: z.number().int().min(0).max(6) }).strict(),
   z.object({ type: z.literal('placeDisc'), row: z.number().int().min(0).max(7), col: z.number().int().min(0).max(7) }).strict(),
@@ -126,6 +136,7 @@ export type RoomMessage = {
   nickname: string;
   content: string;
   sentAtMs: number;
+  voice?: { durationMs: number };
 };
 
 export type CommandError = {

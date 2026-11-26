@@ -367,6 +367,18 @@ const migrations = [
       DROP TABLE messages_v6_backup;
     `,
   },
+  {
+    version: 7,
+    name: 'room_voice_messages',
+    sql: `
+      CREATE TABLE room_voice_messages (
+        message_id TEXT PRIMARY KEY NOT NULL REFERENCES room_messages(message_id) ON DELETE CASCADE,
+        mime_type TEXT NOT NULL CHECK (mime_type IN ('audio/webm', 'audio/ogg', 'audio/mp4')),
+        duration_ms INTEGER NOT NULL CHECK (duration_ms BETWEEN 1 AND 60000),
+        data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576)
+      ) STRICT;
+    `,
+  },
 ] as const;
 
 export class GameHallDatabase {

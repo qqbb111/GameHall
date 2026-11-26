@@ -19,6 +19,8 @@ import type { OnlineGameAvailability } from './online-game-heading';
 import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
 import { WaitingRoomCard } from './WaitingRoomCard';
+import { RoomVoiceComposer, VoiceMessageButton } from './RoomVoiceControls';
+import { useRoomVoicePlayback, useRoomVoiceRecorder } from './room-voice';
 
 const quickMessages = ['👍', '👏', '😄', '🤔', '🔥', '🎉', '😮', '😭'] as const;
 
@@ -116,7 +118,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     if (list) list.scrollTop = followMessagesRef.current ? list.scrollHeight : historyScrollTop.current;
   }, []);
   const newestMessageId = client.messages.at(-1)?.messageId;
-  const [expandRoomNotes] = useState(() => window.innerWidth >= 960);
+  const [expandRoomNotes, setExpandRoomNotes] = useState(() => window.innerWidth >= 960);
   const narrowWindow = useMediaQuery('(max-width: 700px)');
   const shortWindow = useMediaQuery('(max-height: 300px)');
   const narrowRoom = narrowWindow || shortWindow;
@@ -137,6 +139,11 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const evaluation = useRoomGomokuRates(shownPosition, room?.roomId ?? null, tableKey);
   const showingMessages = !gomokuMatch || tab === 'messages';
   const chatOpen = Boolean((waiting || gomokuMatch) && narrowRoom && chatRoomId === room?.roomId);
+  const messagesVisible = showingMessages && (waiting || gomokuMatch ? !narrowRoom || chatOpen : expandRoomNotes);
+  const voiceScope = `${client.session?.sessionId ?? ''}:${room?.roomId ?? ''}`;
+  const voiceAvailable = messagesVisible && client.connection === 'online' && !confirmAction && Boolean(client.session?.socketProof);
+  const recorder = useRoomVoiceRecorder(voiceScope, room?.roomId, client.session?.socketProof, voiceAvailable);
+  const player = useRoomVoicePlayback(voiceScope, room?.roomId, client.session?.socketProof, voiceAvailable);
   const latestPeerMessage = client.messages.findLast((message) => !(message.isMine ?? (message.seat === room?.mySeat)))?.messageId;
   const [seenPeerMessage, setSeenPeerMessage] = useState(latestPeerMessage);
   if ((!(waiting || gomokuMatch) || !narrowRoom || (chatOpen && showingMessages)) && seenPeerMessage !== latestPeerMessage) {
@@ -536,6 +543,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const messagePanelProps = gomokuMatch || waiting ? { 'aria-label': '房间消息' } : {
     open: expandRoomNotes,
     onToggle: (event: React.ToggleEvent<HTMLDetailsElement>) => {
+      setExpandRoomNotes(event.currentTarget.open);
       const list = messageListRef.current;
       if (event.currentTarget.open && followMessagesRef.current && list) list.scrollTop = list.scrollHeight;
     },
@@ -543,6 +551,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const mobileMatch = gomokuMatch && narrowRoom;
   const mobileResign = mobileMatch && confirmAction === 'resign';
   const tableClass = waiting ? '' : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
+  const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
   return (
     <div className={`room-shell room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${tableClass}`} data-mobile={mobileMatch || undefined}>
@@ -681,7 +690,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               {client.messages.map((message) => (
                 <article className={`room-message ${(message.isMine ?? (!multiplayer && message.seat === room.mySeat)) ? 'is-mine' : 'is-theirs'}`} key={message.messageId}>
                   <div><strong>{(message.isMine ?? (!multiplayer && message.seat === room.mySeat)) ? '你' : message.nickname}</strong><time>{messageTime(message.sentAtMs)}</time></div>
-                  <p>{message.content}</p>
+                  {message.voice ? <VoiceMessageButton messageId={message.messageId} durationMs={message.voice.durationMs} player={player} disabled={!voiceAvailable} />
+                    : <p>{message.content}</p>}
                 </article>
               ))}
             </div>
@@ -692,11 +702,13 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               <label htmlFor="room-message-input">发一条消息</label>
               <div>
                 {waiting && <GomokuReactions choices={quickMessages} disabled={pending || client.connection !== 'online'} send={message => void sendMessage(message)} />}
+                {waiting && voiceComposer}
                 {waiting ? <div className="waiting-message-input">
                   {messageInput}
                   {draftLength >= 90 && <span className="waiting-message-count" aria-hidden="true">{draftLength} / 100</span>}
                 </div> : messageInput}
                 {gomokuMatch && <GomokuReactions choices={quickMessages} disabled={pending || client.connection !== 'online'} send={message => void sendMessage(message)} />}
+                {!waiting && voiceComposer}
                 <button className="ui-button is-primary" type="submit" disabled={pending || client.connection !== 'online' || messageDraft.trim().length === 0} aria-label="发送消息"><Send size={16} /></button>
               </div>
               <small className={draftLength >= 90 ? 'near-limit' : undefined} aria-live="polite">{draftLength} / 100</small>

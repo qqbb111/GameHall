@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { legalQuoridorMoves, type GomokuState, type QuoridorState, type QuoridorView, type TwentyFourState, type TwentyFourView } from '@gamehall/game-core';
+import { ROOM_VOICE_DURATION_HEADER, ROOM_VOICE_MAX_BYTES, roomVoicePath } from '@gamehall/protocol';
 import { GameHallDatabase } from '../../src/database';
 import { createGameHallServer, type RunningGameHallServer } from '../../src/server';
 import {
@@ -192,6 +193,111 @@ describe('GameHall realtime rooms', () => {
     expect(await sendMessage(loneHost, created.roomId, '临别一言')).toMatchObject({ ok: true });
     expect(await leaveRoom(loneHost, created.roomId)).toMatchObject({ ok: true });
     expect(running.database.raw.prepare('SELECT COUNT(*) AS count FROM room_messages WHERE room_id=?').get(created.roomId)).toEqual({ count: 0 });
+  });
+
+  it('等待区语音凭会话和成员身份读写，重试只广播一次并拒绝跨房间与冲突内容', async () => {
+    const running = await startServer();
+    const [host, guest, outsider] = track(await createPeer(running.url), await createPeer(running.url), await createPeer(running.url));
+    const created = await createRoom(host, '在座玩家', 'texas-holdem');
+    if (!created.ok || !created.roomId || !created.code) throw new Error('room creation failed');
+    const other = await createRoom(outsider, '另桌玩家', 'gomoku');
+    if (!other.ok || !other.roomId) throw new Error('other room creation failed');
+    const roomId = created.roomId;
+    expect(await joinRoom(guest, '原座玩家', created.code)).toMatchObject({ ok: true });
+    const tone = Uint8Array.from(await readFile(new URL('../fixtures/voice-tone.webm', import.meta.url)));
+    const messageId = randomUUID();
+    const url = running.url + roomVoicePath(roomId, messageId);
+    const auth = (peer: TestPeer) => ({ Cookie: peer.cookie, 'X-GameHall-Socket-Proof': peer.session.socketProof });
+    const upload = (peer: TestPeer, body = tone, headers: Record<string, string> = {}, endpoint = url) => fetch(endpoint, {
+      method: 'POST', body,
+      headers: { ...auth(peer), 'Content-Type': 'audio/webm;codecs=opus', [ROOM_VOICE_DURATION_HEADER]: '150', ...headers },
+    });
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { Cookie: host.cookie } })).status).toBe(401);
+    expect((await upload(host, tone, { Origin: 'https://unrelated.test' })).status).toBe(403);
+    expect((await upload(outsider)).status).toBe(404);
+    expect((await upload(guest, tone, { 'Content-Type': 'audio/wav' })).status).toBe(415);
+    expect((await upload(guest, tone, { [ROOM_VOICE_DURATION_HEADER]: '60001' })).status).toBe(400);
+    expect((await upload(guest, new Uint8Array(16))).status).toBe(400);
+    expect((await upload(guest, new Uint8Array(ROOM_VOICE_MAX_BYTES + 1))).status).toBe(413);
+    expect(guest.socket.connected).toBe(true);
+
+    let broadcastCount = 0;
+    host.socket.on('room:message', msg => { if (msg.messageId === messageId) broadcastCount += 1; });
+    expect((await upload(guest, tone, { Origin: TEST_ORIGIN })).status).toBe(200);
+    const expected = { roomId, messageId, seat: 1, nickname: '原座玩家', content: '语音消息', voice: { durationMs: 150 } };
+    await waitFor(() => host.messages.length === 1 && guest.messages.length === 1);
+    expect(host.messages[0]).toEqual({ ...expected, isMine: false, sentAtMs: expect.any(Number) });
+    expect(guest.messages[0]).toEqual({ ...expected, isMine: true, sentAtMs: expect.any(Number) });
+    const playback = await fetch(url, { headers: auth(host) });
+    expect(playback.status).toBe(200);
+    expect(playback.headers.get('Content-Type')).toBe('audio/webm');
+    expect(playback.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(new Uint8Array(await playback.arrayBuffer())).toEqual(tone);
+    expect((await fetch(url, { headers: auth(outsider) })).status).toBe(404);
+    const wrongRoom = running.url + roomVoicePath(other.roomId, messageId);
+    expect((await fetch(wrongRoom, { headers: auth(outsider) })).status).toBe(404);
+    expect((await upload(outsider, tone, {}, wrongRoom)).status).toBe(409);
+
+    expect((await upload(guest)).status).toBe(200);
+    expect((await upload(host)).status).toBe(409);
+    expect((await upload(guest, tone, { [ROOM_VOICE_DURATION_HEADER]: '151' })).status).toBe(409);
+    const different = tone.slice();
+    different[different.length - 1]! ^= 1;
+    expect((await upload(guest, different)).status).toBe(409);
+    expect(await sendMessage(guest, roomId, '语音消息', messageId)).toMatchObject({ ok: false, error: { code: 'MESSAGE_ID_REUSED' } });
+    const textId = randomUUID();
+    expect(await sendMessage(guest, roomId, '语音消息', textId)).toMatchObject({ ok: true });
+    expect((await upload(guest, tone, {}, running.url + roomVoicePath(roomId, textId))).status).toBe(409);
+    await waitFor(() => host.messages.some(item => item.messageId === textId));
+    expect(broadcastCount).toBe(1);
+    expect(await leaveRoom(guest, roomId)).toMatchObject({ ok: true });
+    expect((await fetch(url, { headers: auth(guest) })).status).toBe(404);
+    const replacement = track(await createPeer(running.url))[0];
+    expect(await joinRoom(replacement, '新座玩家', created.code)).toMatchObject({ ok: true });
+    await waitFor(() => replacement.messages.length === 2);
+    expect(replacement.room?.mySeat).toBe(1);
+    expect(replacement.messages[0]).toMatchObject({ ...expected, isMine: false });
+    expect(replacement.messages[1]).toMatchObject({ messageId: textId, seat: 1, isMine: false });
+  });
+
+  it('Ogg 和 MP4 可在重连后播放，混合历史裁剪及关闭房间会清理语音数据', async () => {
+    const running = await startServer();
+    const host = track(await createPeer(running.url))[0];
+    const created = await createRoom(host, '测试房主', 'gomoku');
+    if (!created.ok || !created.roomId) throw new Error('room creation failed');
+    const roomId = created.roomId;
+    const auth = { Cookie: host.cookie, 'X-GameHall-Socket-Proof': host.session.socketProof };
+    const clips = [
+      { messageId: randomUUID(), type: 'audio/ogg', file: 'voice-tone.ogg' },
+      { messageId: randomUUID(), type: 'audio/mp4', file: 'voice-tone.m4a' },
+    ];
+    for (const clip of clips) {
+      const body = Uint8Array.from(await readFile(new URL(`../fixtures/${clip.file}`, import.meta.url)));
+      const url = running.url + roomVoicePath(roomId, clip.messageId);
+      const response = await fetch(url, {
+        method: 'POST', body, headers: { ...auth, 'Content-Type': clip.type, [ROOM_VOICE_DURATION_HEADER]: '150' },
+      });
+      expect(response.status).toBe(200);
+    }
+    for (let index = 0; index < 99; index += 1) {
+      expect(running.roomService.sendMessage(host.session.sessionId, {
+        roomId, messageId: randomUUID(), content: `文本 ${index}`,
+      }).ok).toBe(true);
+    }
+    const [trimmed, kept] = clips;
+    expect((await fetch(running.url + roomVoicePath(roomId, trimmed!.messageId), { headers: auth })).status).toBe(404);
+    expect(running.database.raw.prepare('SELECT message_id FROM room_voice_messages').all()).toEqual([{ message_id: kept!.messageId }]);
+    host.messages = [];
+    host.socket.disconnect();
+    await reconnectPeer(host);
+    await waitFor(() => host.messages.length === 100 && host.messages[0]?.messageId === kept!.messageId);
+    expect(host.messages[0]).toMatchObject({ voice: { durationMs: 150 }, isMine: true });
+    const playback = await fetch(running.url + roomVoicePath(roomId, kept!.messageId), { headers: auth });
+    expect(playback.headers.get('Content-Type')).toBe(kept!.type);
+    expect(Buffer.from(await playback.arrayBuffer())).toEqual(await readFile(new URL(`../fixtures/${kept!.file}`, import.meta.url)));
+    expect(await leaveRoom(host, roomId)).toMatchObject({ ok: true });
+    expect(running.database.raw.prepare('SELECT * FROM room_voice_messages').all()).toEqual([]);
   });
 
   it('断线后暂停并可凭原 Cookie 恢复，超时后由服务器判负', async () => {

@@ -8,6 +8,7 @@ import './room.css';
 import './table-games.css';
 import './gomoku-room.css';
 import './waiting-room.css';
+import './room-voice.css';
 import './practice.css';
 import './solo-gomoku.css';
 import './motion.css';
