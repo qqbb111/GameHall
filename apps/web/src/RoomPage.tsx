@@ -675,7 +675,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                       <span>记录 {gomoku.moveCount} 手</span><ChevronDown size={16} aria-hidden="true" />
                     </button>,
                   recordPanel: gomoku && <div className="gomoku-record-dock" data-open={tab === 'record' || undefined}>
-                    <section id="gomoku-record" className="gomoku-record ui-dialog" aria-label="落子记录"
+                    <section id="gomoku-record" className="gomoku-record" aria-label="落子记录"
                       hidden={tab !== 'record'} inert={tab !== 'record'}
                       onFocusCapture={event => {
                         if (event.target instanceof HTMLElement) recordFocus.current = event.target;

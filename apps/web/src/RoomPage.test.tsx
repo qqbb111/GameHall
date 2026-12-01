@@ -596,7 +596,7 @@ describe('RoomPage result copy', () => {
     }
   });
 
-  it('联机按实际棋面取胜率，打开记录、逐手回看和返回实战时保留三段并复用已看过的估计', async () => {
+  it('联机按实际棋面取胜率，打开记录、逐手回看和退出回看时保留三段并复用已看过的估计', async () => {
     const requests: Array<{ url: string; reply: (body: unknown) => void }> = [];
     const fetchOdds = vi.fn((url: string) => new Promise<Response>(resolve => {
       requests.push({ url, reply: body => resolve(Response.json(body)) });
@@ -639,12 +639,12 @@ describe('RoomPage result copy', () => {
       expect(loading).toHaveAccessibleDescription('正在更新，当前显示第 2 手的评估');
       expect(loading.querySelector('[data-side="black"]')).toBe(segment);
       expect(loading).toHaveTextContent('黑胜 52%和棋 30%白胜 18%');
-      fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+      fireEvent.click(screen.getByRole('button', { name: '退出回看' }));
       await respond(1, .334, .333, .333);
       expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
       fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
       expect(bar('第 1 手预计胜率')).toHaveTextContent('黑胜 34%和棋 33%白胜 33%');
-      fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+      fireEvent.click(screen.getByRole('button', { name: '退出回看' }));
       client.room = { ...client.room!, status: 'finished' };
       client.game = { ...client.game!, status: 'finished', view: { ...positions[3], phase: 'finished', result: { type: 'win', winner: 0, reason: 'resign' } } };
       view.rerender(<RoomPage client={client} />);
@@ -687,26 +687,38 @@ describe('RoomPage result copy', () => {
     fireEvent.click(trigger);
     const record = screen.getByRole('region', { name: '落子记录' });
     expect(record.closest('.gomoku-record-dock')?.parentElement).toBe(board.closest('.gomoku-surface'));
+    expect(record).not.toHaveClass('ui-dialog');
     const firstMove = within(record).getByRole('button', { name: '第 1 手，黑棋 H8' });
     firstMove.focus();
     fireEvent.click(firstMove);
     expect(firstMove).toHaveFocus();
+    const controls = within(screen.getByRole('group', { name: '回看操作' }));
+    expect(controls.getByRole('button', { name: '上一手' })).toBeDisabled();
+    fireEvent.click(within(record).getByRole('button', { name: '关闭落子记录' }));
+    expect(trigger).toHaveFocus();
+    expect(record).toHaveAttribute('hidden');
     change(4);
     expect(board.querySelectorAll('.stone')).toHaveLength(1);
-    expect(screen.getByRole('region', { name: '落子记录' })).toBe(record);
     expect(board.querySelector('.is-last')).toHaveAccessibleName(/H8/);
+    fireEvent.click(controls.getByRole('button', { name: '下一手' }));
+    expect(board.querySelectorAll('.stone')).toHaveLength(2);
+    expect(record).toHaveAttribute('hidden');
     const empty = board.querySelector('[data-cell-index="0"]')!;
     fireEvent.click(empty); fireEvent.keyDown(empty, { key: 'Enter' });
     expect(client.submitGameAction).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+    fireEvent.click(controls.getByRole('button', { name: '退出回看' }));
     expect(screen.getByRole('grid')).toBe(board);
     expect(board.querySelectorAll('.stone')).toHaveLength(4);
+    expect(trigger).toHaveFocus();
+    expect(record).toHaveAttribute('hidden');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('region', { name: '落子记录' })).toBe(record);
     const thirdMove = within(record).getByRole('button', { name: '第 3 手，黑棋 H6' });
     thirdMove.focus();
     fireEvent.click(thirdMove);
     change(2);
     expect(trigger).toHaveFocus();
-    expect(screen.queryByRole('button', { name: '返回实战' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '回看操作' })).not.toBeInTheDocument();
     expect(board.querySelectorAll('.stone')).toHaveLength(2);
   });
 
@@ -889,7 +901,7 @@ describe('RoomPage result copy', () => {
       fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
       expect(table).toHaveAttribute('data-review');
       expect(home).toContainElement(screen.getByRole('timer'));
-      fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
+      fireEvent.click(screen.getByRole('button', { name: '退出回看' }));
       expect(table).not.toHaveAttribute('data-review');
       await act(async () => fireEvent.click(button('请求悔棋')));
       expect(client.submitGameAction).toHaveBeenLastCalledWith({ type: 'requestUndo' });

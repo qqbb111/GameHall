@@ -1,4 +1,3 @@
-import { ArrowUpRight } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   canPlaceQuoridorWall,
@@ -182,12 +181,10 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
     <div className="gomoku-review-heading"><span>回看</span><h1>第 {review.position.moveCount} 手</h1>
       {review.position.lastMove && <span>{review.position.lastMove.player === state.blackPlayer ? '黑' : '白'} {gomokuFiles[review.position.lastMove.col]}{GOMOKU_SIZE - review.position.lastMove.row}</span>}
     </div>
-    {table?.layout?.reviewSteps
-      ? <div className="gomoku-review-controls">
-        {table.layout.reviewSteps}
-        <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>
-      </div>
-      : <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>}
+    <div className="gomoku-review-controls" role="group" aria-label="回看操作">
+      {table?.layout?.reviewSteps}
+      <button type="button" className="gomoku-live-link gomoku-review-exit" onClick={review.onReturn}>退出回看</button>
+    </div>
   </>;
   return (
     <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-review={review ? true : undefined} data-outcome={table && !review ? outcome : undefined} data-live-finish={table && !review && outcome && observed.sawPlay || undefined}>
