@@ -79,29 +79,50 @@ export function GomokuActions({ state, mySeat, disabled, onAction, resign, mobil
   </>;
 }
 
-export function GomokuLedger({ state, selected, visible, onSelect, onLive }: {
-  state: GomokuState; selected: number | null; visible: boolean; onSelect: (n: number) => void; onLive: () => void;
+export function GomokuLedger({ state, selected, visible, continuousReview, onSelect, onLive }: {
+  state: GomokuState; selected: number | null; visible: boolean; continuousReview?: 'retain' | 'reveal'; onSelect: (n: number) => void; onLive: () => void;
 }) {
   const scroll = useRef<HTMLOListElement>(null);
   const follow = useRef(true);
   const savedScroll = useRef(0);
   const previousSelection = useRef(selected);
+  const previousVisible = useRef(false);
   const [away, setAway] = useState(false);
   const moves = state.moves;
   const offset = state.moveCount - (moves?.length ?? 0);
   useLayoutEffect(() => {
-    if (selected === null && previousSelection.current !== null) follow.current = true;
+    const changed = previousSelection.current !== selected;
+    const reopened = visible && !previousVisible.current;
+    if (changed && selected === null) follow.current = true;
     previousSelection.current = selected;
+    previousVisible.current = visible;
     const list = scroll.current;
-    if (visible && list) list.scrollTop = follow.current && selected === null ? list.scrollHeight : savedScroll.current;
-  }, [visible, moves, selected]);
+    if (!visible || !list) return;
+    if (follow.current && selected === null) list.scrollTop = list.scrollHeight;
+    else if (!continuousReview || reopened) list.scrollTop = savedScroll.current;
+    else if (changed && continuousReview === 'reveal') {
+      const entry = list.querySelector('[aria-pressed="true"]');
+      if (entry) {
+        const top = list.getBoundingClientRect().top + list.clientTop;
+        const bottom = top + list.clientHeight;
+        const bounds = entry.getBoundingClientRect();
+        if (bounds.top < top) list.scrollTop += bounds.top - top;
+        else if (bounds.bottom > bottom) list.scrollTop += bounds.bottom - bottom;
+      }
+    }
+    if (continuousReview) {
+      savedScroll.current = list.scrollTop;
+      setAway(list.scrollHeight - list.clientHeight - list.scrollTop > 3);
+    }
+  }, [visible, moves, selected, continuousReview]);
   function jumpToEnd() {
     follow.current = true;
     setAway(false);
     onLive();
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }
-  return <section hidden={!visible} role="tabpanel" id="gomoku-record-panel" aria-labelledby="gomoku-record-tab" className="gomoku-record-panel">
+  return <section hidden={!visible} role={continuousReview ? undefined : 'tabpanel'} id="gomoku-record-panel"
+    aria-labelledby={continuousReview ? undefined : 'gomoku-record-tab'} className="gomoku-record-panel">
     <ol className="gomoku-ledger" aria-label="本局落子记录" ref={scroll} onScroll={event => {
       const list = event.currentTarget;
       if (!visible || !list.clientHeight) return;

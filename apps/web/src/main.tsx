@@ -10,6 +10,7 @@ import './gomoku-room.css';
 import './texas-holdem.css';
 import './waiting-room.css';
 import './room-voice.css';
+import './friend-room.css';
 import './practice.css';
 import './solo-gomoku.css';
 import './motion.css';

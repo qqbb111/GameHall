@@ -1,0 +1,418 @@
+/* Shared friend-room frame. Each game keeps its own table and controls. */
+:root {
+  --room-chat-surface: var(--surface);
+  --room-chat-muted: var(--muted);
+  --room-chat-ink: var(--ink);
+  --room-chat-line: var(--line);
+  --room-chat-accent: var(--accent);
+}
+
+.room-shell.friend-room :is(.room-sidebar, .room-messages-panel) { min-height: 0; }
+.room-shell.friend-room .room-sidebar { border-inline-start: 1px solid var(--line); background: var(--surface); }
+.room-shell.friend-room .room-messages-panel {
+  display: grid;
+  grid-template-rows: 71px minmax(0, 1fr) auto;
+  padding-inline: clamp(14px, 1.65vw, 28px);
+}
+.room-shell.friend-room .room-chat-heading { display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); }
+.room-shell.friend-room .room-chat-heading > svg { color: var(--muted); }
+.room-shell.friend-room .room-chat-heading h2 { margin: 0; font: 750 18px/1.25 var(--font-heading); letter-spacing: .035em; }
+.room-shell.friend-room .message-list {
+  position: relative; height: auto; min-height: 0; padding: 14px 3px 14px 0; gap: 16px;
+  overflow-anchor: none; scrollbar-gutter: auto;
+}
+.room-shell.friend-room .message-list:focus-visible { outline-offset: -2px; }
+.room-shell.friend-room .message-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 9px; margin: 0; }
+.room-shell.friend-room .message-empty span {
+  display: grid; place-items: center; width: 45px; height: 45px; border: 1px solid var(--line); border-radius: 50%; background: var(--room-message-field);
+}
+.room-shell.friend-room .room-message { justify-items: start; font-size: 14px; line-height: 1.55; }
+.room-shell.friend-room .room-message strong { color: var(--room-message-author); overflow-wrap: anywhere; }
+.room-shell.friend-room .room-message time { font: 11px var(--font-mono); }
+.room-shell.friend-room .room-message p { padding: 0; background: transparent; font-size: inherit; white-space: pre-wrap; }
+.room-shell.friend-room .message-composer { position: relative; padding: 13px 0 max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.room-shell.friend-room .message-composer > :is(label, small) {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.room-shell.friend-room .message-composer > div { grid-template-columns: 44px 44px minmax(0, 1fr) 44px; gap: 7px; }
+.room-shell.friend-room .message-composer button { min-width: 0; height: 44px; padding: 0; border-radius: 7px; }
+.room-shell.friend-room .room-message-input { position: relative; min-width: 0; }
+.room-shell.friend-room .room-message-input .ui-input { min-width: 0; height: 44px; padding-inline: 10px; border-radius: 7px; background: var(--room-message-field); font-size: 14px; }
+.room-shell.friend-room .room-message-input:has(.room-message-count) .ui-input { padding-inline-end: 63px; }
+.room-shell.friend-room .room-message-count { position: absolute; top: 50%; right: 7px; translate: 0 -50%; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+.room-shell.friend-room .gomoku-reactions { position: relative; inset: auto; }
+.room-shell.friend-room .gomoku-reactions > button { width: 44px; }
+.room-shell.friend-room .gomoku-reactions > button[aria-expanded='true'] { background: var(--surface-green); }
+.room-shell.friend-room .gomoku-reaction-choices {
+  left: 0; right: auto; grid-template-columns: repeat(4, 44px); padding: 5px;
+  border-color: var(--line-strong); border-radius: 9px;
+}
+.room-shell.friend-room .room-topbar-left { justify-content: start; gap: 16px; padding-inline: var(--zone-inset); }
+.room-shell.friend-room .connection-badge { margin-inline-start: auto; }
+.room-shell.friend-room .room-utilities { min-width: 0; padding-inline: var(--zone-inset); }
+.room-shell.friend-room .room-utilities .room-leave { margin-inline-end: auto; padding-inline: 0 6px; border: 0; }
+.room-shell.friend-room .invite-code { display: flex; align-items: center; gap: 8px; }
+.room-shell.friend-room .room-topbar .invite-code { border-inline-start: 1px solid var(--line); padding-inline-start: 16px; }
+.room-shell.friend-room .invite-code strong { color: var(--ink); font-size: .93rem; }
+.room-shell.friend-room .invite-actions { gap: 0; }
+.room-shell.friend-room .invite-actions button, .room-shell.friend-room .room-leave {
+  border-color: transparent; background: transparent; color: var(--muted); box-shadow: none;
+}
+.room-shell.friend-room .invite-actions button:hover, .room-shell.friend-room .room-leave:hover { background: var(--surface-green); color: var(--ink); }
+
+.room-shell.friend-room {
+  --room-top-height: 66px;
+  --room-chat-width: clamp(282px, 25vw, 420px);
+  --zone-inset: clamp(12px, 2.4vw, 44px);
+  position: relative;
+  inset: auto;
+  display: grid;
+  grid-template: var(--room-top-height) minmax(0, 1fr) / minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: visible;
+}
+.room-shell.friend-room > .friend-room-topbar {
+  --surface: #f8f5eb;
+  --ink: #203e33;
+  --muted: #51695c;
+  --line: #72866d51;
+  --accent: #856124;
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  align-items: center;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+  padding: 0;
+  background: var(--surface);
+  border-color: var(--line);
+}
+:root[data-theme='classic'] .room-shell.friend-room > .friend-room-topbar {
+  --surface: #112f29;
+  --ink: #f2efe4;
+  --muted: #c1d0c3;
+  --line: #9bb99d42;
+  --accent: #e3c386;
+}
+.room-shell.friend-room > .friend-room-topbar .room-utilities {
+  justify-content: flex-end;
+  gap: 6px;
+  padding-inline: 0 var(--zone-inset);
+}
+.room-shell.friend-room > .friend-room-topbar .room-brand-button strong {
+  color: var(--ink);
+  font: 650 24px/1 var(--font-heading);
+}
+.room-shell.friend-room > .friend-room-topbar .room-leave {
+  margin: 0;
+  padding-inline: 12px 0;
+  border-inline-start: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 14px;
+}
+.room-shell.friend-room > .friend-room-topbar .connection-badge {
+  margin: 0;
+  white-space: nowrap;
+}
+.room-shell.friend-room > .room-layout {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr) minmax(0,var(--room-chat-width));
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+.room-shell.friend-room:not([data-compact]) > .room-layout {
+  transition: grid-template-columns 200ms cubic-bezier(.2,.7,.2,1);
+}
+.room-shell.friend-room[data-desktop-chat-closed] > .room-layout {
+  grid-template-columns: minmax(0,1fr) minmax(0,0px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-shell.friend-room:not([data-compact]) > .room-layout { transition: none; }
+}
+.room-shell.friend-room .room-main {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+.room-shell.friend-room .room-main[aria-hidden='true'] { visibility: hidden; }
+.room-shell.friend-room.room-status-waiting .room-main { container: waiting-room / size; }
+.room-shell.friend-room .room-other-game {
+  display: flex; flex-direction: column; gap: 6px; height: 100%;
+  padding: clamp(6px, 1.2vmin, 14px) clamp(10px, 2vw, 28px);
+}
+.room-other-game > :is(.room-game-heading,.active-seats,.pause-banner) { flex: none; margin: 0; }
+.room-other-game .active-seats { grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 5px; }
+.room-other-game > .game-stage {
+  position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.room-other-game :is(.four-board,.four-columns,.reversi-board,.dots-board,.quoridor-board) {
+  width: min(100%, clamp(164px, calc(100dvh - 255px), 540px));
+}
+.room-shell.friend-room .room-sidebar {
+  --surface: var(--room-chat-surface);
+  --ink: var(--room-chat-ink);
+  --muted: var(--room-chat-muted);
+  --line: var(--room-chat-line);
+  --accent: var(--room-chat-accent);
+  --room-message-field: #fbf8ef;
+  --room-message-author: #335941;
+  position: static;
+  grid-column: 2;
+  grid-row: 1;
+  grid-template-rows: minmax(0,1fr);
+  height: 100%;
+  max-height: none;
+  gap: 0;
+  padding: 0;
+  visibility: visible;
+}
+:root[data-theme='classic'] .room-shell.friend-room .room-sidebar {
+  --room-message-field: #17372e;
+  --room-message-author: #b7d7bb;
+}
+.room-shell.friend-room .room-sidebar[hidden] { display: none; }
+.room-shell.friend-room .room-messages-panel { gap: 0; padding-inline: clamp(13px, 1.65vw, 28px); }
+.room-shell.friend-room:not([data-compact]) .room-sidebar {
+  border-inline-start: 0;
+  overflow: clip;
+}
+.room-shell.friend-room:not([data-compact]) .room-messages-panel {
+  inline-size: var(--room-chat-width);
+  border-inline-start: 1px solid var(--line);
+}
+.room-shell.friend-room .message-composer > div { grid-template-columns: 44px 44px minmax(0,1fr) 44px; }
+.room-shell.friend-room .message-composer > div > * { grid-area: auto; }
+.room-shell.friend-room .room-message-input input { width: 100%; padding-inline: 10px; }
+.room-shell.friend-room .room-message-input:has(.room-message-count) input { padding-inline-end: 63px; }
+.room-shell.friend-room .room-main > .pause-banner:not(.poker-room .pause-banner) { flex: none; margin-block: 0 4px; }
+
+.room-shell.friend-room.gomoku-room .room-main {
+  container: gomoku-main / size;
+  padding-block: clamp(5px, 1.35vmin, 15px);
+}
+.room-shell.friend-room.gomoku-room .gomoku-surface {
+  --record-track: 0px;
+  grid-template: 'heading' auto 'players' auto 'board' minmax(0,1fr) 'controls' auto
+    'records' minmax(0,var(--record-track)) / minmax(0,1fr);
+  gap: clamp(3px, 1vmin, 9px);
+  transition: grid-template-rows 200ms ease, grid-template-columns 200ms ease;
+}
+.room-shell.friend-room.gomoku-room .gomoku-surface:has(.gomoku-record-dock[data-open]) {
+  --record-track: clamp(130px, calc(100cqh - 455px), 170px);
+}
+.room-shell.friend-room .gomoku-surface > .surface-title {
+  grid-area: heading; display: flex; justify-content: space-between; align-items: center; min-height: 40px; margin: 0;
+}
+.friend-room .gomoku-surface .room-heading-title { display: flex; align-items: center; gap: 8px; }
+.friend-room .gomoku-surface .room-heading-title > .gomoku-message-preview {
+  min-width: 0; width: min(24vw, 210px);
+}
+.friend-room .surface-title > .gomoku-moves, .friend-room .surface-title > .gomoku-review-controls { margin-inline-start: auto; }
+.gomoku-review-controls { display: flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
+.gomoku-review-controls .gomoku-review-step { width: 34px; justify-content: center; }
+.gomoku-review-controls .gomoku-review-step:disabled { opacity: .45; }
+.room-shell.friend-room .gomoku-board-space {
+  grid-area: board; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); container: gomoku-board-area / size;
+}
+.room-shell.friend-room .gomoku-board {
+  --gomoku-board-width: min(100cqw, 100cqh);
+  grid-area: 1 / 1;
+}
+.gomoku-room-players, .gomoku-room-footer { width: min(100%, 690px); justify-self: center; min-width: 0; }
+.gomoku-room-players {
+  grid-area: players; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 22px; padding-inline: 6px;
+}
+.gomoku-room-footer { grid-area: controls; }
+.gomoku-room-players .gomoku-player {
+  grid-template: 'stone name' 22px 'stone clock' 24px / 32px minmax(0,1fr);
+  align-content: center; column-gap: 12px; row-gap: 3px;
+}
+.gomoku-room-players .gomoku-player:nth-child(2) {
+  grid-template-areas: 'name stone' 'clock stone';
+  grid-template-columns: minmax(0,1fr) 32px;
+}
+.gomoku-room-players .gomoku-player-stone { grid-area: stone; }
+.gomoku-room-players .gomoku-player:nth-child(2) .gomoku-player-stone { justify-self: end; }
+.gomoku-room-players .gomoku-player-name { grid-area: name; }
+.gomoku-room-players .gomoku-clock { grid-area: clock; justify-self: start; }
+.gomoku-room-players .gomoku-player:nth-child(2) .gomoku-player-name { justify-content: end; }
+.gomoku-room-players .gomoku-player:nth-child(2) .gomoku-clock { justify-self: end; }
+.gomoku-room-footer > .gomoku-actions { width: min(100%, 360px); margin: 3px auto 0; }
+.gomoku-record-trigger {
+  width: 124px; min-height: 34px; flex: none; justify-content: center; white-space: nowrap;
+  font-variant-numeric: tabular-nums; user-select: none;
+}
+.gomoku-record-dock {
+  grid-area: records; min-width: 0; min-height: 0; overflow: clip;
+}
+.gomoku-record.ui-dialog {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); margin: 0;
+  width: 100%; height: 100%; min-height: 0; max-height: none;
+  padding: 5px 8px; overflow: clip; animation: none;
+}
+.gomoku-record.ui-dialog[hidden], .gomoku-record .gomoku-record-panel[hidden] { display: none; }
+.gomoku-record > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.gomoku-record > header h2 { margin: 0; font-family: var(--font-heading); font-size: 1.15rem; }
+.gomoku-record > header > button { min-height: 34px; height: 34px; width: 34px; padding: 0; }
+.gomoku-room .gomoku-record .gomoku-ledger { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.gomoku-room .gomoku-record .gomoku-ledger button { height: 34px; }
+.gomoku-record .gomoku-ledger {
+  --ledger-thumb: color-mix(in srgb, var(--line-strong) 58%, var(--muted));
+  scrollbar-color: var(--ledger-thumb) transparent;
+}
+@supports not (scrollbar-color: red transparent) {
+  .gomoku-record .gomoku-ledger::-webkit-scrollbar { width: 8px; }
+  .gomoku-record .gomoku-ledger::-webkit-scrollbar-track { background: transparent; }
+  .gomoku-record .gomoku-ledger::-webkit-scrollbar-thumb {
+    background: var(--ledger-thumb);
+    border-radius: 4px;
+  }
+}
+.gomoku-record .gomoku-record-foot { gap: 5px; }
+@media (prefers-reduced-motion: reduce) {
+  .room-shell.friend-room.gomoku-room .gomoku-surface { transition: none; }
+}
+@container gomoku-main (width >= 540px) {
+  .room-shell.friend-room.gomoku-room .gomoku-surface {
+    grid-template: 'heading heading' auto 'players records' auto 'board records' minmax(0,1fr)
+      'controls records' auto / minmax(0,1fr) minmax(0,var(--record-track));
+    column-gap: 0;
+  }
+  .room-shell.friend-room.gomoku-room .gomoku-surface:has(.gomoku-record-dock[data-open]) {
+    --record-track: clamp(181px, 28cqw, 248px);
+  }
+  .gomoku-record.ui-dialog { width: calc(100% - 8px); margin-inline-start: 8px; }
+  .gomoku-room .gomoku-record .gomoku-ledger { grid-template-columns: minmax(0,1fr); }
+}
+
+.room-shell.friend-room.poker-room .room-main { display: grid; grid-template-rows: auto minmax(0,1fr); }
+.poker-room-heading { padding-inline: clamp(10px, 1.65vw, 22px); }
+.poker-room-heading h1 { margin: 4px 0 0; }
+.room-shell.friend-room.poker-room .game-stage { min-height: 0; }
+
+.room-shell.friend-room[data-compact] { --room-top-height: 58px; }
+.room-shell.friend-room[data-compact] > .room-layout { grid-template-columns: minmax(0,1fr); }
+.room-shell.friend-room.gomoku-room[data-compact] .room-main { padding-inline: 12px; }
+.room-shell.friend-room[data-compact] .room-sidebar {
+  position: absolute; grid-column: 1; inset: var(--chat-inset,0) 0 0;
+  height: var(--chat-height,100%); z-index: 3; border-inline-start-width: 0;
+}
+.room-shell.friend-room[data-compact] .room-messages-panel {
+  grid-template-rows: 58px minmax(0,1fr) auto;
+}
+.friend-room-topbar .room-compact-chat-toggle {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-width: 72px; min-height: 44px; padding: 0 10px; border: 0; background: transparent;
+  color: var(--ink); font-size: .875rem; font-weight: 650;
+}
+.friend-room-topbar .gomoku-options-trigger { width: 44px; }
+.friend-room-topbar .room-chat-toggle { position: relative; width: 44px; padding-inline: 0; }
+.friend-room-topbar .room-chat-toggle i {
+  position: absolute; inset: 8px 8px auto auto; width: 5px; aspect-ratio: 1; border-radius: 50%;
+  background: var(--accent);
+}
+.room-shell.friend-room[data-compact] .friend-room-topbar .room-brand-button strong {
+  display: inline; font-size: 19px;
+}
+.room-shell.friend-room[data-compact] .friend-room-topbar .connection-badge {
+  font-size: 0;
+}
+.room-shell.friend-room[data-compact] .friend-room-topbar .connection-badge svg { display: block; }
+@media (min-width: 701px) and (min-height: 661px) and (max-height: 790px) {
+  .room-shell.friend-room.room-status-waiting .room-main { padding-block: 13px; }
+  .room-shell.friend-room.room-status-waiting .waiting-panel { padding-block: 20px; }
+  .room-shell.friend-room .waiting-art { --board-size: clamp(76px, 13vh, 112px); }
+  .room-shell.friend-room .waiting-invite { margin-block-start: 18px; }
+}
+@media (min-width: 701px) and (min-height: 461px) and (max-height: 660px) {
+  .room-shell.friend-room.room-status-waiting .room-main { padding-block: 8px; }
+  .room-shell.friend-room.room-status-waiting .waiting-panel { padding-block: 10px; }
+  .room-shell.friend-room .waiting-art { --board-size: clamp(50px, 11vh, 80px); }
+  .room-shell.friend-room .waiting-intro { margin-block-start: 8px; }
+  .room-shell.friend-room .waiting-invite { margin-block-start: 9px; }
+  .room-shell.friend-room .waiting-seats { margin-block-start: 8px; }
+}
+@media (max-width: 480px) {
+  .room-shell.friend-room .friend-room-topbar :is(.room-topbar-left,.room-utilities) { padding-inline: 8px; gap: 4px; }
+  .friend-room-topbar .connection-badge > span { display: none; }
+  .friend-room-topbar .connection-badge > svg { display: block; }
+  .room-shell.friend-room .friend-room-topbar .room-brand-button > strong { display: inline; }
+  .gomoku-room-players { gap: 5px 11px; }
+  .gomoku-room-players .gomoku-player {
+    min-height: 56px; column-gap: 7px;
+  }
+  .room-shell.friend-room .gomoku-surface > .surface-title {
+    display: grid; grid-template: 34px 34px / minmax(0,1fr) auto; gap: 0 6px;
+    height: 68px; min-height: 68px;
+  }
+  .friend-room .surface-title > .gomoku-record-trigger { grid-area: 1 / 2; }
+  .friend-room .surface-title > :is(.gomoku-moves,.gomoku-review-controls) { grid-area: 2 / 1 / 3 / 3; justify-self: end; }
+  .friend-room .gomoku-review-heading { gap: 6px; white-space: nowrap; }
+  .friend-room .gomoku-surface .room-heading-title > .gomoku-message-preview {
+    position: absolute; inset: 100% 0 auto; width: 100%; height: 34px;
+  }
+}
+@media (max-height: 460px) and (min-width: 500px) and (orientation: landscape) {
+  .gomoku-room-players .gomoku-player { min-height: 38px; }
+  .room-shell.friend-room .gomoku-surface { gap: 2px; }
+  .room-shell.friend-room.poker-room .poker-room-heading { position: absolute; inset: 3px auto auto 5px; z-index: 2; }
+  .room-shell.friend-room.poker-room .room-main { grid-template-rows: minmax(0,1fr); }
+  .room-shell.friend-room.poker-room .poker-room-heading h1 { margin: 0; }
+  .room-shell.friend-room.poker-room .poker-hand-meta { padding-inline-start: 9em; }
+}
+@container waiting-room (width >= 470px) and (height <= 425px) {
+  .friend-room.room-status-waiting .waiting-panel {
+    display: grid;
+    grid-template: 'intro intro' auto 'invite seats' auto 'invite ready' auto / minmax(0,1fr) minmax(0,1fr);
+    gap: 6px 10px; align-items: center; padding-block: 10px;
+  }
+  .friend-room .waiting-art { display: none; }
+  .friend-room .waiting-intro { grid-area: intro; margin-block-start: 0; }
+  .friend-room .waiting-invite { grid-area: invite; margin-block-start: 0; padding: 8px; }
+  .friend-room .waiting-invite-actions { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .friend-room.room-status-waiting .waiting-seats { grid-area: seats; margin-block-start: 0; }
+  .friend-room.room-status-waiting .ready-button { grid-area: ready; margin-block-start: 0; }
+}
+@container waiting-room (width < 470px) and (height < 510px) {
+  .friend-room.room-status-waiting .waiting-panel { padding-block: 10px; }
+  .friend-room .waiting-art { --board-size: clamp(40px,10cqh,68px); }
+  .friend-room.room-status-waiting .waiting-panel :is(.waiting-intro,.waiting-invite,.waiting-seats,.ready-button) { margin-block-start: 7px; }
+}
+@container waiting-room (width < 470px) and (height < 405px) {
+  .friend-room .waiting-art { display: none; }
+}
+@container gomoku-main (width >= 540px) and (height <= 365px) {
+  .room-shell.friend-room.gomoku-room .gomoku-surface {
+    grid-template: 'heading heading heading' auto 'players board records' minmax(0,1fr) 'controls board records' auto /
+      minmax(174px,.85fr) minmax(0,2.65fr) minmax(0,var(--record-track));
+    gap: 2px 0;
+  }
+  .gomoku-room-players {
+    grid-template-columns: minmax(0,1fr);
+    align-self: end; padding-inline: 5px 12px; row-gap: 4px;
+  }
+  .gomoku-room-players .gomoku-player {
+    column-gap: 8px;
+  }
+  .gomoku-room-footer { align-self: center; padding-inline-end: 12px; }
+  .gomoku-room-footer > .gomoku-actions { grid-template-columns: minmax(0,1fr); }
+  .gomoku-room-footer > .gomoku-actions button { height: 33px; white-space: nowrap; }
+  .gomoku-room-footer > .gomoku-actions:has(> :nth-child(2))::after {
+    inset: 50% 14% auto; width: auto; height: 1px;
+  }
+}

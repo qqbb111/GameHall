@@ -145,6 +145,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   table?: {
     matchId?: string; heading: ReactNode; result: string | null;
     mobile?: { opponent: ReactNode; self: ReactNode; actions: ReactNode };
+    layout?: { players: ReactNode; actions: ReactNode; reviewSteps?: ReactNode; recordControl?: ReactNode; recordPanel?: ReactNode };
     review?: { position: GomokuState; onReturn: () => void } | null;
   };
   state: GomokuState; mySeat: Player; active: boolean; onAction: ActionHandler; opponentLabel?: string; hintCell?: { row: number; col: number } | null; availability?: OnlineGameAvailability; actionPending?: boolean;
@@ -163,7 +164,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   const review = table?.review;
   const mobile = table?.mobile;
   const last = state.lastMove;
-  const moves = <div className="gomoku-moves"><span><b>{state.moveCount}</b> 手</span>
+  const moves = <div className="gomoku-moves">{!table?.layout?.recordControl && <span><b>{state.moveCount}</b> 手</span>}
     {last && <span>上一手 <i className={`turn-stone ${last.player === state.blackPlayer ? 'black' : 'white'}`} aria-hidden="true" />
       {last.player === state.blackPlayer ? '黑' : '白'} <b>{gomokuFiles[last.col]}{GOMOKU_SIZE - last.row}</b></span>}</div>;
   const board = <GomokuBoard key={matchId} state={review?.position ?? state} myTurn={myTurn && !review} onAction={onAction} hintCell={hintCell} coordinates={!!table} />;
@@ -181,23 +182,32 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
     <div className="gomoku-review-heading"><span>回看</span><h1>第 {review.position.moveCount} 手</h1>
       {review.position.lastMove && <span>{review.position.lastMove.player === state.blackPlayer ? '黑' : '白'} {gomokuFiles[review.position.lastMove.col]}{GOMOKU_SIZE - review.position.lastMove.row}</span>}
     </div>
-    <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>
+    {table?.layout?.reviewSteps
+      ? <div className="gomoku-review-controls">
+        {table.layout.reviewSteps}
+        <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>
+      </div>
+      : <button type="button" className="gomoku-live-link" onClick={review.onReturn}>返回实战 <ArrowUpRight size={15} /></button>}
   </>;
   return (
     <section className="game-surface gomoku-surface" aria-label="五子棋对局" data-review={review ? true : undefined} data-outcome={table && !review ? outcome : undefined} data-live-finish={table && !review && outcome && observed.sawPlay || undefined}>
       {table ? <>
         {!mobile && <div className="surface-title room-heading">
           {reviewHeading ?? <>{table.heading}{moves}</>}
+          {table.layout?.recordControl}
         </div>}
         {mobile && table.matchId && <div className="gomoku-space-notice">
           <strong>{review ? `回看第 ${review.position.moveCount} 手` : outcome ? verdict : turnLabel}</strong>
           <span>放大窗口或还原页面比例，即可查看棋盘</span>
         </div>}
+        {table.layout?.players}
         <div className="gomoku-board-space">
           {mobile ? <div className="gomoku-mobile-band">{mobile.opponent}</div> : status}
           {board}
           {mobile && <div className="gomoku-mobile-band">{mobile.self}{status}</div>}
         </div>
+        {table.layout?.actions}
+        {table.layout?.recordPanel}
         {mobile && <footer className="gomoku-mobile-actions">{mobile.actions}</footer>}
       </> : <>
         <div className="surface-title">

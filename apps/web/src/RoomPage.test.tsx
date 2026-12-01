@@ -150,6 +150,7 @@ describe('online game turn headings', () => {
       .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
     client.sendMessage = vi.fn().mockResolvedValue({ ok: true });
     const rendered = render(<RoomPage client={client} />);
+    fireEvent.click(screen.getByRole('button', { name: '快捷表情' }));
     fireEvent.click(screen.getByRole('button', { name: '发送 👍' }));
     await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
     expect(screen.getByLabelText('四子连线对局').querySelector('h2')).toHaveTextContent('轮到你投放棋子');
@@ -281,13 +282,13 @@ describe('RoomPage result copy', () => {
     expect(standings).toHaveAttribute('popover', 'auto');
     expect(screen.getByRole('button', { name: '本局分数' })).toHaveAttribute('popovertarget', standings.id);
     const reopen = screen.getByRole('button', { name: '保留邀请码，返回等待区' });
-    expect(screen.getByRole('banner')).toContainElement(reopen);
+    expect(screen.getByRole('main')).toContainElement(reopen);
     fireEvent.click(reopen);
     await waitFor(() => expect(client.reopenRoom).toHaveBeenCalledTimes(1));
     client.room = { ...client.room!, mySeat: 1 };
     rendered.rerender(<RoomPage client={client} />);
     expect(screen.queryByRole('button', { name: '保留邀请码，返回等待区' })).not.toBeInTheDocument();
-    expect(screen.getByRole('banner')).toHaveTextContent('等待房主');
+    expect(screen.getByRole('main')).toHaveTextContent('等待房主');
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -381,13 +382,13 @@ describe('RoomPage result copy', () => {
     if (gameId === 'gomoku') {
       expect(result.closest('[role="status"]')).toBe(turnStatus);
       expect(turnStatus).toContainElement(screen.getByRole('heading', { name: '你赢了' }));
-      expect(screen.getByRole('region', { name: '对局双方' })).toContainElement(rematch);
+      expect(surface.querySelector('footer')).toContainElement(rematch);
       expect(surface).toHaveAttribute('data-live-finish');
       expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
     } else {
       expect(title).toContainElement(result);
-      expect(screen.getByRole('banner')).toContainElement(rematch);
+      expect(title).toContainElement(rematch);
     }
   });
 
@@ -466,18 +467,26 @@ describe('RoomPage result copy', () => {
   });
 
   it('成员状态变化时保留入席卡和准备按钮，手机消息支持键盘返回并保留草稿', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 959px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       const client = finishedClient('gomoku');
       const [host, guest] = client.room!.members;
       client.room = { ...client.room!, status: 'waiting', members: [{ ...host!, ready: false }] };
       client.game = null;
-      const { rerender } = render(<RoomPage client={client} />);
+      const { rerender, container } = render(<RoomPage client={client} />);
       const waiting = screen.getByRole('region', { name: '等待好友加入' });
       const open = screen.getByRole('button', { name: '房间消息' });
       expect(open).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('log')).not.toBeInTheDocument();
+      const options = screen.getByRole('button', { name: '房间选项' });
+      const optionsDialog = container.querySelector('dialog.gomoku-mobile-options')!;
+      Object.assign(optionsDialog, {
+        showModal: () => optionsDialog.setAttribute('open', ''),
+        close: () => optionsDialog.removeAttribute('open'),
+      });
+      fireEvent.click(options);
       expect(screen.getByRole('button', { name: '玩法规则' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '关闭房间选项' }));
       fireEvent.click(open);
       expect(screen.getByRole('button', { name: '返回房间' })).toHaveFocus();
       expect(waiting.closest('header, .room-main')).toHaveAttribute('inert');
@@ -559,7 +568,7 @@ describe('RoomPage result copy', () => {
     expect(screen.getByRole('timer')).toHaveAttribute('title', '行棋计时已暂停');
   });
 
-  it.each(['(max-width: 700px)', '(max-height: 300px)'])('跨过 %s 断点保留本手剩余时间与棋盘操作', (breakpoint) => {
+  it.each(['(max-width: 959px)', '(max-height: 300px)'])('跨过 %s 断点保留本手剩余时间与棋盘操作', (breakpoint) => {
     vi.useFakeTimers();
     const media = Object.assign(new EventTarget(), { matches: false });
     vi.stubGlobal('matchMedia', (query: string) => query === breakpoint ? media : new EventTarget());
@@ -587,7 +596,7 @@ describe('RoomPage result copy', () => {
     }
   });
 
-  it('联机按实际棋面取胜率，切标签、逐手回看和返回实战时保留三段并复用已看过的估计', async () => {
+  it('联机按实际棋面取胜率，打开记录、逐手回看和返回实战时保留三段并复用已看过的估计', async () => {
     const requests: Array<{ url: string; reply: (body: unknown) => void }> = [];
     const fetchOdds = vi.fn((url: string) => new Promise<Response>(resolve => {
       requests.push({ url, reply: body => resolve(Response.json(body)) });
@@ -619,7 +628,7 @@ describe('RoomPage result copy', () => {
       await respond(3, .72, .21, .07);
       client.game = { ...client.game!, view: { ...positions[3], deadlineAtMs: 9999, undoRequest: { requestedBy: 1, count: 2 } } };
       view.rerender(<RoomPage client={client} />);
-      fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
+      fireEvent.click(screen.getByRole('button', { name: '记录 3 手' }));
       expect(bar().querySelector('[data-side="black"]')).toBe(segment);
       expect(bar()).toHaveTextContent('黑胜 72%和棋 21%白胜 7%');
       fireEvent.click(screen.getByRole('button', { name: /第 2 手，白棋/ }));
@@ -673,11 +682,18 @@ describe('RoomPage result copy', () => {
     const { rerender } = render(<RoomPage client={client} />);
     const board = screen.getByRole('grid');
     const change = (n: number) => { client.game = { ...client.game!, version: client.game!.version + 1, view: positions[n] }; rerender(<RoomPage client={client} />); };
-    expect(screen.getByRole('tab', { name: '房间消息' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
-    fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
+    expect(screen.getByRole('button', { name: '收起房间消息' })).toHaveAttribute('aria-expanded', 'true');
+    const trigger = screen.getByRole('button', { name: '记录 2 手' });
+    fireEvent.click(trigger);
+    const record = screen.getByRole('region', { name: '落子记录' });
+    expect(record.closest('.gomoku-record-dock')?.parentElement).toBe(board.closest('.gomoku-surface'));
+    const firstMove = within(record).getByRole('button', { name: '第 1 手，黑棋 H8' });
+    firstMove.focus();
+    fireEvent.click(firstMove);
+    expect(firstMove).toHaveFocus();
     change(4);
     expect(board.querySelectorAll('.stone')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: '落子记录' })).toBe(record);
     expect(board.querySelector('.is-last')).toHaveAccessibleName(/H8/);
     const empty = board.querySelector('[data-cell-index="0"]')!;
     fireEvent.click(empty); fireEvent.keyDown(empty, { key: 'Enter' });
@@ -685,8 +701,11 @@ describe('RoomPage result copy', () => {
     fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
     expect(screen.getByRole('grid')).toBe(board);
     expect(board.querySelectorAll('.stone')).toHaveLength(4);
-    fireEvent.click(screen.getByRole('button', { name: '第 3 手，黑棋 H6' }));
+    const thirdMove = within(record).getByRole('button', { name: '第 3 手，黑棋 H6' });
+    thirdMove.focus();
+    fireEvent.click(thirdMove);
     change(2);
+    expect(trigger).toHaveFocus();
     expect(screen.queryByRole('button', { name: '返回实战' })).not.toBeInTheDocument();
     expect(board.querySelectorAll('.stone')).toHaveLength(2);
   });
@@ -713,7 +732,7 @@ describe('RoomPage result copy', () => {
   });
 
   it('五子棋窄屏切换消息保留棋盘、输入草稿和键盘焦点', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 959px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       const client = playableClient('gomoku');
       const { rerender } = render(<RoomPage client={client} />);
@@ -723,7 +742,7 @@ describe('RoomPage result copy', () => {
       expect(board.querySelectorAll('.gomoku-file')).toHaveLength(15);
       expect(board.querySelectorAll('.gomoku-rank')).toHaveLength(15);
       fireEvent.click(open);
-      const close = screen.getByRole('button', { name: '返回棋盘' });
+      const close = screen.getByRole('button', { name: '返回房间' });
       expect(close).toHaveFocus();
       expect(board.closest('.room-main')).toHaveAttribute('inert');
       expect(board.closest('.room-main')).toHaveAttribute('aria-hidden', 'true');
@@ -753,8 +772,29 @@ describe('RoomPage result copy', () => {
     }
   });
 
+  it.each(['gomoku', 'texas-holdem', 'reversi'] as const)('%s 桌面在同一入口开合消息并保留草稿与已挂载的列表', (gameId) => {
+    render(<RoomPage client={playableClient(gameId)} />);
+    const toggle = screen.getByRole('button', { name: '收起房间消息' });
+    const rail = screen.getByRole('complementary', { name: '房间消息栏' });
+    const field = within(rail).getByRole('textbox', { name: '发一条消息' });
+    const list = within(rail).getByRole('log', { name: '房间消息记录' });
+    field.focus();
+    fireEvent.change(field, { target: { value: '草稿' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAccessibleName('展开房间消息');
+    expect(rail).toHaveAttribute('inert');
+    expect(rail).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('log', { name: '房间消息记录' })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAccessibleName('收起房间消息');
+    expect(rail).not.toHaveAttribute('inert');
+    expect(within(rail).getByRole('log', { name: '房间消息记录' })).toBe(list);
+    expect(field).toHaveValue('草稿');
+  });
+
   it('德州扑克手机消息页保持牌桌与草稿，关闭后恢复焦点，离线时可直接重连', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 959px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       const client = playableClient('texas-holdem');
       const { rerender } = render(<RoomPage client={client} />);
@@ -765,7 +805,7 @@ describe('RoomPage result copy', () => {
       rerender(<RoomPage client={client} />);
       expect(chat).toHaveAccessibleDescription('有未读消息');
       fireEvent.click(chat);
-      expect(screen.getByRole('button', { name: '返回牌桌' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: '返回房间' })).toHaveFocus();
       expect(table.closest('.room-main')).toHaveAttribute('inert');
       expect(screen.getByRole('log', { name: '房间消息记录' })).toHaveTextContent('轮到你了');
       expect(screen.getByRole('button', { name: '快捷表情' })).toBeEnabled();
@@ -793,7 +833,7 @@ describe('RoomPage result copy', () => {
   });
 
   it('手机棋盘只预览本次停留时对手新发的两条消息，返回棋盘不会重播', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 959px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       const client = finishedClient('gomoku');
       const peer = (content: string) => ({ roomId: 'room', messageId: content, nickname: '好友', seat: 1 as const, content, sentAtMs: 1000 });
@@ -810,7 +850,7 @@ describe('RoomPage result copy', () => {
       fireEvent.click(screen.getByRole('button', { name: '房间消息' }));
       client.messageToasts = [peer('聊天页收到')];
       rerender(<RoomPage client={client} />);
-      fireEvent.click(screen.getByRole('button', { name: '返回棋盘' }));
+      fireEvent.click(screen.getByRole('button', { name: '返回房间' }));
       expect(preview()).toBeEmptyDOMElement();
       client.messageToasts = [peer('聊天页收到'), { ...peer('我发的'), seat: 0 }, { ...peer('另一房间'), roomId: 'other' }, peer('再下一局？')];
       rerender(<RoomPage client={client} />);
@@ -823,8 +863,8 @@ describe('RoomPage result copy', () => {
     }
   });
 
-  it('手机棋盘按双方席位排列，悔棋请求、应答与认输确认在原位操作', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  it('手机棋盘按黑白排列，悔棋请求、应答与认输确认在原位操作', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 959px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       const client = playableClient('gomoku');
       client.submitGameAction = vi.fn().mockResolvedValue({ ok: true });
@@ -833,20 +873,22 @@ describe('RoomPage result copy', () => {
       client.game = { ...client.game!, view: step.state };
       const { rerender } = render(<RoomPage client={client} />);
       const table = screen.getByLabelText('五子棋对局');
-      const [away, home] = table.querySelectorAll('.gomoku-player');
-      expect(away).toHaveTextContent('好友黑方上一手H8');
-      expect(home).toHaveTextContent('我白方 · 你');
+      const [away, home] = table.querySelectorAll<HTMLElement>('.gomoku-player');
+      expect(away).toHaveTextContent('好友');
+      expect(within(away!).getByRole('img')).toHaveAccessibleName(/黑方/);
+      expect(home).toHaveTextContent('我你');
+      expect(within(home!).getByRole('img')).toHaveAccessibleName(/白方/);
+      expect(table).toHaveTextContent(/上一手.*黑.*H8/);
       expect(home).toContainElement(screen.getByRole('timer'));
       const bar = within(table.querySelector('footer')!);
       const button = (name: string) => bar.getByRole('button', { name });
       expect(button('请求悔棋')).toBeDisabled();
       client.room = { ...client.room!, mySeat: 1 };
       rerender(<RoomPage client={client} />);
-      fireEvent.click(screen.getByRole('button', { name: '房间消息' }));
-      fireEvent.click(screen.getByRole('tab', { name: '落子记录' }));
+      fireEvent.click(screen.getByRole('button', { name: '记录 1 手' }));
       fireEvent.click(screen.getByRole('button', { name: '第 1 手，黑棋 H8' }));
       expect(table).toHaveAttribute('data-review');
-      expect(table.querySelector('.gomoku-mobile-band .gomoku-player')).toContainElement(screen.getByRole('timer'));
+      expect(home).toContainElement(screen.getByRole('timer'));
       fireEvent.click(screen.getByRole('button', { name: '返回实战' }));
       expect(table).not.toHaveAttribute('data-review');
       await act(async () => fireEvent.click(button('请求悔棋')));
@@ -1017,14 +1059,15 @@ describe('RoomPage result copy', () => {
     } as GameHallClient;
 
     render(<RoomPage client={client} />);
-    const invite = screen.getByRole('button', { name: '复制邀请链接' });
+    const waitingCard = within(screen.getByRole('region', { name: '等待好友加入' }));
+    const invite = waitingCard.getByRole('button', { name: '复制邀请链接' });
     const inviteLabel = invite.querySelector('.room-action-label');
     expect(inviteLabel).toHaveAttribute('data-alternate', '链接已复制');
     fireEvent.click(invite);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${window.location.pathname}?room=ABC234`));
     await waitFor(() => expect(inviteLabel).toHaveTextContent('链接已复制'));
     expect(inviteLabel).toHaveAttribute('data-alternate', '复制邀请链接');
-    const code = screen.getByRole('button', { name: '复制邀请码' });
+    const code = waitingCard.getByRole('button', { name: '复制邀请码' });
     const codeLabel = code.querySelector('.room-action-label');
     expect(codeLabel).toHaveAttribute('data-alternate', '邀请码已复制');
     fireEvent.click(code);
@@ -1110,17 +1153,20 @@ describe('RoomPage result copy', () => {
     } as GameHallClient;
 
     render(<RoomPage client={client} />);
+    fireEvent.click(screen.getByRole('button', { name: '快捷表情' }));
     expect(screen.getAllByRole('button', { name: /发送 [👍👏😄🤔🔥🎉😮😭]/u })).toHaveLength(8);
     fireEvent.click(screen.getByRole('button', { name: '认输' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('你仍会留在房间查看结算');
     fireEvent.click(screen.getByRole('button', { name: '确认认输' }));
     await waitFor(() => expect(submitGameAction).toHaveBeenCalledWith({ type: 'resign' }));
 
+    const reaction = screen.getByRole('button', { name: '快捷表情' });
+    if (reaction.getAttribute('aria-expanded') === 'false') fireEvent.click(reaction);
     fireEvent.click(screen.getByRole('button', { name: '发送 🎉' }));
     await waitFor(() => expect(sendMessage).toHaveBeenCalledWith('🎉'));
     const input = screen.getByLabelText('发一条消息');
     fireEvent.change(input, { target: { value: '棋'.repeat(101) } });
-    expect(screen.getByText('100 / 100')).toBeInTheDocument();
+    expect(screen.getByText('100 / 100', { selector: '.room-message-count' })).toBeInTheDocument();
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
     fireEvent.submit(input.closest('form')!);
     await waitFor(() => expect(sendMessage).toHaveBeenCalledWith('棋'.repeat(100)));

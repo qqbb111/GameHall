@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROOM_VOICE_DURATION_HEADER, roomVoicePath } from '@gamehall/protocol';
 import { RoomVoiceComposer, VoiceMessageButton } from './RoomVoiceControls';
+import { RoomPage } from './RoomPage';
 import { useRoomVoicePlayback, useRoomVoiceRecorder } from './room-voice';
+import type { GameHallClient } from './gamehall-client';
 
 const firstMessage = '9f415cb3-0eaf-4a17-9bf5-09fd24755355';
 const secondMessage = '25998d51-35c8-4b8e-99b7-c3fe9ff329e4';
@@ -76,6 +78,46 @@ afterEach(() => {
 });
 
 describe('房间语音录制', () => {
+  it('录音时保持聊天可见，切至窄屏并停止后关闭重开仍可使用语音草稿', async () => {
+    const narrow = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 959px)' ? narrow : new EventTarget());
+    const ack = async () => ({ ok: true } as const);
+    const client: GameHallClient = {
+      loading: false, connection: 'online', session: { sessionId: 'session', socketProof: proof, reconnectableRoomCode: null },
+      room: { roomId: 'room', code: 'ABC234', gameId: 'gomoku', status: 'waiting', version: 1,
+        hostSeat: 0, mySeat: 0, pauseReason: null, restartDeadlineMs: null, serverTimeMs: 0, members: [] },
+      game: null, error: null, messages: [], messageToasts: [], clearError() {}, reconnect() {},
+      createRoom: ack, joinRoom: ack, setReady: ack, leaveRoom: ack, submitGameAction: ack,
+      requestRematch: ack, startRoom: ack, reopenRoom: ack, sendMessage: ack,
+    };
+    render(<RoomPage client={client} />);
+    const toggle = screen.getByRole('button', { name: '收起房间消息' });
+    fireEvent.click(screen.getByRole('button', { name: '录制语音' }));
+    const stop = await screen.findByRole('button', { name: '停止录音' });
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    expect(toggle).toHaveAccessibleDescription('请先完成或取消录音');
+    fireEvent.click(toggle);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '发一条消息' }), { key: 'Escape' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(stopTrack).not.toHaveBeenCalled();
+    stop.focus();
+    act(() => { narrow.matches = true; narrow.dispatchEvent(new Event('change')); });
+    expect(toggle).toHaveAccessibleName('返回房间');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: '停止录音' })).toBe(stop);
+    expect(stop).toHaveFocus();
+    expect(stopTrack).not.toHaveBeenCalled();
+    fireEvent.click(stop);
+    await screen.findByRole('button', { name: '试听录音' });
+    expect(toggle).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: '试听录音' })).toBeEnabled();
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('主动授权、停止、试听，发送失败后按相同编号和内容重试', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(new Response(null, { status: 200 }));

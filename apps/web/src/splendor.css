@@ -110,7 +110,7 @@
 .splendor-surface button:not(:disabled):hover { border-color: var(--primary); }
 .splendor-surface .splendor-confirm:not(:disabled):hover { background: var(--primary-hover); }
 @media(max-width:600px) {
-  .room-shell.splendor-room { padding-bottom: 70px; }
+  .room-shell.splendor-room:has(.splendor-mobile-actions) .game-stage { padding-bottom: max(70px, calc(65px + env(safe-area-inset-bottom))); }
   .splendor-surface { padding: 8px; }.splendor-market { grid-template-columns: 44px minmax(0, 1fr); gap: 3px; }
   .splendor-surface .splendor-deck { font-size: 11px; }
   .splendor-deck small { line-height: 1.2; }
