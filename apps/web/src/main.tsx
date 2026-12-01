@@ -7,6 +7,7 @@ import './styles.css';
 import './room.css';
 import './table-games.css';
 import './gomoku-room.css';
+import './texas-holdem.css';
 import './waiting-room.css';
 import './room-voice.css';
 import './practice.css';

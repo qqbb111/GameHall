@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyTexasHoldemAction,
@@ -385,16 +385,41 @@ describe('game components', () => {
     expect(screen.getByRole('button', { name: '弃牌' })).toBeInTheDocument();
   });
 
-  it('德州扑克使用实体筹码组合加注并换算本轮目标额', () => {
+  it('德州扑克用已确认的范围编辑本轮目标额，输入、滑杆和快捷额度保持一致', () => {
     const onAction = vi.fn().mockResolvedValue(undefined);
     const state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
     const view = texasHoldemDefinition.viewFor(state, 0, 0);
-    render(<TexasHoldemGame state={view} mySeat={0} active onAction={onAction} />);
-    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '添加 25 筹码' }));
-    fireEvent.click(screen.getByRole('button', { name: '添加 5 筹码' }));
-    fireEvent.click(screen.getByRole('button', { name: '推入加注 40' }));
-    expect(onAction).toHaveBeenCalledWith({ type: 'raise', amount: 40 });
+    const rendered = render(<TexasHoldemGame state={view} snapshotVersion={1} mySeat={0} active onAction={onAction} />);
+    const editor = screen.getByLabelText<HTMLDivElement>('加注金额', { selector: '[role=dialog]' });
+    const trigger = screen.getByRole('button', { name: '金额 40' });
+    expect(trigger).toHaveAttribute('popovertarget', editor.id);
+    const input = within(editor).getByLabelText('加注金额');
+    const slider = within(editor).getByLabelText('加注金额滑杆', { selector: 'input[type=range]' });
+    const useAmount = within(editor).getByText('使用金额', { selector: 'button' });
+    expect(input).toHaveValue('40');
+    expect(slider).toHaveAttribute('min', '40');
+    expect(slider).toHaveAttribute('max', '1000');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input).toHaveValue('');
+    expect(screen.getByRole('button', { name: '加注' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: '39' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(input, { target: { value: '1001' } });
+    expect(useAmount).toBeDisabled();
+    fireEvent.click(within(editor).getByText('满池', { selector: 'button' }));
+    expect(input).toHaveValue('60');
+    fireEvent.change(slider, { target: { value: '75' } });
+    fireEvent.wheel(input, { deltaY: -100 });
+    expect(input).toHaveValue('75');
+    fireEvent.click(useAmount);
+    expect(screen.getByRole('button', { name: '金额 75' })).toHaveFocus();
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '加注至 75' }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 75 });
+
+    rendered.rerender(<TexasHoldemGame state={view} snapshotVersion={4} mySeat={0} active={false} onAction={onAction} />);
+    expect(screen.getByRole('button', { name: '加注' })).toBeDisabled();
+    expect(screen.queryByLabelText('加注金额滑杆')).not.toBeInTheDocument();
   });
 
   it('德州扑克单手结算保持牌面可见并由存活玩家确认下一手', () => {
@@ -414,7 +439,8 @@ describe('game components', () => {
     expect(screen.getByRole('button', { name: '结算明细' })).toHaveAttribute('popovertarget', details.id);
     expect(screen.getByText(/未摊牌的手牌继续保密/)).toBeInTheDocument();
     expect(container.querySelectorAll('.poker-community .poker-card')).toHaveLength(5);
-    expect(container.querySelector('.poker-pot-stack')).toBeNull();
+    expect(container.querySelectorAll('[data-chip-value]')).toHaveLength(0);
+    expect(screen.getByText('已派彩')).toBeInTheDocument();
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
     const ready = screen.getByRole('button', { name: '准备下一手' });
     expect(details).not.toContainElement(ready);
@@ -455,16 +481,51 @@ describe('game components', () => {
     expect(screen.getByText('等待好友行动')).toBeInTheDocument();
   });
 
-  it('德州扑克底池托盘按权威金额组合筹码且不会覆盖公共牌', () => {
-    const initialState = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
-    const called = applyTexasHoldemAction(initialState, initialState.turn!, { type: 'call' });
-    if (!called.ok) throw new Error(called.error.message);
-    const { container } = render(<TexasHoldemGame state={texasHoldemDefinition.viewFor(called.state, 0, 0)} mySeat={0} active onAction={vi.fn()} />);
-    const pot = screen.getByLabelText('底池筹码 40');
-    expect(pot).toHaveAttribute('data-pot-amount', '40');
-    expect([...pot.querySelectorAll('[data-chip-value]')].map((chip) => Number(chip.getAttribute('data-chip-value')))).toEqual([25, 10, 5]);
-    expect(container.querySelector('.poker-community .poker-chip')).toBeNull();
-    expect(screen.getByLabelText('当前底池 40')).toContainElement(pot);
+  it('德州扑克底池包含弃牌玩家投入，换街后筹码按面额与枚数收进中央', () => {
+    let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => 0.2 });
+    function actOnTable(action: Parameters<typeof applyTexasHoldemAction>[2]) {
+      const applied = applyTexasHoldemAction(state, state.turn!, action);
+      if (!applied.ok) throw new Error(applied.error.message);
+      state = applied.state;
+    }
+    actOnTable({ type: 'call' });
+    actOnTable({ type: 'raise', amount: 40 });
+    actOnTable({ type: 'fold' });
+    const onAction = vi.fn();
+    const view = () => texasHoldemDefinition.viewFor(state, 0, 0);
+    const { container, rerender } = render(<TexasHoldemGame state={view()} snapshotVersion={1} mySeat={0} active onAction={onAction} />);
+    expect(screen.getByLabelText('当前底池 90')).toHaveTextContent('已收 0');
+    const folded = container.querySelector<HTMLElement>('[data-seat="1"]')!;
+    expect(folded).toHaveTextContent('已弃牌');
+    expect(within(folded).getByLabelText('本轮投入 10')).toBeInTheDocument();
+    expect(folded.querySelector('[data-chip-value="5"]')).toHaveAttribute('data-chip-count', '2');
+
+    actOnTable({ type: 'call' });
+    rerender(<TexasHoldemGame state={view()} snapshotVersion={2} mySeat={0} active onAction={onAction} />);
+    expect(container.querySelectorAll('.poker-chip-motion > span')).toHaveLength(1);
+    actOnTable({ type: 'call' });
+    rerender(<TexasHoldemGame state={view()} snapshotVersion={3} mySeat={0} active onAction={onAction} />);
+    const pot = screen.getByLabelText('已收底池筹码 130');
+    expect(pot).toHaveAttribute('data-pot-amount', '130');
+    expect([...pot.querySelectorAll('[data-chip-value]')].map((chip) => [chip.getAttribute('data-chip-value'), chip.getAttribute('data-chip-count')]))
+      .toEqual([['100', '1'], ['25', '1'], ['5', '1']]);
+    expect(container.querySelector('.poker-seat [data-chip-value]')).toBeNull();
+    expect(container.querySelectorAll('.poker-chip-motion > span')).toHaveLength(4);
+    rerender(<TexasHoldemGame state={view()} snapshotVersion={7} mySeat={0} active={false} availability="reconnecting" onAction={onAction} />);
+    expect(container.querySelector('.poker-chip-motion')).toBeNull();
+    expect(screen.getByLabelText('当前底池 130')).toContainElement(pot);
+  });
+
+  it.each([
+    { seats: [0, 3] as const, positions: [['north', 0], ['south', 3]] },
+    { seats: [0, 2, 3] as const, positions: [['west', 0], ['east', 2], ['south', 3]] },
+  ])('德州扑克按相对座位排列稀疏房间 $seats', ({ seats, positions }) => {
+    const state = createTexasHoldemState({ seats: [...seats], dealerSeat: 0, rng: () => 0.2 });
+    const { container } = render(<TexasHoldemGame state={texasHoldemDefinition.viewFor(state, 3, 0)} mySeat={3} active onAction={vi.fn()} />);
+    expect(container.querySelectorAll('[data-seat]')).toHaveLength(seats.length);
+    for (const [position, seat] of positions) {
+      expect(container.querySelector(`.seat-${position}`)).toHaveAttribute('data-seat', String(seat));
+    }
   });
 
   it('双方 all-in 时公共牌一张一张跑完后才揭晓结算', () => {
@@ -486,9 +547,9 @@ describe('game components', () => {
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
     expect(screen.queryByText('已淘汰')).not.toBeInTheDocument();
     expect(screen.queryByText('筹码 2000')).not.toBeInTheDocument();
-    expect(screen.getAllByText('All-in')).toHaveLength(2);
-    const allInPot = screen.getByLabelText('底池筹码 2000');
-    expect([...allInPot.querySelectorAll('[data-chip-value]')].map((chip) => Number(chip.getAttribute('data-chip-value')))).toEqual([500, 500, 500, 500]);
+    expect(screen.getAllByText('全下', { selector: '.poker-seat-meta strong' })).toHaveLength(2);
+    const allInPot = screen.getByLabelText('已收底池筹码 2000');
+    expect(allInPot.querySelector('[data-chip-value="100"]')).toHaveAttribute('data-chip-count', '20');
 
     act(() => { vi.advanceTimersByTime(1_100); });
     expect(container.querySelectorAll('.poker-community .poker-card:not(.is-placeholder)')).toHaveLength(4);

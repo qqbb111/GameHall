@@ -115,7 +115,7 @@ describe('online game turn headings', () => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
-    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : '.surface-title h2');
+    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : '.surface-title h2');
     for (const turn of [0, 1] as const) {
       client.game = { ...client.game!, view: { ...original, turn } } as GameSnapshot;
       rendered.rerender(<RoomPage client={client} />);
@@ -748,6 +748,45 @@ describe('RoomPage result copy', () => {
       client.connection = 'offline';
       rerender(<RoomPage client={client} />);
       expect(screen.getByRole('button', { name: '重新连接' }).closest('[inert]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('德州扑克手机消息页保持牌桌与草稿，关闭后恢复焦点，离线时可直接重连', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      const client = playableClient('texas-holdem');
+      const { rerender } = render(<RoomPage client={client} />);
+      const table = screen.getByLabelText('德州扑克牌桌');
+      const chat = screen.getByRole('button', { name: '房间消息' });
+      expect(screen.queryByRole('log', { name: '房间消息记录' })).not.toBeInTheDocument();
+      client.messages = [{ roomId: 'room', messageId: 'm1', seat: 1, nickname: '好友', content: '轮到你了', sentAtMs: 1000 }];
+      rerender(<RoomPage client={client} />);
+      expect(chat).toHaveAccessibleDescription('有未读消息');
+      fireEvent.click(chat);
+      expect(screen.getByRole('button', { name: '返回牌桌' })).toHaveFocus();
+      expect(table.closest('.room-main')).toHaveAttribute('inert');
+      expect(screen.getByRole('log', { name: '房间消息记录' })).toHaveTextContent('轮到你了');
+      expect(screen.getByRole('button', { name: '快捷表情' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: '录制语音' })).toBeEnabled();
+
+      const field = screen.getByRole('textbox', { name: '发一条消息' });
+      fireEvent.change(field, { target: { value: '来下一手' } });
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(chat).toHaveFocus();
+      expect(chat).not.toHaveAccessibleDescription('有未读消息');
+      expect(screen.getByLabelText('德州扑克牌桌')).toBe(table);
+      expect(table.closest('.room-main')).not.toHaveAttribute('inert');
+
+      fireEvent.click(chat);
+      expect(field).toHaveValue('来下一手');
+      client.connection = 'offline';
+      rerender(<RoomPage client={client} />);
+      const retry = screen.getByRole('button', { name: '重新连接' });
+      expect(retry.closest('[inert]')).toBeNull();
+      fireEvent.click(retry);
+      expect(client.reconnect).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
     }
