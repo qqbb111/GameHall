@@ -13,6 +13,9 @@ import type {
   SessionResponse,
 } from '@gamehall/protocol';
 import { secureUuid } from './secure-id';
+import type { PokerSnapshot } from './poker-presentation';
+import type { TexasHoldemView } from '@gamehall/game-core';
+import { noticeDuration } from './room-message-preview';
 
 type GameHallSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 type AckEmitter = {
@@ -34,8 +37,6 @@ function engineRejectionCode(cause: Error): string | null {
     return body.code === 'SESSION_REQUIRED' || body.code === 'ORIGIN_NOT_ALLOWED' || body.code === 'RATE_LIMITED' ? body.code : null;
   } catch { return null; }
 }
-
-export const gomokuMessagePreviewMs = 5_000;
 
 export function useGameHallClient() {
   const socketRef = useRef<GameHallSocket | null>(null);
@@ -60,9 +61,11 @@ export function useGameHallClient() {
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const latestRoomRef = useRef<RoomSnapshot | null>(null);
   const [game, setGame] = useState<GameSnapshot | null>(null);
+  const [pokerSnapshots, setPokerSnapshots] = useState<PokerSnapshot[]>([]);
   const [error, setError] = useState<CommandError | null>(null);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [messageToasts, setMessageToasts] = useState<RoomMessage[]>([]);
+  const receivedMessageIds = useRef(new Set<string>());
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current === null) return;
@@ -108,7 +111,7 @@ export function useGameHallClient() {
           retryable: code === 'SESSION_REQUIRED' || !blocked });
       });
       socket.on('disconnect', () => {
-        if (isCurrent()) setConnection('offline');
+        if (isCurrent()) { setConnection('offline'); setPokerSnapshots([]); }
       });
       socket.io.on('reconnect_attempt', () => {
         if (isCurrent()) setConnection('connecting');
@@ -129,11 +132,17 @@ export function useGameHallClient() {
           expectedRoomRef.current = null;
           roomEpochRef.current++;
           uncertainActionRef.current = null;
+          setMessageToasts([]);
+          receivedMessageIds.current.clear();
+          setPokerSnapshots([]);
         }
         if (current?.roomId === snapshot.roomId && current.version > snapshot.version) return;
         latestRoomRef.current = snapshot;
         setRoom(snapshot);
-        if (snapshot.status === 'waiting' || (current && current.roomId !== snapshot.roomId)) setGame(null);
+        if (snapshot.status === 'waiting' || (current && current.roomId !== snapshot.roomId)) {
+          setGame(null);
+          setPokerSnapshots((recent) => recent.length ? [] : recent);
+        }
         setMessages((current) => current.length > 0 && current[0]?.roomId !== snapshot.roomId ? [] : current);
       }
       socket.on('room:snapshot', receiveRoom);
@@ -142,6 +151,10 @@ export function useGameHallClient() {
         const latest = latestRoomRef.current;
         if (!latest || latest.roomId !== snapshot.roomId || latest.status === 'waiting' || latest.version > snapshot.version) return;
         setGame((current) => current && current.roomId === snapshot.roomId && current.version > snapshot.version ? current : snapshot);
+        if (snapshot.gameId === 'texas-holdem') setPokerSnapshots((recent) => {
+          if ((recent.at(-1)?.version ?? -1) >= snapshot.version) return recent;
+          return [...recent.slice(-15), { view: snapshot.view as TexasHoldemView, version: snapshot.version }];
+        });
       });
       socket.on('presence:update', receiveRoom);
       socket.on('command:error', (commandError) => {
@@ -159,25 +172,29 @@ export function useGameHallClient() {
         setRoom(null);
         setGame(null);
         setMessages([]);
+        setMessageToasts([]);
         setSession((current) => current ? { ...current, reconnectableRoomCode: null } : current);
       });
       socket.on('room:message:history', (payload) => {
         if (!isCurrent() || payload.roomId !== latestRoomRef.current?.roomId) return;
+        for (const message of payload.messages.slice(-100)) receivedMessageIds.current.add(message.messageId);
         setMessages(payload.messages.slice(-100));
       });
       socket.on('room:message', (message) => {
         const room = latestRoomRef.current;
         if (!isCurrent() || !room || message.roomId !== room.roomId) return;
+        const known = receivedMessageIds.current;
+        if (known.has(message.messageId)) return;
+        known.add(message.messageId);
+        while (known.size > 200) known.delete(known.keys().next().value!);
         setMessages((current) => current.some((item) => item.messageId === message.messageId)
           ? current
           : [...current, message].slice(-100));
-        const boardPreview = room.gameId === 'gomoku' && room.status !== 'waiting';
-        if (boardPreview && (message.isMine ?? message.seat === room.mySeat)) return;
-        setMessageToasts((current) => current.some(item => item.roomId === message.roomId && item.messageId === message.messageId)
-          ? current : [...current.slice(-2), message]);
+        if (message.isMine ?? message.seat === room.mySeat) return;
+        setMessageToasts((current) => [message, ...current.slice(0, 1)]);
         window.setTimeout(() => {
           if (mountedRef.current) setMessageToasts((current) => current.filter(item => item !== message));
-        }, boardPreview ? gomokuMessagePreviewMs : 2_600);
+        }, noticeDuration);
       });
     }
 
@@ -282,7 +299,9 @@ export function useGameHallClient() {
     catch { return { failure: failCommand(event, null, 'SECURE_RANDOM_UNAVAILABLE', '当前浏览器无法生成安全操作编号，请换用支持安全随机数的浏览器或 HTTPS。') }; }
   }, [failCommand]);
 
-  const emitWithAck = useCallback(async (event: string, payload: unknown, commandId: string | null = null, relevant: () => boolean = () => true): Promise<CommandAck> => {
+  const emitWithAck = useCallback(async (event: string, payload: unknown, commandId: string | null = null, relevant: () => boolean = () => true, quiet = false): Promise<CommandAck> => {
+    const failure = (code: string, message: string): CommandAck => quiet
+      ? { ok: false, error: { event, commandId, code, message, retryable: true } } : failCommand(event, commandId, code, message);
     try {
       const socket = requireSocket();
       const issuedSessionId = sessionIdRef.current;
@@ -302,17 +321,16 @@ export function useGameHallClient() {
             return;
           }
           if (timeoutError || !result) {
-            resolve(failCommand(event, commandId, 'ACK_TIMEOUT', '服务器未及时确认操作，请先查看最新房间状态'));
+            resolve(failure('ACK_TIMEOUT', '服务器未及时确认操作，请先查看最新房间状态'));
             return;
           }
-          if (!result.ok) setError(result.error);
-          else setError(null);
+          if (!quiet) setError(result.ok ? null : result.error);
           resolve(result);
         });
       });
     } catch (cause) {
       if (!relevant()) return { ok: false, error: { event, commandId, code: 'STALE_OPERATION', message: '已切换房间', retryable: false } };
-      return failCommand(event, commandId, 'OFFLINE', cause instanceof Error ? cause.message : '服务离线');
+      return failure('OFFLINE', cause instanceof Error ? cause.message : '服务离线');
     }
   }, [failCommand, requireSocket]);
 
@@ -459,6 +477,16 @@ export function useGameHallClient() {
     return emitWithAck('room:reopen', { commandId, roomId: room.roomId, expectedVersion: room.version }, commandId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
 
+  const pokerCommand = useCallback(async (event: 'poker:bot:set' | 'poker:advice:set' | 'poker:advice', options: object = {}): Promise<CommandAck> => {
+    const current = latestRoomRef.current;
+    if (!current) return { ok: false, error: { event, commandId: null, code: 'NO_ROOM', message: '当前不在房间中', retryable: false } };
+    const identity = commandIdentity(event);
+    if ('failure' in identity) return identity.failure;
+    const quiet = event === 'poker:advice';
+    return emitWithAck(event, { ...options, commandId: identity.id, roomId: current.roomId, expectedVersion: current.version }, identity.id,
+      () => !quiet || latestRoomRef.current?.version === current.version, quiet);
+  }, [commandIdentity, emitWithAck]);
+
   const sendMessage = useCallback(async (content: string): Promise<CommandAck> => {
     if (!room) return failCommand('room:message:send', null, 'NO_ROOM', '当前不在房间中');
     const identity = commandIdentity('room:message:send');
@@ -509,6 +537,7 @@ export function useGameHallClient() {
     session,
     room,
     game,
+    pokerSnapshots,
     error,
     messages,
     messageToasts,
@@ -522,6 +551,7 @@ export function useGameHallClient() {
     requestRematch,
     startRoom,
     reopenRoom,
+    pokerCommand,
     sendMessage,
   };
 }

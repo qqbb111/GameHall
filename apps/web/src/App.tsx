@@ -6,6 +6,7 @@ import { TwentyFourPracticePage } from './TwentyFourPracticePage';
 import { ConnectFourPuzzlePage } from './ConnectFourPuzzlePage';
 import { SokobanPracticePage } from './SokobanPracticePage';
 import { LightsOutPracticePage } from './LightsOutPracticePage';
+import { PokerPracticePage } from './PokerPracticePage';
 import { rememberNickname } from './client-preferences';
 import { useGameHallClient } from './gamehall-client';
 import { leavePracticeAddress, practiceFromSearch, pushPracticeAddress, type PracticeGameId } from './solo-navigation';
@@ -100,6 +101,7 @@ export function App() {
   if (practiceGame === 'connect-four-puzzles') return <ConnectFourPuzzlePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'sokoban') return <SokobanPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'lights-out') return <LightsOutPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
+  if (practiceGame === 'texas-holdem') return <PokerPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame) return <SoloPracticePage key={practiceGame} gameId={practiceGame} recoveredRoom={!!client.room} onExit={exitPractice} />;
   return client.room ? <RoomPage client={client} /> : <HomePage client={client} onPractice={enterPractice} initialCatalog={homeCatalog} onCatalogChange={setHomeCatalog} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
 }

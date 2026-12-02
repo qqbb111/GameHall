@@ -385,41 +385,39 @@ describe('game components', () => {
     expect(screen.getByRole('button', { name: '弃牌' })).toBeInTheDocument();
   });
 
-  it('德州扑克用已确认的范围编辑本轮目标额，输入、滑杆和快捷额度保持一致', () => {
+  it('德州扑克用已确认的范围编辑本轮目标额，面额筹码与快捷额度区分待投和总额', () => {
     const onAction = vi.fn().mockResolvedValue(undefined);
     const state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
     const view = texasHoldemDefinition.viewFor(state, 0, 0);
     const rendered = render(<TexasHoldemGame state={view} snapshotVersion={1} mySeat={0} active onAction={onAction} />);
-    const editor = screen.getByLabelText<HTMLDivElement>('加注金额', { selector: '[role=dialog]' });
-    const trigger = screen.getByRole('button', { name: '金额 40' });
-    expect(trigger).toHaveAttribute('popovertarget', editor.id);
-    const input = within(editor).getByLabelText('加注金额');
-    const slider = within(editor).getByLabelText('加注金额滑杆', { selector: 'input[type=range]' });
-    const useAmount = within(editor).getByText('使用金额', { selector: 'button' });
+    const editor = screen.getByRole('group', { name: '加注目标' });
+    const input = within(editor).getByLabelText('加注至');
     expect(input).toHaveValue('40');
-    expect(slider).toHaveAttribute('min', '40');
-    expect(slider).toHaveAttribute('max', '1000');
+    expect(input).toHaveAttribute('title', '可选 40 至 1000');
+    expect(editor.querySelector('[data-pending-wager]')).toHaveAttribute('data-pending-wager', '30');
     fireEvent.change(input, { target: { value: '' } });
     expect(input).toHaveValue('');
     expect(screen.getByRole('button', { name: '加注' })).toBeDisabled();
     fireEvent.change(input, { target: { value: '39' } });
     expect(input).toHaveAttribute('aria-invalid', 'true');
     fireEvent.change(input, { target: { value: '1001' } });
-    expect(useAmount).toBeDisabled();
+    expect(screen.getByRole('button', { name: '加注' })).toBeDisabled();
     fireEvent.click(within(editor).getByText('满池', { selector: 'button' }));
     expect(input).toHaveValue('60');
-    fireEvent.change(slider, { target: { value: '75' } });
+    fireEvent.click(within(editor).getByRole('button', { name: '添加 25 筹码' }));
+    fireEvent.keyDown(within(editor).getByRole('button', { name: '添加 5 筹码' }), { key: 'ArrowDown' });
     fireEvent.wheel(input, { deltaY: -100 });
-    expect(input).toHaveValue('75');
-    fireEvent.click(useAmount);
-    expect(screen.getByRole('button', { name: '金额 75' })).toHaveFocus();
+    expect(input).toHaveValue('80');
+    expect(editor.querySelector('[data-pending-wager]')).toHaveAttribute('data-pending-wager', '70');
     expect(onAction).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '加注至 75' }));
-    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 75 });
+    fireEvent.click(screen.getByRole('button', { name: '加注至 80' }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 80 });
 
     rendered.rerender(<TexasHoldemGame state={view} snapshotVersion={4} mySeat={0} active={false} onAction={onAction} />);
     expect(screen.getByRole('button', { name: '加注' })).toBeDisabled();
-    expect(screen.queryByLabelText('加注金额滑杆')).not.toBeInTheDocument();
+    expect(input).toBeDisabled();
+    rendered.rerender(<TexasHoldemGame state={view} snapshotVersion={5} mySeat={0} active onAction={onAction} />);
+    expect(input).toHaveValue('40');
   });
 
   it('德州扑克单手结算保持牌面可见并由存活玩家确认下一手', () => {
@@ -439,7 +437,8 @@ describe('game components', () => {
     expect(screen.getByRole('button', { name: '结算明细' })).toHaveAttribute('popovertarget', details.id);
     expect(screen.getByText(/未摊牌的手牌继续保密/)).toBeInTheDocument();
     expect(container.querySelectorAll('.poker-community .poker-card')).toHaveLength(5);
-    expect(container.querySelectorAll('[data-chip-value]')).toHaveLength(0);
+    expect(container.querySelectorAll('.poker-table-layout [data-chip-value]')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: '添加 25 筹码' })).toBeDisabled();
     expect(screen.getByText('已派彩')).toBeInTheDocument();
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
     const ready = screen.getByRole('button', { name: '准备下一手' });

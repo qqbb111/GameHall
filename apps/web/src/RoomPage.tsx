@@ -1,10 +1,10 @@
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Clipboard, DoorOpen, Flag, Link2, LoaderCircle, LogOut, MessageCircle, PanelRightClose, PanelRightOpen, RotateCcw, Send, ShieldCheck, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Clipboard, DoorOpen, Flag, Link2, LoaderCircle, LogOut, MessageCircle, RotateCcw, Send, ShieldCheck, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView } from '@gamehall/game-core';
+import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView, type PokerDecision } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
-import { GomokuActions, GomokuLedger, GomokuMessagePreview, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
+import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
 import { GomokuOddsBar } from './GomokuOddsBar';
 import { useRoomGomokuRates } from './useRoomGomokuRates';
 import { GomokuMobileOptions } from './GomokuMobileOptions';
@@ -21,8 +21,14 @@ import { useMediaQuery } from './useMediaQuery';
 import { WaitingRoomCard } from './WaitingRoomCard';
 import { RoomVoiceComposer, VoiceMessageButton } from './RoomVoiceControls';
 import { useRoomVoicePlayback, useRoomVoiceRecorder } from './room-voice';
+import { RoomMessagePreview } from './RoomMessagePreview';
+import { useRoomMessagePreview } from './useRoomMessagePreview';
+import { PokerAdvice } from './PokerAdvice';
+import { usePokerPresentation } from './usePokerPresentation';
+import type { PokerSnapshot } from './poker-presentation';
 
 const quickMessages = ['👍', '👏', '😄', '🤔', '🔥', '🎉', '😮', '😭'] as const;
+const noPokerSnapshots: PokerSnapshot[] = [];
 
 function countVisibleCharacters(value: string): number {
   return [...new Intl.Segmenter('zh-CN', { granularity: 'grapheme' }).segment(value)].length;
@@ -109,7 +115,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const resultStatusRef = useRef<HTMLDivElement>(null);
   const composingMessage = useRef(false);
   const [messageDraft, setMessageDraft] = useState('');
-  const [pokerPresentationLocked, setPokerPresentationLocked] = useState(false);
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const followMessagesRef = useRef(true);
   const historyScrollTop = useRef(0);
@@ -127,6 +132,25 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const waiting = room?.status === 'waiting';
   const gomokuMatch = room?.gameId === 'gomoku' && room.status !== 'waiting' && game?.gameId === 'gomoku';
   const pokerMatch = room?.gameId === 'texas-holdem' && !waiting && game?.gameId === 'texas-holdem';
+  const [waitingPokerRoom, setWaitingPokerRoom] = useState<string>();
+  if (waiting && room?.gameId === 'texas-holdem' && room.roomId !== waitingPokerRoom) setWaitingPokerRoom(room.roomId);
+  const pokerLatest = useMemo(() => pokerMatch && game ? { view: game.view as TexasHoldemView, version: game.version } : null, [game, pokerMatch]);
+  const pokerPresentation = usePokerPresentation(pokerLatest, client.pokerSnapshots ?? noPokerSnapshots, room?.roomId ?? '',
+    client.connection === 'online' && room?.status !== 'paused', waitingPokerRoom === room?.roomId && pokerLatest?.view.actionSequence === 0);
+  const [adviceAttempt, setAdviceAttempt] = useState(0);
+  const [adviceResult, setAdviceResult] = useState<{ request: string; decision: PokerDecision | undefined }>({ request: '', decision: undefined });
+  const canPokerAdvice = Boolean(room?.pokerAdviceEnabled && pokerLatest && pokerLatest.view.turn === room.mySeat &&
+    room.status === 'active' && room.version === pokerLatest.version && client.connection === 'online');
+  const adviceRequest = canPokerAdvice ? `${room?.roomId}:${pokerLatest?.version}:${adviceAttempt}` : '';
+  const requestPokerAdvice = client.pokerCommand;
+  useEffect(() => {
+    if (!adviceRequest || !requestPokerAdvice) return;
+    let current = true;
+    void requestPokerAdvice('poker:advice').then((result) => {
+      if (current) setAdviceResult({ request: adviceRequest, decision: result.ok ? result.pokerAdvice : undefined });
+    });
+    return () => { current = false; };
+  }, [adviceRequest, requestPokerAdvice]);
   const pokerCompact = pokerMatch && (narrowWindow || shortPokerWindow);
   const gomoku = gomokuMatch ? game.view as GomokuState : null;
   const recordTrigger = useRef<HTMLButtonElement>(null);
@@ -178,12 +202,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     : desktopChatOpen ? '收起房间消息' : '展开房间消息';
   const voiceAvailable = messagesVisible && canRecordVoice;
   const player = useRoomVoicePlayback(voiceScope, room?.roomId, client.session?.socketProof, voiceAvailable);
-  const latestPeerMessage = client.messages.findLast((message) => !(message.isMine ?? (message.seat === room?.mySeat)))?.messageId;
-  const [seenPeerMessage, setSeenPeerMessage] = useState(latestPeerMessage);
-  if (messagesVisible && seenPeerMessage !== latestPeerMessage) {
-    setSeenPeerMessage(latestPeerMessage);
-  }
-  const chatUnread = !!latestPeerMessage && seenPeerMessage !== latestPeerMessage;
+  const { notices, unread: chatUnread } = useRoomMessagePreview(room?.roomId ?? '', room?.mySeat, messagesVisible, client.messageToasts);
   const sidebarRef = useRef<HTMLElement>(null);
   const chatButton = useRef<HTMLButtonElement>(null);
   const previousChatOpen = useRef(false);
@@ -339,7 +358,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const me = room?.members.find((member) => member.seat === room.mySeat);
   const opponent = room?.members.find((member) => member.seat !== room.mySeat);
   const inviteUrl = room ? `${window.location.origin}${window.location.pathname}?room=${room.code}` : '';
-  const result = !(room?.gameId === 'texas-holdem' && pokerPresentationLocked) && room && game ? resultMessage(room.gameId, game.view, room.mySeat) : null;
+  const result = !pokerPresentation.locked && room && game ? resultMessage(room.gameId, game.view, room.mySeat) : null;
   const pauseSeconds = pauseDeadline ? Math.max(0, Math.ceil((pauseDeadline - now) / 1000)) : null;
   const canPlay = room?.status === 'active' && client.connection === 'online';
   const availability: OnlineGameAvailability = client.connection !== 'online' ? 'reconnecting'
@@ -370,10 +389,11 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   }, [anchorServerMs, canPlay, timedPlay, turnDeadline, room?.roomId, room?.status]);
   const rematchCount = room?.members.filter((member) => member.rematchReady).length ?? 0;
   const multiplayer = room?.gameId === 'splendor' || room?.gameId === 'texas-holdem';
+  const seatCount = (room?.members.length ?? 0) + (room?.botSeats?.length ?? 0);
   const statusText = useMemo(() => {
     if (!room) return '';
     if (room.status === 'waiting') {
-      if (room.members.length < 2) return '等待好友加入';
+      if (seatCount < 2) return room.gameId === 'texas-holdem' && room.mySeat === room.hostSeat ? '等待开局' : '等待好友加入';
       if (room.members.some(member => !member.online)) return '等待好友重新连接';
       if (multiplayer) return '等待准备与房主开局';
       if (me?.ready) return '等待好友准备';
@@ -382,12 +402,12 @@ export function RoomPage({ client }: { client: GameHallClient }) {
     if (room.status === 'paused') return '对局暂停';
     if (room.status === 'finished') return '本局结束';
     return '对局进行中';
-  }, [me?.ready, multiplayer, room]);
+  }, [me?.ready, multiplayer, room, seatCount]);
 
   if (!room) return null;
   const currentRoom = room;
   const isHost = room.mySeat === room.hostSeat;
-  const hostStartLabel = starting ? '正在开局…' : client.connection !== 'online' ? '等待连接恢复' : room.members.length < 2 ? '等待好友加入'
+  const hostStartLabel = starting ? '正在开局…' : client.connection !== 'online' ? '等待连接恢复' : seatCount < 2 ? (room.gameId === 'texas-holdem' ? '开始游戏' : '等待好友加入')
     : room.members.some((member) => !member.online) ? '等待成员上线'
       : room.members.some((member) => member.seat !== room.hostSeat && !member.ready) ? '等待其他成员准备' : '开始游戏';
 
@@ -539,7 +559,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const heading = (
     <div className="room-heading-title">
       <h1 ref={roomHeadingRef} className={result && !gomokuMatch ? 'sr-only' : undefined} tabIndex={-1}>{gameNames[room.gameId]}</h1>
-      {gomokuMatch && narrowRoom && !chatOpen && <GomokuMessagePreview key={room.roomId} messages={client.messageToasts.filter(message => message.roomId === room.roomId && message.seat !== room.mySeat)} />}
       {!gomokuMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
     </div>
   );
@@ -613,9 +632,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
             aria-label={chatLabel} title={chatCloseHint ?? chatLabel} aria-controls="room-chat" aria-expanded={messagesVisible}
             aria-disabled={Boolean(chatCloseHint) || undefined}
             aria-description={chatCloseHint ?? (!messagesVisible && chatUnread ? '有未读消息' : undefined)} onClick={toggleChat}>
-            {compactChat ? <>{chatOpen ? <ArrowLeft size={17} /> : <MessageCircle size={17} />}<span>{chatOpen ? '返回' : '消息'}</span></>
-              : desktopChatOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
-            {!messagesVisible && chatUnread && <i aria-hidden="true" />}
+            {compactChat && chatOpen ? <ArrowLeft size={17} aria-hidden="true" /> : <MessageCircle size={compactChat ? 17 : 18} aria-hidden="true" />}
+            {compactChat && <span>{chatOpen ? '返回' : '消息'}</span>}
+            {!messagesVisible && chatUnread && <i className="room-message-unread" aria-hidden="true" />}
           </button>
           {compactChat ?
             <GomokuMobileOptions invite={invite} gameId={room.gameId} canLeave={!pending && client.connection === 'online'} onLeave={trigger => openConfirmation('leave', trigger)} />
@@ -626,6 +645,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           </>}
         </div>
       </header>
+      <RoomMessagePreview notices={notices} />
 
       <main className="room-layout" data-chat-open={chatOpen || undefined}>
         <section className={`room-main ${!waiting && !gomokuMatch && !pokerMatch ? 'room-other-game' : ''}`} inert={chatOpen} aria-hidden={chatOpen || undefined}
@@ -651,8 +671,13 @@ export function RoomPage({ client }: { client: GameHallClient }) {
           {!waiting && pauseBanner}
 
           {waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
+            pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
+              disabled: pending || client.connection !== 'online',
+              setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),
+              setAdvice: (enabled) => void run(() => client.pokerCommand('poker:advice:set', { enabled })),
+            } : undefined}
             invite={waitingInvite} action={multiplayer && isHost
-              ? <button className="ui-button ready-button" type="button" disabled={pending || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>
+              ? <button className="ui-button ready-button" type="button" disabled={pending || seatCount < 2 || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>
                 {pending ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}{hostStartLabel}
               </button>
               : <button className="ui-button ready-button" type="button" aria-pressed={Boolean(me?.ready)} disabled={pending || room.members.length < 2 || (!multiplayer && !opponent?.online) || client.connection !== 'online'} onClick={() => void run(() => client.setReady(!me?.ready))}>
@@ -660,7 +685,11 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 <RoomActionLabel active={Boolean(me?.ready)} idleText="准备" activeText="取消准备" />
               </button>} />}
 
-          {pokerMatch && <div className="poker-room-heading">{heading}</div>}
+          {pokerMatch && <div className="poker-room-heading">{heading}
+            {room.pokerAdviceEnabled && <PokerAdvice key={`${room.roomId}:${pokerLatest?.version}`} decision={!pokerPresentation.locked && adviceResult.request === adviceRequest ? adviceResult.decision : undefined}
+              toCall={pokerLatest?.view.players.find(({ seat }) => seat === room.mySeat)?.toCall ?? 0} canRequest={canPokerAdvice}
+              failed={Boolean(adviceRequest && adviceResult.request === adviceRequest && !adviceResult.decision)} onRetry={() => setAdviceAttempt((current) => current + 1)} />}
+          </div>}
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
               {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
@@ -708,7 +737,9 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               {room.gameId === 'dots-and-boxes' && <DotsAndBoxesGame state={game.view as DotsAndBoxesState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'quoridor' && <QuoridorGame state={game.view as QuoridorView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'twenty-four' && <TwentyFourGame state={game.view as TwentyFourView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} serverNowMs={gameClockNow} onAction={submitRoomGameAction} />}
-              {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={game.version} state={game.view as TexasHoldemView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} onPresentationLockChange={setPokerPresentationLocked} availability={availability} actionPending={gameActionPending}
+              {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={pokerPresentation.frame?.version ?? game.version} state={pokerPresentation.frame?.view ?? game.view as TexasHoldemView} mySeat={room.mySeat}
+                active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
+                sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
                 resultControls={result ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>
                   <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>{resultAction}
@@ -761,9 +792,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       </main>
 
       {client.error && <div className="command-toast" role="alert"><strong>{client.error.message}</strong><button className="ui-button" type="button" onClick={client.clearError}>知道了</button></div>}
-      {!gomokuMatch && !pokerMatch && !waiting && <div className="message-toasts" aria-live="polite">
-        {client.messageToasts.filter(item => item.roomId === room.roomId).map((item) => <div key={item.messageId}><strong>{item.nickname}</strong><span>{item.content}</span></div>)}
-      </div>}
 
       {waiting && <dialog ref={manualCopyDialog} className="ui-dialog waiting-manual-copy" aria-labelledby="manual-copy-title" onClose={() => setManualCopyValue(null)}>
         <h2 id="manual-copy-title">手动复制邀请内容</h2>

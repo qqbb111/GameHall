@@ -86,7 +86,7 @@ describe('房间语音录制', () => {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: proof, reconnectableRoomCode: null },
       room: { roomId: 'room', code: 'ABC234', gameId: 'gomoku', status: 'waiting', version: 1,
         hostSeat: 0, mySeat: 0, pauseReason: null, restartDeadlineMs: null, serverTimeMs: 0, members: [] },
-      game: null, error: null, messages: [], messageToasts: [], clearError() {}, reconnect() {},
+      game: null, error: null, messages: [], messageToasts: [], pokerSnapshots: [], pokerCommand: ack, clearError() {}, reconnect() {},
       createRoom: ack, joinRoom: ack, setReady: ack, leaveRoom: ack, submitGameAction: ack,
       requestRematch: ack, startRoom: ack, reopenRoom: ack, sendMessage: ack,
     };

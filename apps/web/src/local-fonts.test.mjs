@@ -63,8 +63,9 @@ describe('self-hosted Chinese fonts', () => {
 
   it('uses disjoint ranges and places current UI characters in each core font', () => {
     const core = join(src, '..', '..', '..', 'packages', 'game-core', 'src');
-    const uiText = sourceText(src) + readFileSync(join(src, '..', 'index.html'), 'utf8')
-      + readFileSync(join(core, 'sokoban.ts'), 'utf8') + readFileSync(join(core, 'lights-out.ts'), 'utf8');
+    const ruleText = ['sokoban.ts', 'lights-out.ts', 'texas-holdem.ts', 'poker-ai.ts']
+      .map((file) => readFileSync(join(core, file), 'utf8')).join('');
+    const uiText = sourceText(src) + readFileSync(join(src, '..', 'index.html'), 'utf8') + ruleText;
     const uiCharacters = new Set([...uiText].map((character) => character.codePointAt(0))
       .filter((point) => point >= 0x20 && point < 0x1F000 && point !== 0x2304));
     for (const family of ['Noto Sans SC', 'Noto Serif SC']) {

@@ -1,8 +1,7 @@
 import { ArrowDown, Check, RotateCcw, Smile, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { GOMOKU_TURN_MS, type GomokuAction, type GomokuState } from '@gamehall/game-core';
-import type { RoomMemberView, RoomMessage } from '@gamehall/protocol';
-import { gomokuMessagePreviewMs } from './gamehall-client';
+import type { RoomMemberView } from '@gamehall/protocol';
 
 const turnSeconds = GOMOKU_TURN_MS / 1000;
 const urgentSeconds = 10;
@@ -15,20 +14,9 @@ export function GomokuClock({ seconds, running }: { seconds: number; running: bo
   </span>;
 }
 
-export function GomokuMessagePreview({ messages }: { messages: RoomMessage[] }) {
-  // A visit to the board starts with the next live message, even if chat just closed.
-  const [alreadyPresent] = useState(() => new Set(messages.map(message => message.messageId)));
-  const lines = messages.filter(message => !alreadyPresent.has(message.messageId)).slice(-2);
-  return <div className="gomoku-message-preview" role="log" aria-label="对手新消息" aria-relevant="additions">
-    {lines.map((message, index) => <div key={message.messageId} className="gomoku-preview-line" data-previous={index < lines.length - 1 || undefined}>
-      <span style={{ animationDuration: gomokuMessagePreviewMs + 'ms' }}>{message.content}</span>
-    </div>)}
-  </div>;
-}
-
-export function GomokuPlayer({ state, member, seat, mine, mobile, running, remainingSeconds, reviewControl, messagePreview }: {
+export function GomokuPlayer({ state, member, seat, mine, mobile, running, remainingSeconds, reviewControl }: {
   state: GomokuState; member: RoomMemberView | undefined; seat: number; mine: boolean;
-  mobile: boolean; running: boolean; remainingSeconds: number | null; reviewControl?: ReactNode; messagePreview?: ReactNode;
+  mobile: boolean; running: boolean; remainingSeconds: number | null; reviewControl?: ReactNode;
 }) {
   const black = seat === state.blackPlayer;
   const current = state.phase === 'playing' && state.turn === seat;
@@ -48,7 +36,6 @@ export function GomokuPlayer({ state, member, seat, mine, mobile, running, remai
       {mobile ? <small>{black ? '黑方' : '白方'}{mine && ' · 你'}
         {state.undoRequest?.requestedBy === seat && (mine ? ' · 等待同意' : ' · 请求悔棋')}</small> : mine && <small>你</small>}
     </span>
-    {messagePreview}
     {current && remainingSeconds !== null && <GomokuClock seconds={remainingSeconds} running={running} />}
     {reviewControl ?? (mobile && !current && last?.player === seat && state.phase === 'playing' &&
       <span className="gomoku-last-coordinate"><small>上一手</small><b>{String.fromCharCode(65 + last.col)}{15 - last.row}</b></span>)}

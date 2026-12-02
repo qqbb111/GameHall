@@ -11,6 +11,7 @@ import './texas-holdem.css';
 import './waiting-room.css';
 import './room-voice.css';
 import './friend-room.css';
+import './room-message-preview.css';
 import './practice.css';
 import './solo-gomoku.css';
 import './motion.css';

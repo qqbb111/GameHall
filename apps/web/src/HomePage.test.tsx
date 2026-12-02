@@ -411,9 +411,10 @@ describe('HomePage', () => {
     expect(container.querySelector('.trust-row')).not.toBeInTheDocument();
     expect(container.querySelector('.click-spark')).not.toBeInTheDocument();
     const solo = screen.getByRole('region', { name: '单人游乐区' });
-    expect(within(solo).getAllByRole('button')).toHaveLength(8);
+    expect(within(solo).getAllByRole('button')).toHaveLength(9);
     expect(within(solo).getByRole('button', { name: '进入五子棋电脑练习' })).toBeEnabled();
     expect(within(solo).getByRole('button', { name: '进入连灯解谜十二关' })).toBeEnabled();
+    expect(within(solo).getByRole('button', { name: '进入德州扑克电脑练习' })).toBeEnabled();
   });
 
   it('好友快捷入口清除单人筛选和搜索并聚焦好友对局标题', async () => {

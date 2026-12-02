@@ -34,6 +34,24 @@ describe('practice browser navigation with real board', () => {
     vi.unstubAllGlobals();
   });
 
+  it('德州扑克练习可直接从地址打开，返回时保留邀请码与锚点', () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    window.history.replaceState(null, '', '/?room=ABC234&practice=texas-holdem#board');
+    mocks.useClient.mockReturnValue({ loading: true, room: null } as unknown as GameHallClient);
+    const { container } = render(<App />);
+    expect(screen.getByRole('heading', { name: '德州扑克' })).toHaveAttribute('tabindex', '-1');
+    expect(container.querySelectorAll('.poker-seat')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
+    expect(screen.getByRole('heading', { name: 'home' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?room=ABC234');
+    expect(window.location.hash).toBe('#board');
+    act(() => {
+      window.history.replaceState(null, '', '/?room=ABC234&practice=texas-holdem#board');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.getByRole('heading', { name: '德州扑克' })).toHaveFocus();
+  });
+
   it('推箱子离线入口、直达地址与浏览器前进后退保留原参数及入口焦点', async () => {
     vi.stubGlobal('scrollTo', vi.fn());
     window.history.replaceState(null, '', '/?room=ABC234#board');

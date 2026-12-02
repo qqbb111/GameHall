@@ -1,0 +1,41 @@
+.friend-room-topbar :is(.room-chat-toggle, .room-compact-chat-toggle)[aria-expanded='true'] {
+  border-radius: 7px;
+  background: var(--surface-green);
+  color: var(--ink);
+}
+.room-compact-chat-toggle .room-message-unread {
+  position: absolute; inset: 8px 5px auto auto; inline-size: 5px; block-size: 5px;
+  border-radius: 50%; background: var(--accent);
+}
+.room-message-previews {
+  position: absolute;
+  inset: calc(var(--room-top-height) + 8px) var(--zone-inset) auto auto;
+  z-index: 6;
+  inline-size: min(260px, calc(100% - 2 * var(--zone-inset)));
+  pointer-events: none;
+}
+.room-message-preview-toast {
+  position: absolute; inset: 0 0 auto; box-sizing: border-box; block-size: 55px;
+  min-width: 0;
+  padding: 7px 10px 9px;
+  border: 1px solid var(--room-chat-line);
+  border-radius: 8px;
+  background: var(--room-chat-surface);
+  color: var(--room-chat-ink);
+  font-size: 13px;
+  line-height: 1.35;
+  animation: room-message-preview-lifetime 5s both;
+  transition: transform 160ms ease-out;
+}
+.room-message-preview-toast[data-slot='latest'] { z-index: 1; }
+.room-message-preview-toast[data-slot='previous'] { transform: translateY(60px); mask-image: linear-gradient(black 53%, transparent 100%); }
+.room-message-preview-toast :is(strong, p) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-message-preview-toast strong { color: var(--room-chat-accent); font-size: 12px; }
+.room-message-preview-toast p { margin: 2px 0 0; }
+@keyframes room-message-preview-lifetime {
+  0%, 100% { opacity: 0; }
+  3%, 96% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-message-preview-toast { animation: none; transition: none; }
+}

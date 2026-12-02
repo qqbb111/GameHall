@@ -41,8 +41,8 @@ def static_web_characters() -> set[int]:
         if ".test." in path.name or path == CSS:
             continue
         chars.update(ord(char) for char in path.read_text(encoding="utf-8") if char.isprintable())
-    # Local puzzle definitions are authored in game-core and displayed by Web.
-    for module in ("sokoban.ts", "lights-out.ts"):
+    # Puzzle text, poker rule messages and AI advice are displayed by Web.
+    for module in ("sokoban.ts", "lights-out.ts", "texas-holdem.ts", "poker-ai.ts"):
         level_text = (ROOT / "packages" / "game-core" / "src" / module).read_text(encoding="utf-8")
         chars.update(ord(char) for char in level_text if char.isprintable())
     # Emoji are rendered by the system emoji font; do not claim them in CSS.

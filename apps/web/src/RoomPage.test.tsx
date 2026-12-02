@@ -58,7 +58,7 @@ function finishedClient(gameId: keyof typeof finishedViews, rematchReady: [boole
   return {
     loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
     room, game, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-    createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), setReady: vi.fn(), leaveRoom: vi.fn(),
+    createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
     submitGameAction: vi.fn(), requestRematch, sendMessage: vi.fn(),
   } as GameHallClient;
 }
@@ -477,7 +477,8 @@ describe('RoomPage result copy', () => {
       const waiting = screen.getByRole('region', { name: '等待好友加入' });
       const open = screen.getByRole('button', { name: '房间消息' });
       expect(open).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByRole('log')).not.toBeInTheDocument();
+      expect(screen.queryByRole('log', { name: '房间消息记录' })).not.toBeInTheDocument();
+      expect(screen.getByRole('log', { name: '对手新消息' })).toBeEmptyDOMElement();
       const options = screen.getByRole('button', { name: '房间选项' });
       const optionsDialog = container.querySelector('dialog.gomoku-mobile-options')!;
       Object.assign(optionsDialog, {
@@ -771,6 +772,7 @@ describe('RoomPage result copy', () => {
       expect(board.closest('.room-main')).not.toHaveAttribute('aria-hidden');
       expect(board.closest('.room-main')).not.toHaveAttribute('inert');
       client.messages = [...client.messages, { ...client.messages[0]!, messageId: 'next' }];
+      client.messageToasts = [client.messages.at(-1)!];
       rerender(<RoomPage client={client} />);
       expect(open).toHaveAccessibleDescription('有未读消息');
       fireEvent.click(open);
@@ -814,6 +816,7 @@ describe('RoomPage result copy', () => {
       const chat = screen.getByRole('button', { name: '房间消息' });
       expect(screen.queryByRole('log', { name: '房间消息记录' })).not.toBeInTheDocument();
       client.messages = [{ roomId: 'room', messageId: 'm1', seat: 1, nickname: '好友', content: '轮到你了', sentAtMs: 1000 }];
+      client.messageToasts = [client.messages[0]!];
       rerender(<RoomPage client={client} />);
       expect(chat).toHaveAccessibleDescription('有未读消息');
       fireEvent.click(chat);
@@ -854,22 +857,23 @@ describe('RoomPage result copy', () => {
       const { rerender } = render(<RoomPage client={client} />);
       const preview = () => screen.getByRole('log', { name: '对手新消息' });
       expect(preview()).toBeEmptyDOMElement();
-      client.messageToasts = [peer('第一条'), peer('第二条'), peer('👍')];
+      client.messageToasts = [peer('👍'), peer('第二条'), peer('第一条')];
       rerender(<RoomPage client={client} />);
       expect(preview().children).toHaveLength(2);
-      expect(within(preview()).getByText('第二条').parentElement).toHaveAttribute('data-previous');
-      expect(within(preview()).getByText('👍').parentElement).not.toHaveAttribute('data-previous');
+      expect(within(preview()).getByText('第二条').parentElement).toHaveAttribute('data-slot', 'previous');
+      expect(within(preview()).getByText('👍').parentElement).toHaveAttribute('data-slot', 'latest');
       fireEvent.click(screen.getByRole('button', { name: '房间消息' }));
       client.messageToasts = [peer('聊天页收到')];
       rerender(<RoomPage client={client} />);
       fireEvent.click(screen.getByRole('button', { name: '返回房间' }));
       expect(preview()).toBeEmptyDOMElement();
-      client.messageToasts = [peer('聊天页收到'), { ...peer('我发的'), seat: 0 }, { ...peer('另一房间'), roomId: 'other' }, peer('再下一局？')];
+      client.messageToasts = [peer('再下一局？'), { ...peer('我发的'), seat: 0 }, { ...peer('另一房间'), roomId: 'other' }, peer('聊天页收到')];
       rerender(<RoomPage client={client} />);
-      expect(preview()).toHaveTextContent(/^再下一局？$/);
+      expect(preview()).toHaveTextContent(/^好友再下一局？$/);
       client.messageToasts = [];
       rerender(<RoomPage client={client} />);
       expect(preview()).toBeEmptyDOMElement();
+      expect(screen.getByRole('button', { name: '房间消息' })).toHaveAccessibleDescription('有未读消息');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -983,6 +987,32 @@ describe('RoomPage result copy', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('等待准备与房主开局');
   });
 
+  it('德州房主能配置独立电脑座位和建议并与一位电脑开局', async () => {
+    const client = playableClient('texas-holdem');
+    client.game = null;
+    const human = client.room!.members.find(({ seat }) => seat === 0)!;
+    client.room = { ...client.room!, status: 'waiting', members: [human], botSeats: [], pokerAdviceEnabled: false };
+    client.pokerCommand = vi.fn().mockResolvedValue({ ok: true });
+    client.startRoom = vi.fn().mockResolvedValue({ ok: true });
+    const { rerender } = render(<RoomPage client={client} />);
+    const start = () => screen.getByRole('button', { name: '开始游戏' });
+    expect(start()).toBeDisabled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '座位 2 添加电脑' })));
+    expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: 'normal' });
+    client.room = { ...client.room, botSeats: [{ seat: 1, level: 'normal' }] };
+    rerender(<RoomPage client={client} />);
+    expect(start()).toBeEnabled();
+    const level = screen.getByRole('combobox', { name: '座位 2 难度' });
+    await act(async () => fireEvent.change(level, { target: { value: 'hard' } }));
+    expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: 'hard' });
+    await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: '允许牌桌建议' })));
+    expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:advice:set', { enabled: true });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除座位 2 的电脑' })));
+    expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: null });
+    await act(async () => fireEvent.click(start()));
+    expect(client.startRoom).toHaveBeenCalledOnce();
+  });
+
   it('复赛按钮常驻显示双方同意人数，并支持本端同意与撤回', async () => {
     const requestRematch = vi.fn().mockResolvedValue({ ok: true });
     let acknowledge!: () => void;
@@ -1034,7 +1064,7 @@ describe('RoomPage result copy', () => {
     const client = (connection: GameHallClient['connection'], roomValue: RoomSnapshot, gameValue: GameSnapshot): GameHallClient => ({
       loading: false, connection, session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room: roomValue, game: gameValue, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     }) as GameHallClient;
 
@@ -1066,7 +1096,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     } as GameHallClient;
 
@@ -1097,7 +1127,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), setReady: vi.fn(), leaveRoom,
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom,
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     } as GameHallClient;
 
@@ -1160,7 +1190,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction, requestRematch: vi.fn(), sendMessage,
     } as GameHallClient;
 

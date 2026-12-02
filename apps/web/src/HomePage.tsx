@@ -59,6 +59,7 @@ const soloModes = [
   { id: 'reversi', title: '黑白棋电脑练习', name: '黑白棋', detail: '不限时', quick: true, strategy: true, keywords: '黑白棋 电脑 AI' },
   { id: 'dots-and-boxes', title: '点格棋电脑练习', name: '点格棋', detail: '不限时', quick: true, strategy: true, keywords: '点格棋 电脑 AI' },
   { id: 'gomoku', title: '五子棋电脑练习', name: '五子棋', detail: '不限时', quick: true, strategy: true, keywords: '五子棋 电脑 AI' },
+  { id: 'texas-holdem', title: '德州扑克电脑练习', name: '德州扑克', detail: '1–3 位电脑玩家', quick: false, strategy: true, keywords: '德州扑克 德州 电脑 AI 筹码' },
   { id: 'connect-four-puzzles', title: '四子连线残局闯关', name: '四子连线残局', detail: '9 关', quick: false, strategy: true, keywords: '四子连线 残局 闯关' },
   { id: 'twenty-four', title: '24 点单人练习', name: '24 点', detail: '10 题练习 / 60 秒挑战', quick: true, strategy: false, keywords: '24点 24 点 算式 练习' },
   { id: 'sokoban', title: '推箱子十关解谜', name: '推箱子', detail: '10 关', quick: false, strategy: true, keywords: '推箱子 箱子 解谜 益智 sokoban' },
@@ -504,7 +505,7 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange, 
               const boardSave = mode.id === 'connect-four' || mode.id === 'gomoku' || mode.id === 'reversi' || mode.id === 'dots-and-boxes' ? practiceSaves[mode.id] : null;
               const buttonLabel = resumedLevel ? levelEntryLabel(resumedLevel) : mode.id === 'sokoban' ? '进入推箱子'
                 : mode.id === 'twenty-four' ? twentyFourButtonLabel(twentyFourSave)
-                : mode.id === 'connect-four-puzzles' || mode.id === 'lights-out' ? '开始闯关' : practiceButtonLabel(practiceSaves[mode.id]);
+                : mode.id === 'connect-four-puzzles' || mode.id === 'lights-out' ? '开始闯关' : mode.id === 'texas-holdem' ? '和电脑练习' : practiceButtonLabel(practiceSaves[mode.id]);
               const progress = mode.id === 'sokoban' ? sokobanProgress : mode.id === 'lights-out' ? lightsProgress
                 : boardSave?.kind === 'loading' ? '进度读取中'
                   : boardSave && 'moves' in boardSave ? `${boardSave.kind === 'finished' ? '上局' : '已走'} ${boardSave.moves} 步` : '';
@@ -519,15 +520,15 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange, 
           <div className="featured-grid">
             {visibleGames.map((game) => {
               const boardGame = game.id === 'connect-four' || game.id === 'reversi' || game.id === 'dots-and-boxes' || game.id === 'gomoku' ? game.id : null;
-              const practiceGame = boardGame ?? (game.id === 'twenty-four' ? game.id : null);
-              const practiceLabel = boardGame ? practiceButtonLabel(practiceSaves[boardGame]) : twentyFourButtonLabel(twentyFourSave);
+              const practiceGame = boardGame ?? (game.id === 'twenty-four' || game.id === 'texas-holdem' ? game.id : null);
+              const practiceLabel = boardGame ? practiceButtonLabel(practiceSaves[boardGame]) : game.id === 'texas-holdem' ? '和电脑练习' : twentyFourButtonLabel(twentyFourSave);
               const favorite = favorites.includes(game.id);
               return <article className={`lobby-card game-card ${suggestion?.kind === 'friend' && suggestion.id === game.id ? 'is-suggested' : ''}`} id={`game-${game.id}`} key={game.id}>
                 <GameArtwork kind={game.icon} />
                 <div className="card-title"><h4>{game.name}</h4><p>{game.players} · {durationLabel(game)}</p></div>
                 <div className="card-utilities">
                   <button className="ui-button is-quiet" type="button" onClick={(event) => openDialog({ kind: 'rules', game }, event.currentTarget)} data-friend-origin={`rules:${game.id}`} aria-label={`查看${game.name}玩法规则`}>玩法规则</button>
-                  {practiceGame && <button className="ui-button is-quiet" type="button" data-practice-game={practiceGame} data-practice-origin={`card:${practiceGame}`} aria-label={`${practiceLabel}${boardGame ? game.name : '24点'}`} onClick={() => onPractice?.(practiceGame, `card:${practiceGame}`)}>{practiceLabel}</button>}
+                  {practiceGame && <button className="ui-button is-quiet" type="button" data-practice-game={practiceGame} data-practice-origin={`card:${practiceGame}`} aria-label={`${practiceLabel}${game.id === 'twenty-four' ? '24点' : game.name}`} onClick={() => onPractice?.(practiceGame, `card:${practiceGame}`)}>{practiceLabel}</button>}
                   {game.id === 'connect-four' && <button className="ui-button is-quiet" type="button" data-practice-game="connect-four-puzzles" data-practice-origin="card:connect-four-puzzles" aria-label="四子连线残局闯关" onClick={() => onPractice?.('connect-four-puzzles', 'card:connect-four-puzzles')}>残局闯关</button>}
                   <button className="ui-button is-quiet card-favorite" type="button" aria-label={`${favorite ? '取消收藏' : '收藏'}${game.name}`} aria-pressed={favorite} onClick={() => toggleFavorite(game.id)}><Heart size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} /></button>
                 </div>
