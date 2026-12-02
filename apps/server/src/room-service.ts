@@ -642,7 +642,7 @@ export class RoomService {
   setPokerAdvice(sessionId: string, command: SetPokerAdviceCommand): CommandAck {
     const event = 'poker:advice:set';
     return this.editPokerRoom(event, sessionId, command, (room) => {
-      if (room.status === 'finished') return errorAck(event, command.commandId, 'GAME_NOT_ACTIVE', '对局已经结束');
+      if (room.status !== 'waiting') return errorAck(event, command.commandId, 'ROOM_ALREADY_STARTED', '开局后不能调整行动建议');
       if (Boolean(room.poker_advice_enabled) === command.enabled) return null;
       this.database.raw.prepare('UPDATE rooms SET poker_advice_enabled=? WHERE id=?').run(Number(command.enabled), room.id);
       return true;

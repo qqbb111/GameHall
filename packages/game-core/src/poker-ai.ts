@@ -1,5 +1,5 @@
 import {
-  buildTexasHoldemPots, comparePokerHands, evaluatePokerHand,
+  buildTexasHoldemPots, comparePokerHands, createPokerDeck, evaluatePokerHand,
   type PokerActionEvent, type PokerActionType, type PokerCard, type PokerSeat, type TexasHoldemAction, type TexasHoldemView,
 } from './texas-holdem';
 
@@ -21,8 +21,7 @@ export type PokerObservation = {
 };
 export type PokerDecision = { action: TexasHoldemAction; equity: number; potOdds: number; samples: number; reason: string; pots: number };
 
-const deck: PokerCard[] = (['S', 'H', 'D', 'C'] as const).flatMap((suit, index) =>
-  Array.from({ length: 13 }, (_, rank) => ({ id: 13 * index + rank, suit, rank: rank + 2 })));
+const deck = createPokerDeck();
 const strategy = {
   easy: { samples: 80, margin: -.08, attack: .66, size: .42, bluff: 0 },
   normal: { samples: 160, margin: -.015, attack: .60, size: .56, bluff: .035 },

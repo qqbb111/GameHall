@@ -41,6 +41,27 @@ describe('poker strategy', () => {
     expect(result.pots).toBe(1);
   });
 
+  it('observes the same tier eligibility available at a real multiway all-in showdown', () => {
+    let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: seededRandom(321) });
+    [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [100, 190, 3630, 50];
+    for (const seat of [3, 0, 1] as const) {
+      expect(state.turn).toBe(seat);
+      const next = applyTexasHoldemAction(state, seat, { type: 'allIn' });
+      if (!next.ok) throw new Error(next.error.message);
+      state = next.state;
+    }
+    const action = observe(state);
+    expect(action.seat).toBe(2);
+    expect(action.call).toBe(180);
+    expect(action.pools).toEqual([
+      { weight: 200, eligible: [0, 1, 2, 3] }, { weight: 150, eligible: [0, 1, 2] }, { weight: 200, eligible: [1, 2] },
+    ]);
+    expect(action.options).toEqual(['fold', 'call']);
+    const completed = applyTexasHoldemAction(state, action.seat, { type: 'call' });
+    if (!completed.ok) throw new Error(completed.error.message);
+    expect(completed.state.lastHandResult?.pots.map(({ amount, eligibleSeats }) => ({ weight: amount, eligible: eligibleSeats }))).toEqual(action.pools);
+  });
+
   it('makes legal choices with different wager patterns over a fixed batch', () => {
     const levels: PokerLevel[] = ['easy', 'normal', 'hard'];
     const outcomes = levels.map((level) => Array.from({ length: 18 }, (_, index) => {

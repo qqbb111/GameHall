@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { TexasHoldemState, TexasHoldemView } from '@gamehall/game-core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemState, type TexasHoldemView } from '@gamehall/game-core';
 import type { CommandAck, PlayerSeat } from '@gamehall/protocol';
 import { createGameHallServer, type RunningGameHallServer } from '../../src/server';
+import { PokerEvaluator } from '../../src/poker-evaluator';
 import { TEST_ORIGIN, createPeer, createRoom, gameAction, joinRoom, reconnectPeer, setReady, waitFor, type TestPeer } from '../helpers';
 
 const servers: RunningGameHallServer[] = [];
@@ -45,11 +46,78 @@ function command(who: TestPeer, event: 'room:start' | 'room:reopen', roomId: str
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const peerItem of peers.splice(0)) peerItem.socket.disconnect();
   for (const running of servers.splice(0).reverse()) await running.close();
 });
 
 describe('Texas Hold’em real clients', () => {
+  it('uses the legal timeout fallback once and ignores late worker responses from both versions', async () => {
+    const pending: Array<ReturnType<typeof Promise.withResolvers<PokerDecision | undefined>>> = [];
+    const evaluator = vi.spyOn(PokerEvaluator.prototype, 'evaluate').mockImplementation(() => {
+      const job = Promise.withResolvers<PokerDecision | undefined>();
+      pending.push(job);
+      return job.promise;
+    });
+    const running = await server();
+    const host = await peer(running);
+    const room = await createRoom(host, '房主', 'texas-holdem');
+    if (!room.ok || !room.roomId) throw new Error('room creation failed');
+    const { roomId } = room;
+    expect(await setBot(host, roomId, 0, 1, 'normal')).toMatchObject({ ok: true });
+    expect(await command(host, 'room:start', roomId, 1)).toMatchObject({ ok: true });
+    const initial = read(running, roomId);
+    if (initial.state.turn === 0) expect(await gameAction(host, roomId, initial.version, { type: 'call' })).toMatchObject({ ok: true });
+    const before = read(running, roomId);
+    const view = observePokerTurn(texasHoldemDefinition.viewFor(before.state, 1, 0));
+    expect(view).not.toBeNull();
+    const fallback = view!.options.includes('check') ? 'check' : 'fold';
+    const alternative = fallback === 'check' ? 'fold' : 'call';
+    expect(view!.options).toContain(alternative);
+    const lateDecision: PokerDecision = { action: { type: alternative }, equity: .6, potOdds: .2, samples: 160, reason: '迟到结果', pots: 1 };
+    await waitFor(() => pending.length === 1);
+    running.roomService.emitSnapshots(roomId);
+    running.roomService.emitSnapshots(roomId);
+    expect(evaluator).toHaveBeenCalledTimes(1);
+
+    host.socket.disconnect();
+    await waitFor(() => read(running, roomId).status === 'paused');
+    pending[0]!.resolve(lateDecision);
+    expect(read(running, roomId).state.actionSequence).toBe(before.state.actionSequence);
+    await reconnectPeer(host);
+    await waitFor(() => pending.length === 2);
+    running.roomService.emitSnapshots(roomId);
+    expect(evaluator).toHaveBeenCalledTimes(2);
+    await waitFor(() => read(running, roomId).state.actionSequence > before.state.actionSequence);
+    const action = read(running, roomId).state.actionHistory.find(({ sequence }) => sequence === before.state.actionSequence + 1);
+    expect(action).toMatchObject({ actor: 1, action: { type: fallback } });
+    pending[1]!.resolve(lateDecision);
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    const bettingActions = read(running, roomId).state.actionHistory.filter((event) =>
+      event.sequence > before.state.actionSequence && event.actor === 1 && event.street === before.state.phase && event.action.type !== 'readyNextHand');
+    expect(bettingActions).toEqual([action]);
+  });
+
+  it('allows an advice failure to be retried without changing or blocking the human turn', async () => {
+    vi.spyOn(PokerEvaluator.prototype, 'evaluate').mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+      action: { type: 'call' }, equity: .6, potOdds: .2, samples: 320, reason: '估算份额较高。', pots: 1,
+    });
+    const running = await server();
+    const [host, guest] = await Promise.all([peer(running), peer(running)]);
+    const room = await createRoom(host, '房主', 'texas-holdem');
+    if (!room.ok || !room.roomId || !room.code) throw new Error('room creation failed');
+    expect(await joinRoom(guest, '好友', room.code)).toMatchObject({ ok: true });
+    expect(await setAdvice(host, room.roomId, 1, true)).toMatchObject({ ok: true });
+    expect(await setReady(guest, room.roomId)).toMatchObject({ ok: true });
+    expect(await command(host, 'room:start', room.roomId, 3)).toMatchObject({ ok: true });
+    const current = read(running, room.roomId);
+    const actor = current.state.turn === 0 ? host : guest;
+    const requestId = randomUUID();
+    expect(await advice(actor, room.roomId, current.version, requestId)).toMatchObject({ ok: false, error: { code: 'ADVICE_UNAVAILABLE', retryable: true } });
+    expect(await advice(actor, room.roomId, current.version, requestId)).toMatchObject({ ok: true, pokerAdvice: { action: { type: 'call' } } });
+    expect(read(running, room.roomId).version).toBe(current.version);
+    expect(await gameAction(actor, room.roomId, current.version, { type: 'call' })).toMatchObject({ ok: true, version: current.version + 1 });
+  });
   it('keeps computer seats separate, applies host settings once and advises only the acting member', async () => {
     const running = await server();
     const [host, guest, outsider] = await Promise.all([peer(running), peer(running), peer(running)]);
@@ -73,6 +141,7 @@ describe('Texas Hold’em real clients', () => {
     expect(guest.room?.members.map(({ seat }) => seat)).toEqual([0, 2]);
     expect(await setBot(guest, roomId, 5, 1, 'hard')).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
     expect(await setAdvice(guest, roomId, 5, true)).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
+    expect(await advice(host, roomId, 5)).toMatchObject({ ok: false, error: { code: 'ADVICE_DISABLED' } });
     expect(await setAdvice(host, roomId, 5, true)).toMatchObject({ ok: true, version: 6 });
     await waitFor(() => guest.room?.version === 6);
     expect(guest.room?.pokerAdviceEnabled).toBe(true);
@@ -92,9 +161,8 @@ describe('Texas Hold’em real clients', () => {
     expect(repeated).toEqual(first);
     expect(read(running, roomId).version).toBe(current.version);
     expect(other.game).not.toHaveProperty('pokerAdvice');
-    const disabled = await setAdvice(host, roomId, current.version, false);
-    expect(disabled).toMatchObject({ ok: true });
-    expect(await advice(actor, roomId, disabled.ok ? disabled.version! : 0)).toMatchObject({ ok: false, error: { code: 'ADVICE_DISABLED' } });
+    expect(await setAdvice(host, roomId, current.version, false)).toMatchObject({ ok: false, error: { code: 'ROOM_ALREADY_STARTED' } });
+    expect(read(running, roomId).version).toBe(current.version);
   });
 
   it('invalidates pending bot turns on disconnect and restart, and prepares only the bot between hands', async () => {

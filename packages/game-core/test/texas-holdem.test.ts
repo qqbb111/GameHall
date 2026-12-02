@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   applyTexasHoldemAction,
   buildTexasHoldemPots,
@@ -186,6 +187,8 @@ describe('Texas Hold’em rules', () => {
     state = step(state, 1, { type: 'readyNextHand' });
     expect(state.turn).toBe(1);
     expect(texasHoldemDefinition.viewFor(state, 1, 0).players[1]!.toCall).toBe(5);
+    expect(texasHoldemDefinition.viewFor(state, 1, 0).players[1]!.availableActions).toEqual(['fold', 'call']);
+    expect(applyTexasHoldemAction(state, 1, { type: 'allIn' })).toMatchObject({ ok: false, error: { code: 'NO_OPPONENT_CAN_CALL' } });
     expect(step(state, 1, { type: 'fold' }).lastHandResult?.reason).toBe('fold');
     expect(step(state, 1, { type: 'call' }).communityCards).toHaveLength(5);
   });
@@ -201,6 +204,37 @@ describe('Texas Hold’em rules', () => {
     state = step(step(state, 0, { type: 'readyNextHand' }), 1, { type: 'readyNextHand' });
     expect(state.actionSequence).toBe(4);
     expect(state.actionHistory).toEqual([{ sequence: 4, handNumber: 1, street: 'hand-complete', actor: 1, action: { type: 'readyNextHand' }, added: 0 }]);
+  });
+
+  it('bounds the public event history over a long hand without reusing sequences', () => {
+    let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => 0.1 });
+    for (let betting = 0; betting < 27; betting += 1) {
+      const actor = state.turn!;
+      const view = texasHoldemDefinition.viewFor(state, actor, 0);
+      const amount = view.players.find((player) => player.seat === actor)!.minimumWager!;
+      state = step(state, actor, { type: 'raise', amount });
+    }
+    for (const viewer of [0, 1, 2, 3] as const) {
+      const view = texasHoldemDefinition.viewFor(state, viewer, 0);
+      expect(view.actionHistory.map(({ sequence }) => sequence)).toEqual(Array.from({ length: 24 }, (_, index) => index + 4));
+      expect(view.players.filter(({ seat }) => seat !== viewer).every(({ holeCards }) => holeCards === null)).toBe(true);
+    }
+    for (let i = 0; i < 3; i += 1) state = step(state, state.turn!, { type: 'fold' });
+    for (const seat of [0, 1, 2, 3] as const) state = step(state, seat, { type: 'readyNextHand' });
+    expect(state.handNumber).toBe(2);
+    expect(state.actionSequence).toBe(34);
+    expect(state.actionHistory.map(({ sequence }) => sequence)).toEqual([34]);
+  });
+
+  it('continues a frozen v2 hand with its original private deck and a fresh event sequence', () => {
+    // Generated using the state serializer in e68f3a4.
+    const raw = readFileSync(new URL('./fixtures/texas-holdem-v2.json', import.meta.url), 'utf8');
+    const state = texasHoldemDefinition.deserialize(raw);
+    expect(state).toMatchObject({ handNumber: 1, phase: 'flop', turn: 0, actionSequence: 0, actionHistory: [] });
+    const turn = step(step(state, 0, { type: 'check' }), 3, { type: 'check' });
+    expect(turn.communityCards).toEqual([...state.communityCards, state.deck.at(-2)]);
+    expect(turn.actionHistory.map(({ sequence }) => sequence)).toEqual([1, 2]);
+    expect(texasHoldemDefinition.viewFor(turn, 3, 0).players[0]!.holeCards).toBeNull();
   });
 
   it('normalizes version-one snapshots without exposing folded cards', () => {
