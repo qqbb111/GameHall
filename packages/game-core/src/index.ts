@@ -7,5 +7,6 @@ export * from './quoridor';
 export * from './twenty-four';
 export * from './splendor';
 export * from './texas-holdem';
+export * from './poker-ai';
 export * from './sokoban';
 export * from './lights-out';

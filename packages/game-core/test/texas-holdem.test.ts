@@ -177,6 +177,32 @@ describe('Texas Hold’em rules', () => {
     expect(started.state.turn).toBeNull();
   });
 
+  it('lets the small blind respond to a larger short big blind before running out the board', () => {
+    let state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.1 });
+    state = step(state, 0, { type: 'fold' });
+    state.players[0]!.stack = 15;
+    state.players[1]!.stack = 1_985;
+    state = step(state, 0, { type: 'readyNextHand' });
+    state = step(state, 1, { type: 'readyNextHand' });
+    expect(state.turn).toBe(1);
+    expect(texasHoldemDefinition.viewFor(state, 1, 0).players[1]!.toCall).toBe(5);
+    expect(step(state, 1, { type: 'fold' }).lastHandResult?.reason).toBe('fold');
+    expect(step(state, 1, { type: 'call' }).communityCards).toHaveLength(5);
+  });
+
+  it('projects ordered wager events and starts the new hand without old action labels', () => {
+    let state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.1 });
+    state = step(state, 0, { type: 'raise', amount: 60 });
+    state = step(state, 1, { type: 'fold' });
+    expect(texasHoldemDefinition.viewFor(state, 0, 0).actionHistory).toEqual([
+      { sequence: 1, handNumber: 1, street: 'preflop', actor: 0, action: { type: 'raise', amount: 60 }, added: 50 },
+      { sequence: 2, handNumber: 1, street: 'preflop', actor: 1, action: { type: 'fold' }, added: 0 },
+    ]);
+    state = step(step(state, 0, { type: 'readyNextHand' }), 1, { type: 'readyNextHand' });
+    expect(state.actionSequence).toBe(4);
+    expect(state.actionHistory).toEqual([{ sequence: 4, handNumber: 1, street: 'hand-complete', actor: 1, action: { type: 'readyNextHand' }, added: 0 }]);
+  });
+
   it('normalizes version-one snapshots without exposing folded cards', () => {
     const current = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
     const legacy = JSON.parse(JSON.stringify(current)) as Record<string, unknown>;
