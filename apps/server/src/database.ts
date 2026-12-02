@@ -379,6 +379,19 @@ const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 8,
+    name: 'texas_holdem_bot_seats',
+    sql: `
+      ALTER TABLE rooms ADD COLUMN poker_advice_enabled INTEGER NOT NULL DEFAULT 0 CHECK (poker_advice_enabled IN (0, 1));
+      CREATE TABLE poker_bot_seats (
+        room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+        seat INTEGER NOT NULL CHECK (seat BETWEEN 0 AND 3),
+        level TEXT NOT NULL CHECK (level IN ('easy', 'normal', 'hard')),
+        PRIMARY KEY (room_id, seat)
+      ) STRICT;
+    `,
+  },
 ] as const;
 
 export class GameHallDatabase {

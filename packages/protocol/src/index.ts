@@ -23,6 +23,11 @@ export const joinRoomSchema = z.object({ commandId, nickname, code: roomCode }).
 export const readyRoomSchema = z.object({ commandId, roomId, ready: z.boolean() }).strict();
 export const startRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
 export const reopenRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
+const pokerSeat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+export const pokerLevels = ['easy', 'normal', 'hard'] as const;
+export const setPokerBotSchema = startRoomSchema.extend({ seat: pokerSeat, level: z.enum(pokerLevels).nullable() });
+export const setPokerAdviceSchema = startRoomSchema.extend({ enabled: z.boolean() });
+export const pokerAdviceSchema = startRoomSchema;
 export const leaveRoomSchema = z.object({ commandId, roomId }).strict();
 export const syncRoomSchema = z.object({ commandId, roomId }).strict();
 export const rematchSchema = z.object({ commandId, roomId, requested: z.boolean() }).strict();
@@ -88,6 +93,9 @@ export type JoinRoomCommand = z.infer<typeof joinRoomSchema>;
 export type ReadyRoomCommand = z.infer<typeof readyRoomSchema>;
 export type StartRoomCommand = z.infer<typeof startRoomSchema>;
 export type ReopenRoomCommand = z.infer<typeof reopenRoomSchema>;
+export type SetPokerBotCommand = z.infer<typeof setPokerBotSchema>;
+export type SetPokerAdviceCommand = z.infer<typeof setPokerAdviceSchema>;
+export type PokerAdviceCommand = z.infer<typeof pokerAdviceSchema>;
 export type LeaveRoomCommand = z.infer<typeof leaveRoomSchema>;
 export type SyncRoomCommand = z.infer<typeof syncRoomSchema>;
 export type RematchCommand = z.infer<typeof rematchSchema>;
@@ -113,6 +121,8 @@ export type RoomSnapshot = {
   hostSeat: PlayerSeat;
   mySeat: PlayerSeat;
   members: RoomMemberView[];
+  botSeats?: Array<{ seat: PlayerSeat; level: (typeof pokerLevels)[number] }>;
+  pokerAdviceEnabled?: boolean;
   pauseReason: 'disconnect' | 'restart' | null;
   restartDeadlineMs: number | null;
   serverTimeMs: number;
@@ -150,8 +160,17 @@ export type CommandError = {
 };
 
 export type CommandAck =
-  | { ok: true; roomId?: string; code?: string; version?: number }
+  | { ok: true; roomId?: string; code?: string; version?: number; pokerAdvice?: PokerAdvice }
   | { ok: false; error: CommandError };
+
+export type PokerAdvice = {
+  action: { type: 'fold' | 'check' | 'call' | 'allIn' | 'readyNextHand' | 'resign' } | { type: 'bet' | 'raise'; amount: number };
+  equity: number;
+  potOdds: number;
+  samples: number;
+  reason: string;
+  pots: number;
+};
 
 export type ServerToClientEvents = {
   'room:snapshot': (snapshot: RoomSnapshot) => void;
@@ -168,6 +187,9 @@ export type ClientToServerEvents = {
   'room:ready': (command: ReadyRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:start': (command: StartRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:reopen': (command: ReopenRoomCommand, ack: (result: CommandAck) => void) => void;
+  'poker:bot:set': (command: SetPokerBotCommand, ack: (result: CommandAck) => void) => void;
+  'poker:advice:set': (command: SetPokerAdviceCommand, ack: (result: CommandAck) => void) => void;
+  'poker:advice': (command: PokerAdviceCommand, ack: (result: CommandAck) => void) => void;
   'room:leave': (command: LeaveRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:sync': (command: SyncRoomCommand, ack: (result: CommandAck) => void) => void;
   'game:action': (command: GameActionCommand, ack: (result: CommandAck) => void) => void;

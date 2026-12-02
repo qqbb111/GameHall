@@ -19,6 +19,7 @@ describe('GameHallDatabase', () => {
         { version: 5, name: 'texas_holdem_rooms' },
         { version: 6, name: 'new_board_game_rooms' },
         { version: 7, name: 'room_voice_messages' },
+        { version: 8, name: 'texas_holdem_bot_seats' },
       ]);
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='server_runtime'").get()).toEqual({ name: 'server_runtime' });
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='room_messages'").get()).toEqual({ name: 'room_messages' });
@@ -33,8 +34,10 @@ describe('GameHallDatabase', () => {
     try {
       const old = new GameHallDatabase(databasePath);
       old.raw.exec(`
+        DROP TABLE poker_bot_seats;
+        ALTER TABLE rooms DROP COLUMN poker_advice_enabled;
         DROP TABLE room_voice_messages;
-        DELETE FROM schema_migrations WHERE version=7;
+        DELETE FROM schema_migrations WHERE version>=7;
         INSERT INTO rooms(id,code,game_id,status,created_at_ms,last_activity_ms,cleanup_at_ms)
           VALUES('legacy-room','ABC234','gomoku','waiting',1,1,100);
         INSERT INTO room_messages(message_id,room_id,sender_session_id,seat,nickname,content,sent_at_ms)

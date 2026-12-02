@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema, reopenRoomSchema, syncRoomSchema } from '../src';
+import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema, reopenRoomSchema, syncRoomSchema, setPokerBotSchema, setPokerAdviceSchema, pokerAdviceSchema } from '../src';
 
 describe('shared realtime protocol', () => {
+  it('strictly bounds versioned poker settings and excludes caller-provided advice seats', () => {
+    const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
+    for (const level of ['easy', 'normal', 'hard', null]) expect(setPokerBotSchema.safeParse({ ...base, seat: 3, level }).success).toBe(true);
+    expect(setPokerBotSchema.safeParse({ ...base, seat: 4, level: 'easy' }).success).toBe(false);
+    expect(setPokerBotSchema.safeParse({ ...base, seat: 2, level: 'mixed' }).success).toBe(false);
+    expect(setPokerAdviceSchema.safeParse({ ...base, enabled: true }).success).toBe(true);
+    expect(setPokerAdviceSchema.safeParse({ ...base, expectedVersion: -1, enabled: true }).success).toBe(false);
+    expect(pokerAdviceSchema.safeParse({ ...base, seat: 1 }).success).toBe(false);
+  });
   it('璀璨宝石命令必须有版本与 UUID，支付和牌来源严格有界', () => {
     const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
     for (const schema of [startRoomSchema, reopenRoomSchema]) {

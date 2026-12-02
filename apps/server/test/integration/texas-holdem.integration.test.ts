@@ -1,17 +1,32 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TexasHoldemState, TexasHoldemView } from '@gamehall/game-core';
+import type { CommandAck, PlayerSeat } from '@gamehall/protocol';
 import { createGameHallServer, type RunningGameHallServer } from '../../src/server';
-import { TEST_ORIGIN, createPeer, createRoom, gameAction, joinRoom, setReady, waitFor, type TestPeer } from '../helpers';
+import { TEST_ORIGIN, createPeer, createRoom, gameAction, joinRoom, reconnectPeer, setReady, waitFor, type TestPeer } from '../helpers';
 
 const servers: RunningGameHallServer[] = [];
 const peers: TestPeer[] = [];
 
-async function server() {
-  const running = await createGameHallServer({ databasePath: ':memory:', host: '127.0.0.1', port: 0, isProduction: false, isTest: true, publicOrigin: TEST_ORIGIN, allowedOrigins: new Set([TEST_ORIGIN]), webDistPath: path.resolve('test/missing-web-dist') }).start();
+async function server(databasePath = ':memory:') {
+  const running = await createGameHallServer({ databasePath, host: '127.0.0.1', port: 0, isProduction: false, isTest: true, publicOrigin: TEST_ORIGIN, allowedOrigins: new Set([TEST_ORIGIN]), webDistPath: path.resolve('test/missing-web-dist') }).start();
   servers.push(running);
   return running;
+}
+
+function setBot(who: TestPeer, roomId: string, expectedVersion: number, seat: PlayerSeat, level: 'easy' | 'normal' | 'hard' | null, commandId = randomUUID()): Promise<CommandAck> {
+  return new Promise((resolve) => who.socket.emit('poker:bot:set', { roomId, expectedVersion, seat, level, commandId }, resolve));
+}
+
+function advice(who: TestPeer, roomId: string, expectedVersion: number, commandId = randomUUID()): Promise<CommandAck> {
+  return new Promise((resolve) => who.socket.emit('poker:advice', { roomId, expectedVersion, commandId }, resolve));
+}
+
+function setAdvice(who: TestPeer, roomId: string, expectedVersion: number, enabled: boolean): Promise<CommandAck> {
+  return new Promise((resolve) => who.socket.emit('poker:advice:set', { roomId, expectedVersion, commandId: randomUUID(), enabled }, resolve));
 }
 
 async function peer(running: RunningGameHallServer) {
@@ -35,6 +50,101 @@ afterEach(async () => {
 });
 
 describe('Texas Hold’em real clients', () => {
+  it('keeps computer seats separate, applies host settings once and advises only the acting member', async () => {
+    const running = await server();
+    const [host, guest, outsider] = await Promise.all([peer(running), peer(running), peer(running)]);
+    const room = await createRoom(host, '房主', 'texas-holdem');
+    if (!room.ok || !room.roomId || !room.code) throw new Error('room creation failed');
+    const { roomId, code } = room;
+    expect(await setBot(host, roomId, 0, 0, 'hard')).toMatchObject({ ok: false, error: { code: 'SEAT_OCCUPIED' } });
+    const commandId = randomUUID();
+    const added = await setBot(host, roomId, 0, 1, 'easy', commandId);
+    expect(added).toMatchObject({ ok: true, version: 1 });
+    expect(await setBot(host, roomId, 0, 1, 'easy', commandId)).toEqual(added);
+    expect(await setBot(host, roomId, 0, 2, 'normal')).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
+    expect(await setBot(host, roomId, 1, 2, 'normal')).toMatchObject({ ok: true, version: 2 });
+    expect(await setBot(host, roomId, 2, 3, 'hard')).toMatchObject({ ok: true, version: 3 });
+    expect(await joinRoom(guest, '真人', code)).toMatchObject({ ok: false, error: { code: 'ROOM_FULL' } });
+    expect(await setBot(host, roomId, 3, 2, null)).toMatchObject({ ok: true, version: 4 });
+    expect(await joinRoom(guest, '真人', code)).toMatchObject({ ok: true, version: 5 });
+    await waitFor(() => guest.room?.version === 5);
+    expect(guest.room?.mySeat).toBe(2);
+    expect(guest.room?.botSeats).toEqual([{ seat: 1, level: 'easy' }, { seat: 3, level: 'hard' }]);
+    expect(guest.room?.members.map(({ seat }) => seat)).toEqual([0, 2]);
+    expect(await setBot(guest, roomId, 5, 1, 'hard')).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
+    expect(await setAdvice(guest, roomId, 5, true)).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
+    expect(await setAdvice(host, roomId, 5, true)).toMatchObject({ ok: true, version: 6 });
+    await waitFor(() => guest.room?.version === 6);
+    expect(guest.room?.pokerAdviceEnabled).toBe(true);
+    expect(await setReady(guest, roomId)).toMatchObject({ ok: true, version: 7 });
+    expect(await command(host, 'room:start', roomId, 7)).toMatchObject({ ok: true, version: 8 });
+    expect(await setBot(host, roomId, 8, 1, null)).toMatchObject({ ok: false, error: { code: 'ROOM_ALREADY_STARTED' } });
+    await waitFor(() => [0, 2].includes(read(running, roomId).state.turn ?? -1));
+    const current = read(running, roomId);
+    const actor = current.state.turn === 0 ? host : guest;
+    const other = actor === host ? guest : host;
+    expect(await advice(outsider, roomId, current.version)).toMatchObject({ ok: false, error: { code: 'NOT_A_MEMBER' } });
+    expect(await advice(other, roomId, current.version)).toMatchObject({ ok: false, error: { code: 'NOT_YOUR_TURN' } });
+    const adviceId = randomUUID();
+    const [first, repeated] = await Promise.all([advice(actor, roomId, current.version, adviceId), advice(actor, roomId, current.version, adviceId)]);
+    if (!first.ok) throw new Error(`${first.error.code}: ${first.error.message}`);
+    expect(first).toMatchObject({ ok: true, version: current.version, pokerAdvice: { action: { type: expect.any(String) }, samples: 320 } });
+    expect(repeated).toEqual(first);
+    expect(read(running, roomId).version).toBe(current.version);
+    expect(other.game).not.toHaveProperty('pokerAdvice');
+    const disabled = await setAdvice(host, roomId, current.version, false);
+    expect(disabled).toMatchObject({ ok: true });
+    expect(await advice(actor, roomId, disabled.ok ? disabled.version! : 0)).toMatchObject({ ok: false, error: { code: 'ADVICE_DISABLED' } });
+  });
+
+  it('invalidates pending bot turns on disconnect and restart, and prepares only the bot between hands', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'gamehall-poker-bot-'));
+    const databasePath = path.join(directory, 'poker.sqlite');
+    let running = await server(databasePath);
+    let host = await peer(running);
+    try {
+      const room = await createRoom(host, '房主', 'texas-holdem');
+      if (!room.ok || !room.roomId) throw new Error('room creation failed');
+      const { roomId } = room;
+      expect(await setBot(host, roomId, 0, 1, 'normal')).toMatchObject({ ok: true, version: 1 });
+      expect(await command(host, 'room:start', roomId, 1)).toMatchObject({ ok: true });
+      const initial = read(running, roomId);
+      if (initial.state.turn === 0) expect(await gameAction(host, roomId, initial.version, { type: 'call' })).toMatchObject({ ok: true });
+      const pending = read(running, roomId);
+      expect(pending.state.turn).toBe(1);
+      host.socket.disconnect();
+      await waitFor(() => read(running, roomId).status === 'paused');
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      expect(read(running, roomId).state.actionSequence).toBe(pending.state.actionSequence);
+      await reconnectPeer(host);
+      await waitFor(() => read(running, roomId).status === 'active');
+      const cookie = host.cookie;
+      await running.close();
+      running = await server(databasePath);
+      expect(read(running, roomId).status).toBe('paused');
+      expect(read(running, roomId).state.actionSequence).toBe(pending.state.actionSequence);
+      host = await createPeer(running.url, cookie);
+      peers.push(host);
+      await waitFor(() => read(running, roomId).state.actionSequence === pending.state.actionSequence + 1);
+      expect(host.room?.botSeats).toEqual([{ seat: 1, level: 'normal' }]);
+      await waitFor(() => {
+        const { state } = read(running, roomId);
+        return state.turn === 0 || state.phase === 'hand-complete';
+      });
+      let current = read(running, roomId);
+      if (current.state.turn === 0) expect(await gameAction(host, roomId, current.version, { type: 'fold' })).toMatchObject({ ok: true });
+      await waitFor(() => read(running, roomId).state.nextHandReadySeats.includes(1));
+      current = read(running, roomId);
+      expect(current.state.phase).toBe('hand-complete');
+      expect(current.state.nextHandReadySeats).toEqual([1]);
+      expect(await gameAction(host, roomId, current.version, { type: 'readyNextHand' })).toMatchObject({ ok: true });
+      expect(read(running, roomId).state.handNumber).toBe(2);
+    } finally {
+      host.socket.disconnect();
+      await running.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
   it('keeps the room active between hands, confirms the next hand, and finishes only with one survivor', async () => {
     const running = await server();
     const players = await Promise.all([0, 1, 2, 3].map(() => peer(running)));

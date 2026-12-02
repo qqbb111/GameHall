@@ -254,6 +254,8 @@ Express / Socket.IO 服务
 
 语音消息通过 `POST /api/rooms/:roomId/voice-messages/:messageId` 上传 WebM、Ogg 或 MP4 音频。请求头 `X-GameHall-Voice-Duration-Ms` 声明录音毫秒数。服务端校验访客会话、房间成员、请求来源、字节上限、容器签名和声明时长。Socket.IO 实时消息与历史只传消息描述，浏览器在用户播放时通过同一路径的 GET 请求取音频。音频随消息或房间删除，升级数据库后保留已有文字消息。
 
+德州扑克好友房使用 `poker:bot:set` 配置空座的电脑难度或移除电脑，使用 `poker:advice:set` 统一控制成员的行动建议。变更仅限房主，提交携带 `commandId` 和 `expectedVersion`。电脑座位保存在 `poker_bot_seats`，与真人成员共同占用四个座位。`poker:advice` 只向轮到行动的请求成员返回其视角的评估。服务端 Worker 只接收可见信息，电脑操作在写入前重新验证房间版本与座位。房间暂停期间停止自动操作，真人重连后继续。
+
 <details>
 <summary>电脑搜索与棋局存档校验</summary>
 

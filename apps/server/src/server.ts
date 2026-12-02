@@ -22,6 +22,9 @@ import {
   startRoomSchema,
   reopenRoomSchema,
   rematchSchema,
+  setPokerBotSchema,
+  setPokerAdviceSchema,
+  pokerAdviceSchema,
   type ClientToServerEvents,
   type CommandAck,
   type CommandError,
@@ -429,6 +432,39 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
       });
     });
 
+    socket.on('poker:bot:set', (payload, callback) => {
+      dispatchSocketCommand(socket, 'poker:bot:set', callback, () => {
+        const limited = rateLimitAck(socket, 'poker:bot:set', 30, 60_000, '电脑座位调整太频繁');
+        if (limited) return limited;
+        const parsed = setPokerBotSchema.safeParse(payload);
+        return parsed.success ? roomService.setPokerBot(socket.data.sessionId, parsed.data)
+          : { ok: false, error: commandError('poker:bot:set', null, 'INVALID_PAYLOAD', '电脑座位参数不合法') };
+      });
+    });
+
+    socket.on('poker:advice:set', (payload, callback) => {
+      dispatchSocketCommand(socket, 'poker:advice:set', callback, () => {
+        const limited = rateLimitAck(socket, 'poker:advice:set', 20, 60_000, '建议设置切换太频繁');
+        if (limited) return limited;
+        const parsed = setPokerAdviceSchema.safeParse(payload);
+        return parsed.success ? roomService.setPokerAdvice(socket.data.sessionId, parsed.data)
+          : { ok: false, error: commandError('poker:advice:set', null, 'INVALID_PAYLOAD', '建议设置不合法') };
+      });
+    });
+
+    socket.on('poker:advice', (payload, callback) => {
+      const event = 'poker:advice';
+      const reply = (result: CommandAck) => { if (typeof callback === 'function') callback(result); };
+      const limited = rateLimitAck(socket, event, 20, 10_000, '行动建议请求太频繁');
+      if (limited) return reply(limited);
+      const parsed = pokerAdviceSchema.safeParse(payload);
+      if (!parsed.success) return reply({ ok: false, error: commandError(event, null, 'INVALID_PAYLOAD', '建议请求不合法') });
+      void roomService.pokerAdvice(socket.data.sessionId, parsed.data).then(reply, (error: unknown) => {
+        logSocketError(event, error);
+        reply({ ok: false, error: commandError(event, parsed.data.commandId, 'ADVICE_UNAVAILABLE', '行动建议暂时不可用', true) });
+      });
+    });
+
     socket.on('room:leave', (payload, callback) => {
       dispatchSocketCommand(socket, 'room:leave', callback, () => {
         const limited = rateLimitAck(socket, 'room:leave', 10, 60_000, '离开请求太频繁');
@@ -566,10 +602,10 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
       close: async () => {
         if (closing) return;
         closing = true;
-        await gomokuOdds.close();
         clearInterval(sweepTimer);
         clearInterval(limiterTimer);
         clearInterval(heartbeatTimer);
+        await Promise.all([gomokuOdds.close(), roomService.close()]);
         const shutdownNowMs = Date.now();
         roomService.recoverAfterRestart(shutdownNowMs, shutdownNowMs);
         writeRuntimeHeartbeat(shutdownNowMs);
