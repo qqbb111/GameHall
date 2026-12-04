@@ -477,7 +477,7 @@ export function HomePage({ client, onPractice, initialCatalog, onCatalogChange, 
           {client.connection === 'offline' && (
             <div className="connection-notice" role="status">
               <span><i />{client.error?.message ?? '实时服务连接中断'}</span>
-              <button type="button" onClick={client.reconnect}>重新连接</button>
+              <button type="button" onClick={() => client.reconnect()}>重新连接</button>
             </div>
           )}
           {client.connection === 'online' && client.error?.event === 'room:closed' && (

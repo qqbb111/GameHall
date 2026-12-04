@@ -1,6 +1,19 @@
 /// <reference lib="es2024.promise" />
 import { Worker } from 'node:worker_threads';
-import type { GomokuState } from '@gamehall/game-core';
+import { applyGomokuAction, createGomokuState, GOMOKU_SIZE, isExactObject, type GomokuState } from '@gamehall/game-core';
+
+export function parseSoloGomokuPosition(body: unknown): GomokuState | null {
+  if (!isExactObject(body, ['moves']) || !Array.isArray(body.moves) || body.moves.length > GOMOKU_SIZE ** 2) return null;
+  // The estimate only identifies stone colors. Black always plays the first recorded move.
+  let state = createGomokuState(0);
+  for (const move of body.moves as unknown[]) {
+    if (!isExactObject(move, ['row', 'col']) || typeof move.row !== 'number' || typeof move.col !== 'number') return null;
+    const placed = applyGomokuAction(state, state.turn, { type: 'place', row: move.row, col: move.col });
+    if (!placed.ok) return null;
+    state = placed.state;
+  }
+  return state;
+}
 
 type Rates = { black: number; white: number; draw: number };
 type Job = { promise: Promise<Rates>; resolve: (rates: Rates) => void; reject: (error: Error) => void };

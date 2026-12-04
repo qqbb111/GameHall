@@ -102,6 +102,7 @@ export function App() {
   if (practiceGame === 'sokoban') return <SokobanPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'lights-out') return <LightsOutPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'texas-holdem') return <PokerPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
-  if (practiceGame) return <SoloPracticePage key={practiceGame} gameId={practiceGame} recoveredRoom={!!client.room} onExit={exitPractice} />;
+  if (practiceGame) return <SoloPracticePage key={practiceGame} gameId={practiceGame} recoveredRoom={!!client.room} onExit={exitPractice}
+    session={client.session} sessionLoading={client.loading} refreshSession={() => client.reconnect('session')} />;
   return client.room ? <RoomPage client={client} /> : <HomePage client={client} onPractice={enterPractice} initialCatalog={homeCatalog} onCatalogChange={setHomeCatalog} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
 }

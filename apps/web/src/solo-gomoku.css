@@ -110,6 +110,7 @@
 .practice-level-name svg { position: absolute; top: 50%; inset-inline-end: calc(100% + 5px); transform: translateY(-50%); visibility: hidden; }
 .practice-difficulty-options label:has(:checked) { color: var(--ink); font-weight: 650; }
 .practice-difficulty-options input:checked + .practice-level-name svg { visibility: visible; color: var(--turn-ink); }
+.practice-model-note { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: end; }
 .practice-settings-footer { margin-top: 12px; }
 .practice-settings-footer > button { width: 100%; min-height: 44px; }
 .practice-settings-footer > button:not(.is-primary) { color: var(--ink); border-color: var(--line); background: transparent; font-weight: 550; }

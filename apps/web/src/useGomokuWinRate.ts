@@ -69,6 +69,10 @@ export function gomokuResultRates(state: GomokuState | null): GomokuRates | unde
   }
 }
 
+export function gomokuPositionKey(state: GomokuState) {
+  return state.board.map(stone => stone === null ? '.' : stone === state.blackPlayer ? 'b' : 'w').join('');
+}
+
 type EvaluationScope = string | number | null;
 type Evaluation = { scope: EvaluationScope; position: string; rates: GomokuRates | null };
 type EvaluationReply = { requestId: number; purpose?: string; rates?: GomokuRates | null };

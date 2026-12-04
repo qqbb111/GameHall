@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyConnectFourAction, applyGomokuAction, applyReversiAction, createConnectFourState, createGomokuState, createReversiState, legalReversiMoves,
   type ConnectFourState, type Player,
 } from '@gamehall/game-core';
 import { chooseConnectFourMove, chooseGomokuMove, chooseReversiMove, recommendSoloHint } from './solo-ai';
+import type { SoloWorkerRequest } from './solo-ai.worker';
 
 function fourAfter(columns: number[]): ConnectFourState {
   let state = createConnectFourState(0);
@@ -16,6 +17,24 @@ function fourAfter(columns: number[]): ConnectFourState {
 }
 
 describe('solo computer move search', () => {
+  it('轻量 Worker 为执白的玩家返回认真策略的合法五子棋提示', async () => {
+    const placed = applyGomokuAction(createGomokuState(1), 1, { type: 'place', row: 7, col: 7 });
+    if (!placed.ok) throw new Error('bad fixture');
+    const scope = { postMessage: vi.fn(), onmessage: null as null | ((event: MessageEvent<SoloWorkerRequest>) => void) };
+    vi.stubGlobal('self', scope);
+    try {
+      await import('./solo-ai.worker');
+      const request: SoloWorkerRequest = { requestId: 1, purpose: 'hint', gameId: 'gomoku', difficulty: 'easy', stateJson: JSON.stringify(placed.state) };
+      expect(scope.onmessage).toBeTypeOf('function');
+      scope.onmessage!(new MessageEvent('message', { data: request }));
+      const action = chooseGomokuMove(placed.state, 'thoughtful');
+      expect(applyGomokuAction(placed.state, 0, action)).toMatchObject({ ok: true });
+      expect(scope.postMessage).toHaveBeenCalledExactlyOnceWith({ requestId: 1, hint: { action } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(['easy', 'thoughtful'] as const)('五子棋 %s 先取立即胜利并挡住对方五连，保持输入不变', (difficulty) => {
     const build = (moves: Array<[number, number]>) => {
       let state = createGomokuState(0);

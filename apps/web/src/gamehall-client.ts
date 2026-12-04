@@ -495,12 +495,12 @@ export function useGameHallClient() {
     return emitWithAck('room:message:send', { messageId, roomId: room.roomId, content }, messageId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
 
-  const reconnect = useCallback(() => {
+  const reconnect = useCallback((scope?: 'session') => {
     connectionBlockedRef.current = false;
     setError(null);
     setConnection('connecting');
     clearRetryTimer();
-    if (error?.code === 'SESSION_REQUIRED' || error?.code === 'RATE_LIMITED') {
+    if (scope === 'session' || error?.code === 'SESSION_REQUIRED' || error?.code === 'RATE_LIMITED') {
       sessionRefreshAttemptsRef.current = 0;
       void bootstrapRef.current();
       return;

@@ -33,7 +33,7 @@ import {
 } from '@gamehall/protocol';
 import { loadConfig, type ServerConfig } from './config';
 import { GameHallDatabase } from './database';
-import { GomokuOdds } from './gomoku-odds';
+import { GomokuOdds, parseSoloGomokuPosition } from './gomoku-odds';
 import { RoomService, type GameHallIo, type GameHallSocket, type SocketData } from './room-service';
 import { hasAudioSignature, parseVoiceDuration, parseVoiceType } from './room-voice';
 import { createSessionToken, hashToken, SlidingWindowLimiter, socketProof, verifySocketProof } from './security';
@@ -283,6 +283,41 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
     const voice = roomService.readVoiceMessage(session.id, command.data);
     if (!voice) { response.status(404).json({ error: 'VOICE_NOT_FOUND' }); return; }
     response.type(voice.mimeType).send(Buffer.from(voice.data));
+  });
+
+  app.post('/api/practice/gomoku/odds', async (request, response) => {
+    response.setHeader('Cache-Control', 'private, no-store');
+    const origin = request.headers.origin;
+    if (origin !== undefined && !config.allowedOrigins.has(origin)) {
+      response.status(403).json({ error: 'ORIGIN_NOT_ALLOWED' }); return;
+    }
+    const session = authorizedSession(origin, request.headers.cookie, request.get(SOCKET_PROOF_HEADER));
+    if (!session) { response.status(401).json({ error: 'SESSION_REQUIRED' }); return; }
+    const address = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+    if (!limiter.allow(`http:${address}:practice:gomoku:odds`, 480, 60_000)
+        || !limiter.allow(`session:${session.id}:practice:gomoku:odds`, 180, 60_000)) {
+      response.setHeader('Retry-After', '60');
+      response.status(429).json({ error: 'RATE_LIMITED' }); return;
+    }
+    if (!request.is('application/json')) { response.status(415).json({ error: 'UNSUPPORTED_MEDIA_TYPE' }); return; }
+    try {
+      await new Promise<void>((resolve, reject) => readJson(request, response, (error: unknown) => error ? reject(error) : resolve()));
+    } catch (error) {
+      const type = (error as { type?: string })?.type;
+      if (type === 'request.aborted') return;
+      if (type === 'entity.too.large') { response.status(413).json({ error: 'BODY_TOO_LARGE' }); return; }
+      if (type === 'encoding.unsupported' || type === 'charset.unsupported') {
+        response.status(415).json({ error: 'UNSUPPORTED_MEDIA_TYPE' }); return;
+      }
+      if (type === 'entity.parse.failed' || type === 'request.size.invalid') {
+        response.status(400).json({ error: 'INVALID_POSITION' }); return;
+      }
+      throw error;
+    }
+    const state = parseSoloGomokuPosition(request.body);
+    if (!state) { response.status(400).json({ error: 'INVALID_POSITION' }); return; }
+    try { response.json(await gomokuOdds.evaluate(state)); }
+    catch { response.status(503).json({ error: 'EVALUATOR_UNAVAILABLE' }); }
   });
 
   app.use(readJson);

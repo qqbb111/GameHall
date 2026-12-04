@@ -16,6 +16,7 @@ import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
 import { discardWorker, getRapfiWorker, markRapfiReady, readyRapfiWorkers, useGomokuEvaluation, watchWorkerResponse, type RapfiCache } from './useGomokuWinRate';
+import { useSoloGomokuRates } from './useSoloGomokuRates';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
 import { canShareSoloProgress, clearSoloDraft, encodeSoloProgress, readSoloDraft, writeSoloDraft,
   readSoloSnapshot, replayGomokuMoves, soloProgressKey, GOMOKU_HISTORY_MAX, type GomokuPoint, type SoloProgress, type SoloSnapshot, type SoloStarter } from './solo-progress';
@@ -168,8 +169,9 @@ function resultText(state: SoloState): string {
   return state.turn === 0 ? '轮到你' : '电脑正在思考…';
 }
 
-export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
+export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessionLoading = false, refreshSession }: {
   gameId: SoloGameId; recoveredRoom: boolean; onExit: () => void;
+  session?: { socketProof: string } | null; sessionLoading?: boolean; refreshSession?: () => void;
 }) {
   const [boot, setBoot] = useState<Awaited<ReturnType<typeof bootProgress>> | null>(null);
   const bootReadyRef = useRef(false);
@@ -213,7 +215,11 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
   const roundFocusMode = useRef<'explicit' | 'adopt'>('explicit');
   const workerRef = useRef<Worker | null>(null);
   const rapfiWorker = useRef<Worker | null>(null);
-  const evaluation = useGomokuEvaluation(state?.kind === 'gomoku' ? state : null, rapfiWorker, practiceGame, gomokuMoves);
+  const gomoku = state?.kind === 'gomoku' ? state : null;
+  const hell = activeDifficulty === 'hell';
+  const localEvaluation = useGomokuEvaluation(hell ? gomoku : null, rapfiWorker, practiceGame, gomokuMoves);
+  const remoteEvaluation = useSoloGomokuRates(hell ? null : gomoku, gomokuMoves, practiceGame, session, sessionLoading, refreshSession);
+  const evaluation = hell ? localEvaluation : remoteEvaluation;
   const [loadingEngine, setLoadingEngine] = useState(false);
   const requestGeneration = useRef(0);
   const [hintState, setHintState] = useState<HintState>({ kind: 'idle' });
@@ -522,7 +528,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     cancelHint();
     const generation = hintGeneration.current;
     const stateJson = JSON.stringify(currentState);
-    const rapfiCache = currentState.kind === 'gomoku' ? rapfiWorker : undefined;
+    const rapfiCache = currentState.kind === 'gomoku' && activeDifficultyRef.current === 'hell' ? rapfiWorker : undefined;
     let worker: Worker;
     try { worker = getPracticeWorker(rapfiCache); }
     catch { setHintState({ kind: 'error', message: '暂时无法给出建议，请重试。' }); return; }
@@ -671,6 +677,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     roundFocusMode.current = 'explicit';
     cancelComputer();
     cancelHint();
+    if (difficulty !== 'hell') discardWorker(rapfiWorker.current, rapfiWorker);
     const next = initialState(gameId, starter);
     history.current = [];
     trace.current = [];
@@ -838,6 +845,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit }: {
     cancelComputer();
     cancelHint();
     const progress = observed.read.progress;
+    if (progress.difficulty !== 'hell') discardWorker(rapfiWorker.current, rapfiWorker);
     setPracticeGame(current => current + 1);
     stateRef.current = progress.state;
     history.current = [...progress.history];

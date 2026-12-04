@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
-import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { otherPlayer, type GomokuState, type Player } from '@gamehall/game-core';
 import stoneBowls from './assets/gomoku/stone-bowls.webp';
 import { GameGuide } from './GameGuide';
@@ -13,6 +13,7 @@ import type { GameActionCommand } from '@gamehall/protocol';
 export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty }: {
   starter: SoloStarter; difficulty: PracticeDifficulty; onStarter: (value: SoloStarter) => void; onDifficulty: (value: PracticeDifficulty) => void;
 }) {
+  const modelNote = useId();
   return <>
     <fieldset className="practice-color-choices">
       <legend className="solo-preview-accessible">你的执子</legend>
@@ -28,10 +29,12 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
       <legend>难度</legend>
       <div className="practice-difficulty-options">
         {(['easy', 'thoughtful', 'hell'] as const).map(level => <label key={level}>
-          <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)} />
+          <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)}
+            aria-describedby={level === 'hell' ? modelNote : undefined} />
           <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{difficultyNames[level]}</span>
         </label>)}
       </div>
+      <small id={modelNote} className="practice-model-note">地狱难度首次需下载约 10 MB 模型</small>
     </fieldset>
   </>;
 }

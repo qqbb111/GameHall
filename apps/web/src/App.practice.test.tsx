@@ -122,6 +122,29 @@ describe('practice browser navigation with real board', () => {
     expect(screen.getByRole('heading', { name: 'room' })).toBeInTheDocument();
   });
 
+  it('普通五子棋直达页无需等大厅连接即可落子，拿到访客会话后评估当前棋面', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') }));
+    const position = '.'.repeat(112) + 'b' + '.'.repeat(112);
+    const fetchOdds = vi.fn(async () => Response.json({ position, rates: { black: .7, draw: .2, white: .1 } }));
+    vi.stubGlobal('fetch', fetchOdds);
+    window.history.replaceState(null, '', '/?practice=gomoku');
+    mocks.useClient.mockReturnValue({ loading: true, connection: 'connecting', room: null, session: null } as GameHallClient);
+    const view = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '开始练习' }));
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    expect(screen.getByRole('gridcell', { name: /黑子，最近一步，H8/ })).toBeVisible();
+    expect(fetchOdds).not.toHaveBeenCalled();
+    mocks.useClient.mockReturnValue({ loading: false, connection: 'connecting', room: null,
+      session: { sessionId: 'test', socketProof: 'A'.repeat(43), reconnectableRoomCode: null } } as GameHallClient);
+    view.rerender(<App />);
+    const odds = screen.getByRole('group', { name: '预计胜率' });
+    await waitFor(() => expect(odds).toHaveTextContent('黑胜 70%和棋 20%白胜 10%'));
+    expect(fetchOdds).toHaveBeenCalledExactlyOnceWith('/api/practice/gomoku/odds', expect.objectContaining({
+      body: JSON.stringify({ moves: [{ row: 7, col: 7 }] }), headers: expect.objectContaining({ 'x-gamehall-socket-proof': 'A'.repeat(43) }),
+    }));
+  });
+
   it('24 点可离线直达、前进后退返回原 URL，已恢复房间时提示返回对局', async () => {
     vi.stubGlobal('scrollTo', vi.fn());
     window.history.replaceState(null, '', '/?room=ABC234&practice=twenty-four#board');

@@ -47,6 +47,13 @@ async function start(gameId: 'connect-four' | 'reversi' | 'dots-and-boxes' | 'go
   return { ...view, onExit };
 }
 
+async function startHell() {
+  const view = render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
+  fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
+  return view;
+}
+
 function reversiProgress(moveCount: number, difficulty: 'easy' | 'thoughtful' = 'easy'): SoloProgress {
   let state = createReversiState(0);
   for (let index = 0; index < moveCount; index++) {
@@ -120,8 +127,8 @@ describe('local computer practice', () => {
     Reflect.deleteProperty(navigator, 'locks');
   });
 
-  it('胜率在新评估期间保留，提示复用引擎，悔棋后丢弃迟到结果并可重试', async () => {
-    const { unmount } = await start('gomoku');
+  it('地狱胜率在新评估期间保留，提示复用引擎，悔棋后丢弃迟到结果并可重试', async () => {
+    const { unmount } = await startHell();
     const engine = FakeWorker.instances[0]!;
     const opening = engine.evaluation!.requestId;
     const odds = () => screen.getByRole('group', { name: '预计胜率' });
@@ -148,15 +155,18 @@ describe('local computer practice', () => {
     expect(odds()).toHaveAccessibleDescription('预计胜率');
     const previous = engine.evaluation!.requestId;
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    expect(engine.terminated).toBe(true);
+    const afterUndo = FakeWorker.instances.at(-1)!;
+    expect(afterUndo).not.toBe(engine);
     act(() => engine.evaluate(nextRates, previous));
     expect(odds()).toHaveAttribute('aria-busy', 'true');
     expect(odds()).toHaveTextContent('黑胜 30%和棋 20%白胜 50%');
-    act(() => engine.evaluate(null));
+    act(() => afterUndo.evaluate(null));
     expect(odds()).not.toHaveTextContent('30%');
     fireEvent.click(screen.getByRole('button', { name: '重试胜率评估' }));
-    expect(engine.terminated).toBe(true);
+    expect(afterUndo.terminated).toBe(true);
     const replacement = FakeWorker.instances.at(-1)!;
-    expect(replacement).not.toBe(engine);
+    expect(replacement).not.toBe(afterUndo);
     act(() => replacement.evaluate(openingRates));
     expect(odds()).toHaveTextContent('黑胜 76%和棋 16%白胜 8%');
     fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
@@ -170,7 +180,7 @@ describe('local computer practice', () => {
 
   it('开始同色新局时清空上一局估计，迟到的回包也不能填入新局', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    await start('gomoku');
+    await startHell();
     const engine = FakeWorker.instances[0]!;
     const previousRequest = engine.evaluation!.requestId;
     act(() => engine.evaluate({ black: .7, draw: .2, white: .1 }));
@@ -189,9 +199,9 @@ describe('local computer practice', () => {
     expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' }).querySelectorAll('[role="gridcell"]')).toHaveLength(225);
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const hintWorker = FakeWorker.searchWorkers[0]!;
-    expect(hintWorker.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
-    expect(hintWorker.request).toMatchObject({ purpose: 'hint', difficulty: 'easy', moves: [] });
-    act(() => hintWorker.reply({ status: 'ready' }));
+    expect(new URL(hintWorker.url).pathname).toMatch(/solo-ai\.worker\.ts$/);
+    expect(hintWorker.request).toMatchObject({ purpose: 'hint', difficulty: 'thoughtful' });
+    expect(hintWorker.request).not.toHaveProperty('moves');
     expect(screen.getByRole('button', { name: '寻找落点…' })).toBeDisabled();
     act(() => hintWorker.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
     expect(screen.getByText('建议 H8').closest('[role="status"]')?.textContent).toBe('建议 H8');
@@ -215,7 +225,137 @@ describe('local computer practice', () => {
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     expect(screen.getByRole('button', { name: '恢复悔棋' })).toBeDisabled();
     expect(FakeWorker.searchWorkers).toHaveLength(2);
+    expect(FakeWorker.instances.every(worker => new URL(worker.url).pathname.endsWith('solo-ai.worker.ts'))).toBe(true);
     await waitFor(async () => expect(await shared('gomoku')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 2 } } }));
+  });
+
+  it.each(['轻松', '认真'])('%s胜率发送落子记录，按当前棋面处理回包；仅选择地狱也继续用轻量提示', async difficulty => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') }));
+    const requests: Array<{ init: RequestInit; respond: (reply: Response) => void }> = [];
+    const fetchOdds = vi.fn((_: string, init: RequestInit) => new Promise<Response>(respond => { requests.push({ init, respond }); }));
+    vi.stubGlobal('fetch', fetchOdds);
+    const refreshSession = vi.fn();
+    const proof = 'A'.repeat(43);
+    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} session={{ socketProof: proof }} refreshSession={refreshSession} />);
+    fireEvent.click(await screen.findByRole('radio', { name: difficulty }));
+    fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
+    const odds = screen.getByRole('group', { name: '预计胜率' });
+    const opening = '.'.repeat(225);
+    const oneStone = '.'.repeat(112) + 'b' + '.'.repeat(112);
+    const twoStones = '.'.repeat(112) + 'bw' + '.'.repeat(111);
+    const openingRates = { black: .7, draw: .2, white: .1 };
+    const respond = async (index: number, position: string, rates = openingRates) => {
+      await act(async () => requests[index]!.respond(Response.json({ position, rates })));
+    };
+    expect(fetchOdds).toHaveBeenCalledExactlyOnceWith('/api/practice/gomoku/odds', expect.objectContaining({
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'x-gamehall-socket-proof': proof },
+      body: JSON.stringify({ moves: [] }),
+    }));
+    await respond(0, opening);
+    expect(odds).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');
+    const segment = odds.querySelector('[data-side="black"]');
+    const hell = screen.getByRole('radio', { name: '地狱' });
+    expect(hell).toHaveAccessibleDescription('地狱难度首次需下载约 10 MB 模型');
+    fireEvent.click(hell);
+    expect(screen.getByText('下一局应用')).toBeVisible();
+    expect(fetchOdds).toHaveBeenCalledOnce();
+    expect(FakeWorker.instances).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    const hintWorker = FakeWorker.instances[0]!;
+    expect(new URL(hintWorker.url).pathname).toMatch(/solo-ai\.worker\.ts$/);
+    expect(hintWorker.request).toMatchObject({ purpose: 'hint', difficulty: 'thoughtful' });
+    act(() => hintWorker.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+    expect(odds).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');
+    fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
+    expect(odds).toHaveAccessibleDescription('正在更新，暂时显示上次评估');
+    expect(odds.querySelector('[data-side="black"]')).toBe(segment);
+    expect(JSON.parse(String(requests[1]!.init.body))).toEqual({ moves: [{ row: 7, col: 7 }] });
+    const computer = FakeWorker.instances[1]!;
+    expect(new URL(computer.url).pathname).toMatch(/solo-ai\.worker\.ts$/);
+    expect(computer.request).toMatchObject({ purpose: 'move', difficulty: difficulty === '轻松' ? 'easy' : 'thoughtful' });
+    act(() => computer.reply({ action: { type: 'place', row: 7, col: 8 } }));
+    expect(requests[1]!.init.signal?.aborted).toBe(true);
+    expect(JSON.parse(String(requests[2]!.init.body))).toEqual({ moves: [{ row: 7, col: 7 }, { row: 7, col: 8 }] });
+    await respond(2, twoStones, { black: .6, draw: .2, white: .2 });
+    await respond(1, oneStone, { black: .1, draw: .2, white: .7 });
+    expect(odds).toHaveTextContent('黑胜 60%和棋 20%白胜 20%');
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    expect(odds).toHaveAccessibleDescription('正在更新，暂时显示上次评估');
+    await respond(3, oneStone);
+    expect(odds).not.toHaveTextContent('黑胜 70%');
+    fireEvent.click(screen.getByRole('button', { name: '重试胜率评估' }));
+    expect(refreshSession).not.toHaveBeenCalled();
+    await respond(4, opening);
+    expect(odds).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');
+    fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
+    expect(requests[5]!.init.body).toBe(requests[2]!.init.body);
+    expect(odds).toHaveAccessibleDescription('正在更新，暂时显示上次评估');
+    fireEvent.click(screen.getByRole('radio', { name: difficulty }));
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '清空并重新开始' }));
+    expect(requests[5]!.init.signal?.aborted).toBe(true);
+    expect(requests[6]!.init.body).toBe(requests[0]!.init.body);
+    await respond(5, twoStones);
+    expect(odds).toHaveTextContent('黑胜 —评估中白胜 —');
+    await respond(6, opening);
+    expect(odds).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');
+    expect(FakeWorker.instances).toHaveLength(2);
+  });
+
+  it('从已有会话恢复普通存档，失效时仅在重试后刷新会话，地狱新局才启动模型', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const progress = conflictPractice('gomoku', 2);
+    await saveShared(progress);
+    const position = '.'.repeat(112) + 'bw' + '.'.repeat(111);
+    const fetchOdds = vi.fn(async () => Response.json({ position, rates: { black: .7, draw: .2, white: .1 } }))
+      .mockResolvedValueOnce(Response.json({ error: 'SESSION_REQUIRED' }, { status: 401 }));
+    vi.stubGlobal('fetch', fetchOdds);
+    const refreshSession = vi.fn();
+    const exercise = (proof: string) => <SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()}
+      session={{ socketProof: proof }} refreshSession={refreshSession} />;
+    const { rerender } = render(exercise('A'.repeat(43)));
+    expect(await screen.findByText('已恢复上次练习')).toBeVisible();
+    expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
+    expect(FakeWorker.instances).toHaveLength(0);
+    expect(refreshSession).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: '重试胜率评估' }));
+    expect(refreshSession).toHaveBeenCalledOnce();
+    expect(fetchOdds).toHaveBeenCalledOnce();
+    rerender(exercise('A'.repeat(43)));
+    const odds = screen.getByRole('group', { name: '预计胜率' });
+    await waitFor(() => expect(odds).toHaveTextContent('黑胜 70%和棋 20%白胜 10%'));
+    expect(fetchOdds).toHaveBeenLastCalledWith('/api/practice/gomoku/odds', expect.objectContaining({ body: JSON.stringify({ moves: progress.gomokuMoves }) }));
+
+    fireEvent.click(screen.getByRole('radio', { name: '地狱' }));
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    expect(FakeWorker.instances).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '清空并重新开始' }));
+    const engine = FakeWorker.instances[0]!;
+    expect(engine.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
+    expect(engine.evaluation?.purpose).toBe('evaluate');
+    expect(fetchOdds).toHaveBeenCalledTimes(2);
+    expect(odds).toHaveTextContent('评估中');
+    fireEvent.click(screen.getByRole('radio', { name: '认真' }));
+    expect(engine.terminated).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '开启新一局' }));
+    expect(engine.terminated).toBe(true);
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(fetchOdds).toHaveBeenCalledTimes(3);
+    expect(odds).not.toHaveTextContent('黑胜 70%');
+  });
+
+  it('恢复已有地狱存档时直接加载本地引擎', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await saveShared({ ...conflictPractice('gomoku', 2), difficulty: 'hell' });
+    const fetchOdds = vi.fn();
+    vi.stubGlobal('fetch', fetchOdds);
+    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} session={{ socketProof: 'A'.repeat(43) }} />);
+    expect(await screen.findByText('已恢复上次练习')).toBeVisible();
+    expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(FakeWorker.instances[0]!.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
+    expect(FakeWorker.instances[0]!.evaluation?.purpose).toBe('evaluate');
+    expect(fetchOdds).not.toHaveBeenCalled();
   });
 
   it('电脑思考时悔棋再恢复只续算缺少的应手，改走会清除旧分支', async () => {
@@ -297,6 +437,12 @@ describe('local computer practice', () => {
     expect(screen.queryByRole('grid', { hidden: true })).toBeNull();
     expect(screen.queryByRole('group', { name: '预计胜率' })).toBeNull();
     expect(FakeWorker.instances).toHaveLength(0);
+    const hell = screen.getByRole('radio', { name: '地狱' });
+    expect(hell).toHaveAccessibleDescription('地狱难度首次需下载约 10 MB 模型');
+    expect(screen.getByText('地狱难度首次需下载约 10 MB 模型')).toBeVisible();
+    expect(screen.getByRole('radio', { name: '轻松' })).not.toHaveAccessibleDescription();
+    fireEvent.click(hell);
+    expect(FakeWorker.instances).toHaveLength(0);
     fireEvent.click(screen.getByRole('radio', { name: '执白 后手' }));
     fireEvent.click(startButton);
     expect(within(screen.getByRole('grid')).getAllByRole('gridcell')).toHaveLength(225);
@@ -370,6 +516,7 @@ describe('local computer practice', () => {
 
   it('连续落子复用没有收到新字节的模型，原有下载期限仍然生效', async () => {
     render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.click(startButton);
@@ -386,7 +533,7 @@ describe('local computer practice', () => {
   });
 
   it('Rapfi 提示分别等待加载和搜索，超时后可以重试，也可以直接落子', async () => {
-    await start('gomoku');
+    await startHell();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const first = FakeWorker.searchWorkers[0]!;

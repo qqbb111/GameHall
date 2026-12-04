@@ -193,7 +193,7 @@ function gomokuPotential(state: GomokuState, actor: Player, row: number, col: nu
   return score;
 }
 
-export function chooseGomokuMove(state: GomokuState, difficulty: SoloDifficulty): GomokuAction {
+export function chooseGomokuMove(state: GomokuState, difficulty: SoloDifficulty): Extract<GomokuAction, { type: 'place' }> {
   if (state.phase !== 'playing') throw new Error('finished gomoku game');
   const moves = gomokuCandidates(state);
   if (!moves.length) throw new Error('no gomoku moves');

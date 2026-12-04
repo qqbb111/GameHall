@@ -654,18 +654,19 @@ describe('RoomPage result copy', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it('临时旧服务缺少胜率接口时由本地 Rapfi 接手', async () => {
-    const worker = Object.assign(new EventTarget(), { postMessage: vi.fn(), terminate: vi.fn() });
-    vi.stubGlobal('Worker', class { constructor() { return worker; } });
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'NOT_FOUND' }, { status: 404 })));
+  it('临时旧服务缺少胜率接口时可重试，不加载本地模型', async () => {
+    const worker = vi.fn();
+    vi.stubGlobal('Worker', worker);
+    const fetchOdds = vi.fn(async () => Response.json({ error: 'NOT_FOUND' }, { status: 404 }));
+    vi.stubGlobal('fetch', fetchOdds);
+    fetchOdds.mockImplementationOnce(async () => Response.json({ error: 'NOT_FOUND' }, { status: 404 }));
+    fetchOdds.mockImplementationOnce(async () => Response.json({ position: '.'.repeat(225), rates: { black: .7, draw: .2, white: .1 } }));
     try {
       render(<RoomPage client={playableClient('gomoku')} />);
-      await waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce());
-      act(() => worker.dispatchEvent(new MessageEvent('message', { data: { status: 'download', loaded: 125, total: 500 } })));
-      expect(screen.getByText('加载模型 25%')).toBeVisible();
-      const { requestId } = worker.postMessage.mock.calls[0]![0];
-      act(() => worker.dispatchEvent(new MessageEvent('message', { data: { requestId, purpose: 'evaluate', rates: { black: .7, draw: .2, white: .1 } } })));
-      expect(screen.getByRole('group', { name: '预计胜率' })).toHaveTextContent('黑胜 70%和棋 20%白胜 10%');
+      fireEvent.click(await screen.findByRole('button', { name: '重试胜率评估' }));
+      await waitFor(() => expect(screen.getByRole('group', { name: '预计胜率' })).toHaveTextContent('黑胜 70%和棋 20%白胜 10%'));
+      expect(fetchOdds).toHaveBeenCalledTimes(2);
+      expect(worker).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
   });
 

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import type { GomokuState } from '@gamehall/game-core';
-import { discardWorker, gomokuResultRates, validGomokuRates, useGomokuEvaluation, type GomokuRates } from './useGomokuWinRate';
+import { gomokuPositionKey, gomokuResultRates, validGomokuRates, type GomokuRates } from './useGomokuWinRate';
 
 type Estimate = { ply: number; rates: GomokuRates; finished: boolean };
 
@@ -10,7 +10,6 @@ class RoomEstimates {
   active: AbortController | null = null;
   last: Estimate | undefined;
   failed: string | undefined;
-  legacy = false;
 
   cancel() {
     this.active?.abort();
@@ -29,10 +28,7 @@ class RoomEstimates {
       const res = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
       const reply = await res.json();
       if (this.active !== controller) return;
-      // A previously launched temporary server may still serve the new web bundle.
-      if (res.status === 404 && reply?.error === 'NOT_FOUND') {
-        this.legacy = true;
-      } else if (res.ok && reply?.position === position && !reply.finished && validGomokuRates(reply.rates)) {
+      if (res.ok && reply?.position === position && !reply.finished && validGomokuRates(reply.rates)) {
         this.remember(position, { ply, rates: reply.rates, finished: false });
       } else {
         this.failed = position;
@@ -59,7 +55,7 @@ class RoomEstimates {
 export function useRoomGomokuRates(state: GomokuState | null, roomId: string | null, tableKey: string | null) {
   const table = useMemo(() => new RoomEstimates(tableKey), [tableKey]);
   const [revision, refresh] = useReducer(value => value + 1, 0);
-  const position = useMemo(() => state?.board.map(stone => stone === null ? '.' : stone === state.blackPlayer ? 'b' : 'w').join(''), [state]);
+  const position = useMemo(() => state ? gomokuPositionKey(state) : undefined, [state]);
   const ply = state?.moveCount ?? 0;
   const verdict = useMemo(() => {
     const rates = gomokuResultRates(state);
@@ -71,34 +67,22 @@ export function useRoomGomokuRates(state: GomokuState | null, roomId: string | n
   // Finish an in-flight request even if several moves arrive. On completion,
   // request the newest position; a slow connection still gets a first estimate.
   useEffect(() => {
-    if (roomId && position && !verdict && !cached && !table.legacy) {
+    if (table.key !== null && roomId && position && !verdict && !cached) {
       void table.request(roomId, position, ply, refresh);
     }
   }, [table, position, ply, roomId, cached, verdict, revision]);
-
-  const worker = useRef<Worker | null>(null);
-  useEffect(() => () => discardWorker(worker.current, worker), [table]);
-  const local = useGomokuEvaluation(table.legacy && !cached && !verdict ? state : null, worker, table.key);
-  useEffect(() => {
-    if (table.legacy && position && !cached && !verdict && !local.pending && local.rates) {
-      table.remember(position, { ply, rates: local.rates, finished: false });
-      refresh();
-    }
-  }, [table, position, ply, cached, verdict, local.pending, local.rates]);
 
   const exact = verdict ?? cached;
   const [displayed, setDisplayed] = useState<{ table: RoomEstimates; estimate: Estimate } | null>(null);
   if (exact && displayed?.estimate !== exact) setDisplayed({ table, estimate: exact });
   const sample = exact ?? (displayed?.table === table ? displayed.estimate : table.last);
-  const failed = !!position && !exact && (table.failed === position || (table.legacy && local.rates === null && !local.pending));
+  const failed = !!position && !exact && table.failed === position;
   const pending = !!position && !exact && !failed;
   return {
     rates: failed ? null : sample?.rates, pending, finished: sample?.finished ?? false,
-    loadPercent: table.legacy ? local.loadPercent : undefined,
     previousPly: pending ? sample?.ply : undefined,
     retry: () => {
       table.retry();
-      if (table.legacy) local.retry();
       refresh();
     },
   };

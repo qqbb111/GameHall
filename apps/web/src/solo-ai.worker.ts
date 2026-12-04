@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { connectFourDefinition, dotsAndBoxesDefinition, gomokuDefinition, reversiDefinition } from '@gamehall/game-core';
-import { chooseSoloMove, recommendSoloHint, type SoloAction, type SoloGameId, type SoloHint } from './solo-ai';
+import { chooseGomokuMove, chooseSoloMove, recommendSoloHint, type SoloAction, type SoloGameId, type SoloHint } from './solo-ai';
 import type { PracticeDifficulty } from './practice-difficulty';
 import type { GomokuRates } from './useGomokuWinRate';
 
@@ -19,8 +19,9 @@ self.onmessage = (event: MessageEvent<SoloWorkerRequest>) => {
     if (purpose !== 'move' && purpose !== 'hint') throw new Error('invalid purpose');
     let response: SoloWorkerResponse;
     if (purpose === 'hint') {
-      if (state.turn !== 0 || state.kind === 'gomoku') throw new Error('invalid hint request');
-      response = { requestId, hint: recommendSoloHint(state) };
+      if (state.turn !== 0) throw new Error('invalid hint request');
+      const hint = state.kind === 'gomoku' ? { action: chooseGomokuMove(state, 'thoughtful') } : recommendSoloHint(state);
+      response = { requestId, hint };
     } else {
       if (state.turn !== 1) throw new Error('invalid move turn');
       response = { requestId, action: chooseSoloMove(state, difficulty) };
