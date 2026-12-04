@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -20,11 +20,65 @@ describe('GameHallDatabase', () => {
         { version: 6, name: 'new_board_game_rooms' },
         { version: 7, name: 'room_voice_messages' },
         { version: 8, name: 'texas_holdem_bot_seats' },
+        { version: 9, name: 'texas_holdem_eight_seats' },
       ]);
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='server_runtime'").get()).toEqual({ name: 'server_runtime' });
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='room_messages'").get()).toEqual({ name: 'room_messages' });
     } finally {
       database.close();
+    }
+  });
+
+  it('migrates a four-seat database without changing state, receipts, text, voice or bot settings', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'gamehall-poker-migration-'));
+    const databasePath = path.join(directory, 'db.sqlite');
+    const old = new DatabaseSync(databasePath);
+    const tables = ['rooms', 'room_members', 'processed_actions', 'room_messages', 'room_voice_messages', 'poker_bot_seats'];
+    try {
+      old.exec(readFileSync(new URL('../fixtures/v8-poker.sql', import.meta.url), 'utf8'));
+      old.exec(`
+        INSERT INTO guest_sessions VALUES('s0','hash0',1,2,100),('s7','hash7',1,2,100);
+        INSERT INTO rooms(id,code,game_id,status,state_schema_version,state_json,created_at_ms,last_activity_ms,cleanup_at_ms,poker_advice_enabled)
+          VALUES('room','ABC234','texas-holdem','active',3,'{"kind":"texas-holdem","playerCount":3}',1,2,100,1);
+        INSERT INTO room_members(room_id,seat,session_id,nickname,nickname_key,joined_at_ms)
+          VALUES('room',0,'s0','旧玩家','旧玩家',1);
+        INSERT INTO processed_actions VALUES('s0','action','room','hash',2,'{"ok":true}',3,4);
+        INSERT INTO room_messages VALUES(42,'message','room','s0',0,'旧玩家','原始消息',5);
+        INSERT INTO room_voice_messages VALUES('message','audio/ogg',500,X'00FFA2');
+        INSERT INTO poker_bot_seats VALUES('room',3,'hard');
+      `);
+      expect(() => old.exec("UPDATE rooms SET host_seat=7 WHERE id='room'")).toThrow(/CHECK constraint failed/);
+      const before = tables.map((table) => old.prepare(`SELECT * FROM ${table}`).all());
+      old.exec(`CREATE TRIGGER reject_v9 BEFORE INSERT ON schema_migrations WHEN NEW.version=9
+        BEGIN SELECT RAISE(ABORT, 'injected v9 failure'); END;`);
+      old.close();
+      expect(() => new GameHallDatabase(databasePath)).toThrow('injected v9 failure');
+      const rollback = new DatabaseSync(databasePath);
+      try {
+        expect(tables.map((table) => rollback.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+        expect(() => rollback.exec("UPDATE rooms SET host_seat=7 WHERE id='room'")).toThrow(/CHECK constraint failed/);
+        rollback.exec('DROP TRIGGER reject_v9');
+      } finally { rollback.close(); }
+
+      const upgraded = new GameHallDatabase(databasePath);
+      try {
+        expect(tables.map((table) => upgraded.raw.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+        upgraded.raw.exec(`
+          UPDATE rooms SET host_seat=7 WHERE id='room';
+          INSERT INTO room_members(room_id,seat,session_id,nickname,nickname_key,joined_at_ms) VALUES('room',7,'s7','新玩家','新玩家',7);
+          INSERT INTO poker_bot_seats VALUES('room',6,'normal');
+          INSERT INTO room_messages VALUES(43,'new-message','room','s7',7,'新玩家','新座位的消息',8);
+        `);
+        expect(upgraded.raw.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+        expect(upgraded.raw.prepare('SELECT sequence, seat FROM room_messages ORDER BY sequence').all())
+          .toEqual([{ sequence: 42, seat: 0 }, { sequence: 43, seat: 7 }]);
+        upgraded.raw.exec("DELETE FROM rooms WHERE id='room'");
+        expect(tables.map((table) => upgraded.raw.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()))
+          .toEqual(tables.map(() => ({ count: 0 })));
+      } finally { upgraded.close(); }
+    } finally {
+      if (old.isOpen) old.close();
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 

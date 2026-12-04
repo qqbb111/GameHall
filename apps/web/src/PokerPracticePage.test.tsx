@@ -11,6 +11,17 @@ afterEach(() => {
 });
 
 describe('poker practice', () => {
+  it('restores a full table with seven computers and keeps their private cards hidden', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {} }));
+    const full = createPokerPractice({ count: 7, difficulty: 'mixed', advice: false }, () => .2);
+    savePokerPractice(full);
+    expect(readPokerPractice()).toEqual(full);
+    expect(practiceBotLevel('mixed', 7)).toBe('easy');
+    const { container } = render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    expect(container.querySelectorAll('.poker-seat')).toHaveLength(8);
+    expect(screen.getAllByLabelText('对手手牌')).toHaveLength(7);
+    expect(screen.getAllByAltText('盖牌')).toHaveLength(14);
+  });
   it('restores board, chips, private deck and options after unmounting, and rejects an invalid save', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {} }));
     const start = createPokerPractice({ count: 2, difficulty: 'mixed', advice: false }, () => .2);

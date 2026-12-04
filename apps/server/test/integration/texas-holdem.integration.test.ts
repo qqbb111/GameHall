@@ -7,7 +7,7 @@ import { observePokerTurn, texasHoldemDefinition, type PokerDecision, type Texas
 import type { CommandAck, PlayerSeat } from '@gamehall/protocol';
 import { createGameHallServer, type RunningGameHallServer } from '../../src/server';
 import { PokerEvaluator } from '../../src/poker-evaluator';
-import { TEST_ORIGIN, createPeer, createRoom, gameAction, joinRoom, reconnectPeer, setReady, waitFor, type TestPeer } from '../helpers';
+import { TEST_ORIGIN, createPeer, createRoom, gameAction, joinRoom, reconnectPeer, sendMessage, setReady, waitFor, type TestPeer } from '../helpers';
 
 const servers: RunningGameHallServer[] = [];
 const peers: TestPeer[] = [];
@@ -132,22 +132,28 @@ describe('Texas Hold’em real clients', () => {
     expect(await setBot(host, roomId, 0, 2, 'normal')).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
     expect(await setBot(host, roomId, 1, 2, 'normal')).toMatchObject({ ok: true, version: 2 });
     expect(await setBot(host, roomId, 2, 3, 'hard')).toMatchObject({ ok: true, version: 3 });
+    let version = 3;
+    for (const seat of [4, 5, 6, 7] as const) {
+      expect(await setBot(host, roomId, version, seat, 'normal')).toMatchObject({ ok: true, version: ++version });
+    }
     expect(await joinRoom(guest, '真人', code)).toMatchObject({ ok: false, error: { code: 'ROOM_FULL' } });
-    expect(await setBot(host, roomId, 3, 2, null)).toMatchObject({ ok: true, version: 4 });
-    expect(await joinRoom(guest, '真人', code)).toMatchObject({ ok: true, version: 5 });
-    await waitFor(() => guest.room?.version === 5);
+    for (const seat of [2, 4, 5, 6, 7] as const) {
+      expect(await setBot(host, roomId, version, seat, null)).toMatchObject({ ok: true, version: ++version });
+    }
+    expect(await joinRoom(guest, '真人', code)).toMatchObject({ ok: true, version: ++version });
+    await waitFor(() => guest.room?.version === version);
     expect(guest.room?.mySeat).toBe(2);
     expect(guest.room?.botSeats).toEqual([{ seat: 1, level: 'easy' }, { seat: 3, level: 'hard' }]);
     expect(guest.room?.members.map(({ seat }) => seat)).toEqual([0, 2]);
-    expect(await setBot(guest, roomId, 5, 1, 'hard')).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
-    expect(await setAdvice(guest, roomId, 5, true)).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
-    expect(await advice(host, roomId, 5)).toMatchObject({ ok: false, error: { code: 'ADVICE_DISABLED' } });
-    expect(await setAdvice(host, roomId, 5, true)).toMatchObject({ ok: true, version: 6 });
-    await waitFor(() => guest.room?.version === 6);
+    expect(await setBot(guest, roomId, version, 1, 'hard')).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
+    expect(await setAdvice(guest, roomId, version, true)).toMatchObject({ ok: false, error: { code: 'HOST_ONLY' } });
+    expect(await advice(host, roomId, version)).toMatchObject({ ok: false, error: { code: 'ADVICE_DISABLED' } });
+    expect(await setAdvice(host, roomId, version, true)).toMatchObject({ ok: true, version: ++version });
+    await waitFor(() => guest.room?.version === version);
     expect(guest.room?.pokerAdviceEnabled).toBe(true);
-    expect(await setReady(guest, roomId)).toMatchObject({ ok: true, version: 7 });
-    expect(await command(host, 'room:start', roomId, 7)).toMatchObject({ ok: true, version: 8 });
-    expect(await setBot(host, roomId, 8, 1, null)).toMatchObject({ ok: false, error: { code: 'ROOM_ALREADY_STARTED' } });
+    expect(await setReady(guest, roomId)).toMatchObject({ ok: true, version: ++version });
+    expect(await command(host, 'room:start', roomId, version)).toMatchObject({ ok: true, version: ++version });
+    expect(await setBot(host, roomId, version, 1, null)).toMatchObject({ ok: false, error: { code: 'ROOM_ALREADY_STARTED' } });
     await waitFor(() => [0, 2].includes(read(running, roomId).state.turn ?? -1));
     const current = read(running, roomId);
     const actor = current.state.turn === 0 ? host : guest;
@@ -174,12 +180,12 @@ describe('Texas Hold’em real clients', () => {
       const room = await createRoom(host, '房主', 'texas-holdem');
       if (!room.ok || !room.roomId) throw new Error('room creation failed');
       const { roomId } = room;
-      expect(await setBot(host, roomId, 0, 1, 'normal')).toMatchObject({ ok: true, version: 1 });
+      expect(await setBot(host, roomId, 0, 7, 'normal')).toMatchObject({ ok: true, version: 1 });
       expect(await command(host, 'room:start', roomId, 1)).toMatchObject({ ok: true });
       const initial = read(running, roomId);
       if (initial.state.turn === 0) expect(await gameAction(host, roomId, initial.version, { type: 'call' })).toMatchObject({ ok: true });
       const pending = read(running, roomId);
-      expect(pending.state.turn).toBe(1);
+      expect(pending.state.turn).toBe(7);
       host.socket.disconnect();
       await waitFor(() => read(running, roomId).status === 'paused');
       await new Promise((resolve) => setTimeout(resolve, 1_100));
@@ -194,17 +200,17 @@ describe('Texas Hold’em real clients', () => {
       host = await createPeer(running.url, cookie);
       peers.push(host);
       await waitFor(() => read(running, roomId).state.actionSequence === pending.state.actionSequence + 1);
-      expect(host.room?.botSeats).toEqual([{ seat: 1, level: 'normal' }]);
+      expect(host.room?.botSeats).toEqual([{ seat: 7, level: 'normal' }]);
       await waitFor(() => {
         const { state } = read(running, roomId);
         return state.turn === 0 || state.phase === 'hand-complete';
       });
       let current = read(running, roomId);
       if (current.state.turn === 0) expect(await gameAction(host, roomId, current.version, { type: 'fold' })).toMatchObject({ ok: true });
-      await waitFor(() => read(running, roomId).state.nextHandReadySeats.includes(1));
+      await waitFor(() => read(running, roomId).state.nextHandReadySeats.includes(7));
       current = read(running, roomId);
       expect(current.state.phase).toBe('hand-complete');
-      expect(current.state.nextHandReadySeats).toEqual([1]);
+      expect(current.state.nextHandReadySeats).toEqual([7]);
       expect(await gameAction(host, roomId, current.version, { type: 'readyNextHand' })).toMatchObject({ ok: true });
       expect(read(running, roomId).state.handNumber).toBe(2);
     } finally {
@@ -213,22 +219,25 @@ describe('Texas Hold’em real clients', () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
-  it('keeps the room active between hands, confirms the next hand, and finishes only with one survivor', async () => {
+  it('fills all eight human seats, rejects a ninth peer and keeps the room active between hands', async () => {
     const running = await server();
-    const players = await Promise.all([0, 1, 2, 3].map(() => peer(running)));
+    const players = await Promise.all(Array.from({ length: 8 }, () => peer(running)));
     const created = await createRoom(players[0]!, '庄家', 'texas-holdem');
     expect(created).toMatchObject({ ok: true });
     if (!created.ok || !created.roomId || !created.code) return;
     const { roomId, code } = created;
     for (let index = 1; index < players.length; index += 1) expect(await joinRoom(players[index]!, `玩家${index}`, code)).toMatchObject({ ok: true });
     const outsider = await peer(running);
-    expect(await joinRoom(outsider, '第五人', code)).toMatchObject({ ok: false, error: { code: 'ROOM_FULL' } });
+    expect(await joinRoom(outsider, '第九人', code)).toMatchObject({ ok: false, error: { code: 'ROOM_FULL' } });
+    await waitFor(() => players[7]!.room?.mySeat === 7);
+    expect(await sendMessage(players[7]!, roomId, '八号座位就绪')).toMatchObject({ ok: true });
+    await waitFor(() => players[0]!.messages.some(({ seat, content }) => seat === 7 && content === '八号座位就绪'));
     for (const player of players.slice(1)) expect(await setReady(player, roomId)).toMatchObject({ ok: true });
     expect(await command(players[0]!, 'room:start', roomId, read(running, roomId).version)).toMatchObject({ ok: true });
     await waitFor(() => players.every((player) => player.room?.status === 'active' && player.game !== null));
 
     const initial = read(running, roomId);
-    expect(initial.state.players).toHaveLength(4);
+    expect(initial.state.players).toHaveLength(8);
     for (const player of players) {
       const view = player.game!.view as TexasHoldemView;
       expect(view.players.find((item) => item.seat === view.mySeat)?.holeCards).toHaveLength(2);
@@ -244,7 +253,7 @@ describe('Texas Hold’em real clients', () => {
     expect(await gameAction(firstActor, roomId, initial.version, { type: 'fold' }, actionId)).toEqual(firstFold);
     expect(await gameAction(firstActor, roomId, initial.version, { type: 'fold' })).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
 
-    for (let turn = 0; turn < 3; turn += 1) {
+    for (let turn = 0; turn < players.length - 1; turn += 1) {
       const current = read(running, roomId);
       if (current.state.phase === 'hand-complete') break;
       const actor = bySeat.get(current.state.turn!);
@@ -266,7 +275,7 @@ describe('Texas Hold’em real clients', () => {
     expect(secondHand.status).toBe('active');
     expect(secondHand.state.phase).toBe('preflop');
     expect(secondHand.state.dealerSeat).not.toBe(initial.state.dealerSeat);
-    expect(secondHand.state.players.reduce((sum, player) => sum + player.stack + player.totalCommitted, 0)).toBe(4_000);
+    expect(secondHand.state.players.reduce((sum, player) => sum + player.stack + player.totalCommitted, 0)).toBe(8_000);
 
     const loserSeat = secondHand.state.turn!;
     const winnerSeat = secondHand.state.players.find((player) => player.seat !== loserSeat)!.seat;

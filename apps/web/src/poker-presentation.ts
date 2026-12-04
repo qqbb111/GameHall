@@ -1,4 +1,4 @@
-import type { PokerSeat, TexasHoldemAction, TexasHoldemView } from '@gamehall/game-core';
+import { pokerSeatDistance, type PokerSeat, type TexasHoldemAction, type TexasHoldemView } from '@gamehall/game-core';
 
 export type ChipTransfer = { seat: number; amount: number; toPot: boolean; payout?: boolean };
 export type TablePresentation = {
@@ -45,7 +45,7 @@ export function newPokerHandFrames({ view, version }: PokerSnapshot): TableFrame
     })),
   } : view;
   const order = dealView.players.filter((player) => !player.eliminated)
-    .sort((left, right) => ((left.seat - view.dealerSeat + 3) % 4) - ((right.seat - view.dealerSeat + 3) % 4));
+    .sort((left, right) => pokerSeatDistance(view.dealerSeat + 1, left.seat) - pokerSeatDistance(view.dealerSeat + 1, right.seat));
   const dealt: TablePresentation['dealt'] = {};
   const base = { stage: 'deal', label: '发底牌', view: dealView, version } as const;
   const frames: TableFrame[] = [{ ...base, id: `deal:${version}:0`, dealt: { ...dealt }, ms: 140 }];

@@ -2,7 +2,11 @@ import { z } from 'zod';
 
 export const gameIds = ['gomoku', 'quoridor', 'twenty-four', 'splendor', 'texas-holdem', 'connect-four', 'reversi', 'dots-and-boxes'] as const;
 export type GameId = (typeof gameIds)[number];
-export type PlayerSeat = 0 | 1 | 2 | 3;
+const pokerSeat = z.union([
+  z.literal(0), z.literal(1), z.literal(2), z.literal(3),
+  z.literal(4), z.literal(5), z.literal(6), z.literal(7),
+]);
+export type PlayerSeat = z.infer<typeof pokerSeat>;
 export type RoomStatus = 'waiting' | 'active' | 'paused' | 'finished';
 
 const commandId = z.string().uuid();
@@ -23,7 +27,6 @@ export const joinRoomSchema = z.object({ commandId, nickname, code: roomCode }).
 export const readyRoomSchema = z.object({ commandId, roomId, ready: z.boolean() }).strict();
 export const startRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
 export const reopenRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
-const pokerSeat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 export const pokerLevels = ['easy', 'normal', 'hard'] as const;
 export const setPokerBotSchema = startRoomSchema.extend({ seat: pokerSeat, level: z.enum(pokerLevels).nullable() });
 export const setPokerAdviceSchema = startRoomSchema.extend({ enabled: z.boolean() });
@@ -76,8 +79,8 @@ const transportActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('call') }).strict(),
   z.object({ type: z.literal('allIn') }).strict(),
   z.object({ type: z.literal('readyNextHand') }).strict(),
-  z.object({ type: z.literal('bet'), amount: z.number().int().min(1).max(4_000) }).strict(),
-  z.object({ type: z.literal('raise'), amount: z.number().int().min(1).max(4_000) }).strict(),
+  z.object({ type: z.literal('bet'), amount: z.number().int().min(1).max(8_000) }).strict(),
+  z.object({ type: z.literal('raise'), amount: z.number().int().min(1).max(8_000) }).strict(),
 ]);
 export const gameActionSchema = z.object({
   actionId: z.string().uuid(),

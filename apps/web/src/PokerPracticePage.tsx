@@ -6,7 +6,7 @@ import { ThemeToggle } from './Theme';
 import { PokerAdvice } from './PokerAdvice';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pokerDifficultyNames, type PokerDifficulty } from './poker-labels';
-import { createPokerPractice, practiceBotLevel, readPokerPractice, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
+import { createPokerPractice, pokerPracticeCounts, practiceBotLevel, readPokerPractice, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
 import type { PokerSnapshot } from './poker-presentation';
 import { useMediaQuery } from './useMediaQuery';
 import { usePokerPresentation } from './usePokerPresentation';
@@ -127,7 +127,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
     <dialog ref={dialog} className="ui-dialog poker-practice-settings" aria-label="牌桌选项" onClose={() => options.current?.focus({ preventScroll: true })}>
       <h2>牌桌选项</h2>
       <label>电脑玩家<select className="ui-input" value={settings.count} onChange={(event) => setSettings({ ...settings, count: Number(event.target.value) as PokerPracticeConfig['count'] })}>
-        {[1, 2, 3].map((count) => <option key={count} value={count}>{count} 位</option>)}
+        {pokerPracticeCounts.map((count) => <option key={count} value={count}>{count} 位</option>)}
       </select></label>
       <label>难度<select className="ui-input" value={settings.difficulty} onChange={(event) => setSettings({ ...settings, difficulty: event.target.value as PokerDifficulty })}>
         {Object.entries(pokerDifficultyNames).map(([difficulty, name]) => <option key={difficulty} value={difficulty}>{name}</option>)}

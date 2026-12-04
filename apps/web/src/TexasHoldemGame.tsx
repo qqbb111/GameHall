@@ -1,6 +1,6 @@
 import { ChevronDown, ClipboardList } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { TEXAS_HOLDEM_BIG_BLIND, TEXAS_HOLDEM_SMALL_BLIND, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
+import { pokerSeatDistance, TEXAS_HOLDEM_BIG_BLIND, TEXAS_HOLDEM_SMALL_BLIND, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
 import { useMediaQuery } from './useMediaQuery';
@@ -416,10 +416,19 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
 
   const opponents = state.players
     .filter((player) => player.seat !== mySeat)
-    .sort((left, right) => (left.seat - mySeat + 4) % 4 - (right.seat - mySeat + 4) % 4);
-  const positions = opponents.length === 1 ? ['north'] : opponents.length === 2 ? ['west', 'east'] : ['west', 'north', 'east'];
-  const seats = opponents.map((player, index) => ({ player, position: positions[index]! }));
-  if (me) seats.push({ player: me, position: 'south' });
+    .sort((left, right) => pokerSeatDistance(mySeat, left.seat) - pokerSeatDistance(mySeat, right.seat));
+  const positions = [
+    [],
+    ['north'],
+    ['west', 'east'],
+    ['west', 'north', 'east'],
+    ['west', 'north-west', 'north-east', 'east'],
+    ['west', 'north-west', 'north', 'north-east', 'east'],
+    ['south-west', 'west', 'north-west', 'north-east', 'east', 'south-east'],
+    ['south-west', 'west', 'north-west', 'north', 'north-east', 'east', 'south-east'],
+  ][opponents.length]!;
+  const seats = opponents.map((player, index) => ({ player, position: positions[index]!, index }));
+  if (me) seats.push({ player: me, position: 'south', index: opponents.length });
   const settlementTools = showSettlement || resultControls ? <>
     {showSettlement && <button type="button" className="poker-text-button poker-settlement-toggle" aria-label="结算明细"
       aria-haspopup="dialog" popoverTarget={settlementId}><ClipboardList size={16} aria-hidden="true" /><span>结算明细</span></button>}
@@ -464,7 +473,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>}
         </section>
       )}
-      <div className="poker-table-layout">
+      <div className="poker-table-layout" data-many-seats={opponents.length > 3 || undefined}>
         <div className="poker-felt" aria-hidden="true" />
         <div className="poker-board">
           <div className="poker-pot-tray" aria-label={paid ? '底池筹码已结算' : `当前底池 ${state.pot}`}>
@@ -482,7 +491,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>
         </div>
 
-        {seats.map(({ player, position }) => {
+        {seats.map(({ player, position, index }) => {
           const isMine = position === 'south';
           const isTurn = player.seat === state.turn;
           const member = members.find((item) => item.seat === player.seat);
@@ -518,7 +527,8 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>;
           return (
             <article className={`poker-seat seat-${position} ${isTurn ? 'is-turn' : ''} ${player.folded ? 'is-folded' : ''} ${eliminated ? 'is-eliminated' : ''} ${showingPayout && settlement?.winners.includes(player.seat) ? 'is-payout-target' : ''}`}
-              key={player.seat} aria-label={isMine ? '你的座位' : name} data-seat={player.seat}>
+              key={player.seat} aria-label={isMine ? '你的座位' : name} data-seat={player.seat}
+              style={{ '--poker-seat-row': Math.floor(index / 4) + 1, '--poker-seat-column': index % 4 + 1 } as CSSProperties}>
               {isMine ? <div className="poker-hero-holdings">{avatar}{cards}</div> : avatar}
               <div className="poker-seat-heading">
                 <div className="poker-seat-text"><strong title={name}>{name}</strong><b aria-label={`筹码 ${stack}`}>{numberFormat.format(stack)}</b></div>

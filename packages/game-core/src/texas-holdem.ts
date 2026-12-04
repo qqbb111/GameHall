@@ -1,6 +1,7 @@
 import { isExactObject, ruleError, type ApplyResult, type GameDefinition } from './types';
 
-export type PokerSeat = 0 | 1 | 2 | 3;
+export const TEXAS_HOLDEM_SEATS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+export type PokerSeat = typeof TEXAS_HOLDEM_SEATS[number];
 export type PokerSuit = 'S' | 'H' | 'D' | 'C';
 export type PokerCard = { id: number; suit: PokerSuit; rank: number };
 export type PokerPhase = 'preflop' | 'flop' | 'turn' | 'river' | 'hand-complete' | 'finished';
@@ -82,6 +83,20 @@ export type TexasHoldemInitialOptions = { seats: PokerSeat[]; dealerSeat?: Poker
 export const TEXAS_HOLDEM_STARTING_STACK = 1_000;
 export const TEXAS_HOLDEM_SMALL_BLIND = 10;
 export const TEXAS_HOLDEM_BIG_BLIND = 20;
+
+export function pokerSeatDistance(from: number, to: number): number {
+  const capacity = TEXAS_HOLDEM_SEATS.length;
+  return (to - from + capacity) % capacity;
+}
+
+export function splitPokerPot(pot: PokerPotResult, dealerSeat: PokerSeat): PokerPayout[] {
+  const ordered = [...pot.winners].sort((left, right) =>
+    pokerSeatDistance(dealerSeat, left) - pokerSeatDistance(dealerSeat, right));
+  if (ordered[0] === dealerSeat) ordered.push(ordered.shift()!);
+  const each = Math.floor(pot.amount / ordered.length);
+  const remainder = pot.amount % ordered.length;
+  return ordered.map((seat, index) => ({ seat, amount: each + Number(index < remainder) }));
+}
 
 const suits: PokerSuit[] = ['S', 'H', 'D', 'C'];
 const categories: Record<PokerHandCategory, string> = {
@@ -168,7 +183,12 @@ export function buildTexasHoldemPots(players: readonly Pick<PokerPlayer, 'seat' 
     const amount = (level - previous) * contributors;
     const eligibleSeats = players.filter((player) => !player.folded && player.totalCommitted >= level).map((player) => player.seat);
     if (amount > 0 && eligibleSeats.length > 0) {
-      pots.push({ amount, eligibleSeats });
+      const last = pots.at(-1);
+      if (last && last.eligibleSeats.length === eligibleSeats.length && last.eligibleSeats.every((seat, index) => seat === eligibleSeats[index])) {
+        last.amount += amount;
+      } else {
+        pots.push({ amount, eligibleSeats });
+      }
     } else if (amount > 0 && pots.length > 0) {
       // A contribution layer containing only folded players is dead money. It
       // belongs to the nearest lower pot instead of disappearing from play.
@@ -227,19 +247,13 @@ export function evaluatePokerHand(cards: readonly PokerCard[]): PokerHandValue {
   return best!;
 }
 
-function finishWithWinners(state: TexasHoldemState, winnersByPot: Array<{ pot: PokerPot; winners: PokerSeat[] }>, reason: 'showdown' | 'fold', hands: PokerShowdownHand[]): TexasHoldemState {
+function finishWithWinners(state: TexasHoldemState, potResults: PokerPotResult[], reason: 'showdown' | 'fold', hands: PokerShowdownHand[]): TexasHoldemState {
   const payouts = new Map<PokerSeat, number>();
-  const order = clockwiseSeats(state);
-  const potResults: PokerPotResult[] = winnersByPot.map(({ pot, winners }) => {
-    const each = Math.floor(pot.amount / winners.length);
-    let remainder = pot.amount - each * winners.length;
-    const orderedWinners = [...order.slice(1), order[0]!].filter((seat) => winners.includes(seat));
-    for (const seat of orderedWinners) {
-      payouts.set(seat, (payouts.get(seat) ?? 0) + each + (remainder > 0 ? 1 : 0));
-      if (remainder > 0) remainder -= 1;
+  for (const pot of potResults) {
+    for (const { seat, amount } of splitPokerPot(pot, state.dealerSeat)) {
+      if (amount > 0) payouts.set(seat, (payouts.get(seat) ?? 0) + amount);
     }
-    return { ...pot, winners };
-  });
+  }
   const nextPlayers = state.players.map((player) => {
     const stack = player.stack + (payouts.get(player.seat) ?? 0);
     return { ...player, stack, eliminated: stack === 0 };
@@ -268,21 +282,40 @@ function finishWithWinners(state: TexasHoldemState, winnersByPot: Array<{ pot: P
   return { ...state, players: nextPlayers, phase: 'hand-complete', turn: null, nextHandReadySeats: [], lastHandResult: handResult, result: null };
 }
 
+function returnUncalledWager(state: TexasHoldemState): TexasHoldemState {
+  const [highest, second] = [...state.players].sort((left, right) => right.totalCommitted - left.totalCommitted);
+  if (!highest || !second || highest.folded || highest.totalCommitted === second.totalCommitted) return state;
+  const excess = highest.totalCommitted - second.totalCommitted;
+  return {
+    ...state,
+    pot: state.pot - excess,
+    players: state.players.map((player) => player.seat !== highest.seat ? player : {
+      ...player,
+      totalCommitted: player.totalCommitted - excess,
+      streetCommitted: Math.max(0, player.streetCommitted - excess),
+      stack: player.stack + excess,
+      allIn: false,
+    }),
+  };
+}
+
 function finishByFold(state: TexasHoldemState): TexasHoldemState {
+  state = returnUncalledWager(state);
   const winner = remainingPlayers(state)[0];
   if (!winner) throw new Error('fold must leave one player');
-  const pots = buildTexasHoldemPots(state.players).map((pot) => ({ pot, winners: [winner.seat] }));
+  const pots = buildTexasHoldemPots(state.players).map((pot) => ({ ...pot, winners: [winner.seat] }));
   return finishWithWinners(state, pots, 'fold', []);
 }
 
 function finishByShowdown(state: TexasHoldemState): TexasHoldemState {
+  state = returnUncalledWager(state);
   const remaining = remainingPlayers(state);
   const values = new Map<PokerSeat, PokerHandValue>();
   for (const player of remaining) values.set(player.seat, evaluatePokerHand([...player.holeCards, ...state.communityCards]));
   const pots = buildTexasHoldemPots(state.players).map((pot) => {
     const eligible = pot.eligibleSeats.filter((seat) => values.has(seat));
     const best = eligible.map((seat) => values.get(seat)!).reduce((left, right) => comparePokerHands(left, right) >= 0 ? left : right);
-    return { pot, winners: eligible.filter((seat) => comparePokerHands(values.get(seat)!, best) === 0) };
+    return { ...pot, winners: eligible.filter((seat) => comparePokerHands(values.get(seat)!, best) === 0) };
   });
   return finishWithWinners(state, pots, 'showdown', [...values.entries()].map(([seat, value]) => ({ seat, value })));
 }
@@ -387,7 +420,8 @@ function beginHand(state: TexasHoldemState, dealerSeat: PokerSeat, rng: () => nu
 }
 
 export function createTexasHoldemState(options: TexasHoldemInitialOptions): TexasHoldemState {
-  if (options.seats.length < 2 || options.seats.length > 4 || new Set(options.seats).size !== options.seats.length) throw new Error('Texas Holdem requires 2 to 4 unique seats');
+  if (options.seats.length < 2 || options.seats.length > TEXAS_HOLDEM_SEATS.length || new Set(options.seats).size !== options.seats.length
+    || !options.seats.every((seat) => TEXAS_HOLDEM_SEATS.includes(seat))) throw new Error('Texas Holdem requires 2 to 8 unique seats');
   const seats = [...options.seats].sort((a, b) => a - b);
   const rng = options.rng ?? Math.random;
   const dealerSeat = options.dealerSeat ?? seats[Math.floor(Math.max(0, Math.min(0.999999999, rng())) * seats.length)]!;

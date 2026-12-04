@@ -1,7 +1,7 @@
 import { Bot, UserRound } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { pokerLevels, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
-import type { PokerLevel } from '@gamehall/game-core';
+import { TEXAS_HOLDEM_SEATS, type PokerLevel } from '@gamehall/game-core';
 import { GameArtwork } from './GameArtwork';
 import bowls from './assets/gomoku/stone-bowls.webp';
 import { pokerBotName, pokerDifficultyNames } from './poker-labels';
@@ -34,7 +34,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
     </div>
     {invite}
     <div className="waiting-seats" aria-label="房间成员">
-      {(multiplayer ? [0, 1, 2, 3] as const : [0, 1] as const).map(seat => {
+      {(poker ? TEXAS_HOLDEM_SEATS : multiplayer ? [0, 1, 2, 3] as const : [0, 1] as const).map(seat => {
         const member = room.members.find(item => item.seat === seat);
         const bot = room.botSeats?.find(item => item.seat === seat);
         const mine = room.mySeat === seat;

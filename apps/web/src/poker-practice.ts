@@ -1,21 +1,22 @@
-import { createTexasHoldemState, texasHoldemDefinition, type PokerCard, type PokerLevel, type PokerSeat, type TexasHoldemState } from '@gamehall/game-core';
+import { createTexasHoldemState, texasHoldemDefinition, TEXAS_HOLDEM_SEATS, type PokerCard, type PokerLevel, type PokerSeat, type TexasHoldemState } from '@gamehall/game-core';
 import type { PokerDifficulty } from './poker-labels';
 
 export const pokerPracticeKey = 'gamehall:texas-holdem:practice:v1';
 const pokerPracticeBackupKey = `${pokerPracticeKey}:backup`;
 const difficulties: PokerDifficulty[] = ['easy', 'normal', 'hard', 'mixed'];
 const possibleLevels: PokerLevel[] = ['easy', 'normal', 'hard'];
-export type PokerPracticeConfig = { count: 1 | 2 | 3; difficulty: PokerDifficulty; advice: boolean };
+export const pokerPracticeCounts = TEXAS_HOLDEM_SEATS.filter((seat): seat is Exclude<PokerSeat, 0> => seat !== 0);
+export type PokerPracticeConfig = { count: typeof pokerPracticeCounts[number]; difficulty: PokerDifficulty; advice: boolean };
 export type PokerPracticeMatch = { version: 1; revision: number; config: PokerPracticeConfig; state: TexasHoldemState };
 export const defaultPokerConfig: PokerPracticeConfig = { count: 3, difficulty: 'normal', advice: true };
 
 export function createPokerPractice(config: PokerPracticeConfig = defaultPokerConfig, rng?: () => number): PokerPracticeMatch {
-  const seats = ([0, 1, 2, 3] as const).slice(0, config.count + 1);
+  const seats = TEXAS_HOLDEM_SEATS.slice(0, config.count + 1);
   return { version: 1, revision: 1, config, state: createTexasHoldemState({ seats, dealerSeat: seats[Math.max(0, seats.length - 3)]!, ...(rng ? { rng } : {}) }) };
 }
 
 export function practiceBotLevel(difficulty: PokerDifficulty, seat: PokerSeat): PokerLevel {
-  return difficulty === 'mixed' ? possibleLevels[seat - 1] ?? 'normal' : difficulty;
+  return difficulty === 'mixed' ? possibleLevels[(seat - 1) % possibleLevels.length] ?? 'normal' : difficulty;
 }
 
 function validCard(card: PokerCard): boolean {
@@ -48,7 +49,7 @@ function parsePokerPractice(raw: string | null): PokerPracticeMatch | null {
   try {
     if (!raw) return null;
     const match = JSON.parse(raw) as PokerPracticeMatch;
-    if (match.version !== 1 || !Number.isSafeInteger(match.revision) || match.revision < 1 || ![1, 2, 3].includes(match.config.count)
+    if (match.version !== 1 || !Number.isSafeInteger(match.revision) || match.revision < 1 || !pokerPracticeCounts.includes(match.config.count)
       || !difficulties.includes(match.config.difficulty) || typeof match.config.advice !== 'boolean' || match.state.kind !== 'texas-holdem') return null;
     const state = texasHoldemDefinition.deserialize(JSON.stringify(match.state));
     const seated = state.players.map(({ seat }) => seat);

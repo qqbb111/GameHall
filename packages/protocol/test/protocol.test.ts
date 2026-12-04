@@ -4,8 +4,8 @@ import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema,
 describe('shared realtime protocol', () => {
   it('strictly bounds versioned poker settings and excludes caller-provided advice seats', () => {
     const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
-    for (const level of ['easy', 'normal', 'hard', null]) expect(setPokerBotSchema.safeParse({ ...base, seat: 3, level }).success).toBe(true);
-    expect(setPokerBotSchema.safeParse({ ...base, seat: 4, level: 'easy' }).success).toBe(false);
+    for (const level of ['easy', 'normal', 'hard', null]) expect(setPokerBotSchema.safeParse({ ...base, seat: 7, level }).success).toBe(true);
+    expect(setPokerBotSchema.safeParse({ ...base, seat: 8, level: 'easy' }).success).toBe(false);
     expect(setPokerBotSchema.safeParse({ ...base, seat: 2, level: 'mixed' }).success).toBe(false);
     expect(setPokerAdviceSchema.safeParse({ ...base, enabled: true }).success).toBe(true);
     expect(setPokerAdviceSchema.safeParse({ ...base, expectedVersion: -1, enabled: true }).success).toBe(false);
@@ -47,8 +47,8 @@ describe('shared realtime protocol', () => {
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'submit', expression: '1'.repeat(129) } }).success).toBe(false);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'place', row: 7, col: 7, nested: [[[[]]]] } }).success).toBe(false);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'raise', amount: 40 } }).success).toBe(true);
-    expect(gameActionSchema.safeParse({ ...base, action: { type: 'raise', amount: 4_000 } }).success).toBe(true);
-    expect(gameActionSchema.safeParse({ ...base, action: { type: 'raise', amount: 4_001 } }).success).toBe(false);
+    expect(gameActionSchema.safeParse({ ...base, action: { type: 'raise', amount: 8_000 } }).success).toBe(true);
+    expect(gameActionSchema.safeParse({ ...base, action: { type: 'raise', amount: 8_001 } }).success).toBe(false);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'allIn' } }).success).toBe(true);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'readyNextHand' } }).success).toBe(true);
     expect(gameActionSchema.safeParse({ ...base, action: { type: 'drop', col: 6 } }).success).toBe(true);

@@ -17,6 +17,7 @@ import {
   quoridorDefinition,
   splendorDefinition,
   texasHoldemDefinition,
+  TEXAS_HOLDEM_SEATS,
   applyTexasHoldemAction,
   observePokerTurn,
   fallbackPokerAction,
@@ -183,6 +184,11 @@ function serializeGameState(state: GameState): string {
   return twentyFourDefinition.serialize(state);
 }
 
+function roomCapacity(gameId: GameId): number {
+  if (gameId === 'texas-holdem') return TEXAS_HOLDEM_SEATS.length;
+  return gameId === 'splendor' ? 4 : 2;
+}
+
 function createInitialGame(gameId: GameId, nowMs: number, role?: Player, seats?: PlayerSeat[]): GameState {
   if (gameId === 'gomoku') return createGomokuRoomState(role ?? randomInt(2) as Player, nowMs);
   if (gameId === 'connect-four') return connectFourDefinition.initialize(role ?? randomInt(2) as Player);
@@ -194,7 +200,7 @@ function createInitialGame(gameId: GameId, nowMs: number, role?: Player, seats?:
     return splendorDefinition.initialize({ playerCount: splendorSeats.length as 2 | 3 | 4, seats: splendorSeats, rng: gameRandom });
   }
   if (gameId === 'texas-holdem') {
-    return texasHoldemDefinition.initialize({ seats: (seats ?? [0, 1]) as PokerSeat[], rng: gameRandom });
+    return texasHoldemDefinition.initialize({ seats: seats ?? [0, 1], rng: gameRandom });
   }
   const round = drawSolvableCards(gameRandom);
   return twentyFourDefinition.initialize({ cards: round.cards, canonicalSolution: round.solution, nowMs });
@@ -218,7 +224,10 @@ function viewForPlayer(state: GameState, player: PlayerSeat, nowMs: number, paus
   if (state.kind === 'reversi') return reversiDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
   if (state.kind === 'dots-and-boxes') return dotsAndBoxesDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
   if (state.kind === 'quoridor') return quoridorDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
-  if (state.kind === 'splendor') return splendorDefinition.viewFor(state, player, nowMs);
+  if (state.kind === 'splendor') {
+    if (player > 3) throw new Error('splendor room contains invalid seat');
+    return splendorDefinition.viewFor(state, player as SplendorSeat, nowMs);
+  }
   if (state.kind === 'texas-holdem') return texasHoldemDefinition.viewFor(state, player, nowMs);
   const view = twentyFourDefinition.viewFor(state, requireBinaryPlayer(player), nowMs);
   // A paused timed round publishes a synthetic deadline anchored to this
@@ -268,9 +277,10 @@ function validateAndAdvance(state: GameState, actor: PlayerSeat, input: unknown,
       : validation;
   }
   if (state.kind === 'splendor') {
+    if (actor > 3) return { ok: false, message: '璀璨宝石不支持此座位' };
     const validation = splendorDefinition.validateAction(input);
     return validation.ok
-      ? { ok: true, result: splendorDefinition.advance(state, actor, validation.action, nowMs) }
+      ? { ok: true, result: splendorDefinition.advance(state, actor as SplendorSeat, validation.action, nowMs) }
       : validation;
   }
   if (state.kind === 'texas-holdem') {
@@ -529,7 +539,7 @@ export class RoomService {
       if (!current || current.status !== 'waiting') return errorAck('room:join', command.commandId, 'ROOM_NOT_JOINABLE', '这个房间已经开局或结束');
       const members = this.getMembers(room.id);
       const bots = current.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : [];
-      const capacity = room.game_id === 'splendor' || room.game_id === 'texas-holdem' ? 4 : 2;
+      const capacity = roomCapacity(current.game_id);
       const occupiedSeats = new Set([...members, ...bots].map(({ seat }) => Number(seat)));
       const seat = Array.from({ length: capacity }, (_, index) => index).find((index) => !occupiedSeats.has(index));
       if (seat === undefined) return errorAck('room:join', command.commandId, 'ROOM_FULL', '房间已经坐满');
@@ -589,7 +599,7 @@ export class RoomService {
       const members = this.getMembers(room.id);
       const bots = room.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : [];
       const seats = [...members, ...bots].map(({ seat }) => seat);
-      if (seats.length < 2 || seats.length > 4 || !members.every((item) => this.isOnline(item.session_id) && (item.seat === room.host_seat || item.ready))) return errorAck('room:start', command.commandId, 'PLAYERS_NOT_READY', '至少两个座位，真人成员需在线并准备');
+      if (seats.length < 2 || seats.length > roomCapacity(room.game_id) || !members.every((item) => this.isOnline(item.session_id) && (item.seat === room.host_seat || item.ready))) return errorAck('room:start', command.commandId, 'PLAYERS_NOT_READY', '至少两个座位，真人成员需在线并准备');
       this.database.raw.prepare('UPDATE room_members SET ready=1 WHERE room_id=? AND seat=?').run(room.id, room.host_seat);
       const nowMs = Date.now();
       const state = createInitialGame(room.game_id, nowMs, undefined, seats);

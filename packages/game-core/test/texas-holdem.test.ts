@@ -5,15 +5,18 @@ import {
   buildTexasHoldemPots,
   createTexasHoldemState,
   evaluatePokerHand,
+  splitPokerPot,
+  TEXAS_HOLDEM_SEATS,
   texasHoldemDefinition,
   type PokerCard,
   type PokerPlayer,
+  type PokerSeat,
   type TexasHoldemState,
 } from '../src';
 
 const card = (id: number, suit: PokerCard['suit'], rank: number): PokerCard => ({ id, suit, rank });
 
-function step(state: TexasHoldemState, seat: 0 | 1 | 2 | 3, action: Parameters<typeof applyTexasHoldemAction>[2]): TexasHoldemState {
+function step(state: TexasHoldemState, seat: PokerSeat, action: Parameters<typeof applyTexasHoldemAction>[2]): TexasHoldemState {
   const result = applyTexasHoldemAction(state, seat, action);
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
   return result.state;
@@ -31,6 +34,35 @@ function checkAroundToShowdown(): TexasHoldemState {
 }
 
 describe('Texas Hold’em rules', () => {
+  it('deals and settles an eight-seat hand across wraparound with private views and conserved chips', () => {
+    let state = createTexasHoldemState({ seats: [...TEXAS_HOLDEM_SEATS], dealerSeat: 6, rng: () => .215 });
+    expect([state.smallBlindSeat, state.bigBlindSeat, state.turn]).toEqual([7, 0, 1]);
+    const view = texasHoldemDefinition.viewFor(state, 7, 0);
+    expect(view.players.filter(({ holeCards }) => holeCards !== null).map(({ seat }) => seat)).toEqual([7]);
+    const turns: PokerSeat[] = [];
+    while (state.turn !== null && turns.length < 40) {
+      const player = state.players.find(({ seat }) => seat === state.turn)!;
+      turns.push(player.seat);
+      state = step(state, player.seat, { type: player.streetCommitted < state.currentBet ? 'call' : 'check' });
+    }
+    expect(turns.slice(0, 8)).toEqual([1, 2, 3, 4, 5, 6, 7, 0]);
+    expect(turns).toHaveLength(32);
+    expect(state.lastHandResult?.hands).toHaveLength(8);
+    expect(state.players.reduce((sum, player) => sum + player.stack, 0)).toBe(8_000);
+    expect(texasHoldemDefinition.deserialize(texasHoldemDefinition.serialize(state))).toEqual(state);
+    expect(splitPokerPot({ amount: 17, eligibleSeats: [0, 6, 7], winners: [6, 0, 7] }, 6))
+      .toEqual([{ seat: 7, amount: 6 }, { seat: 0, amount: 6 }, { seat: 6, amount: 5 }]);
+  });
+
+  it('returns an unmatched shove separately before awarding a fold win', () => {
+    const original = createTexasHoldemState({ seats: [0, 7], dealerSeat: 0, rng: () => .2 });
+    const wager = step(original, 0, { type: 'allIn' });
+    const state = step(wager, 7, { type: 'fold' });
+    expect(wager.actionHistory.at(-1)?.added).toBe(990);
+    expect(state.players.map(({ totalCommitted }) => totalCommitted)).toEqual([20, 20]);
+    expect(state.lastHandResult?.payouts).toEqual([{ seat: 0, amount: 40 }]);
+    expect(state.players.map(({ stack }) => stack)).toEqual([1_020, 980]);
+  });
   it('creates a unique deck, deals private cards, and sets heads-up blinds/order', () => {
     const state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.25 });
     const ids = [...state.players.flatMap((player) => player.holeCards), ...state.deck].map((item) => item.id);

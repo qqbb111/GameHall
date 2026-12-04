@@ -1,5 +1,5 @@
 import {
-  buildTexasHoldemPots, comparePokerHands, createPokerDeck, evaluatePokerHand,
+  buildTexasHoldemPots, comparePokerHands, createPokerDeck, evaluatePokerHand, pokerSeatDistance,
   type PokerActionEvent, type PokerActionType, type PokerCard, type PokerSeat, type TexasHoldemAction, type TexasHoldemView,
 } from './texas-holdem';
 
@@ -38,7 +38,8 @@ export function observePokerTurn(view: TexasHoldemView): PokerObservation | null
   const contributors = view.players.map((item) => ({
     seat: item.seat, folded: item.folded, totalCommitted: item.totalCommitted + (item.seat === seat ? call : 0),
   }));
-  const order = [...opponents, seat].sort((left, right) => ((left - view.dealerSeat + 3) % 4) - ((right - view.dealerSeat + 3) % 4));
+  const order = [...opponents, seat].sort((left, right) =>
+    pokerSeatDistance(view.dealerSeat + 1, left) - pokerSeatDistance(view.dealerSeat + 1, right));
   return {
     seat, hole: player.holeCards, board: view.communityCards, opponents,
     pools: buildTexasHoldemPots(contributors).map((pool) => ({ weight: pool.amount, eligible: pool.eligibleSeats })),
