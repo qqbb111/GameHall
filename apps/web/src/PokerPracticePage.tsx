@@ -40,6 +40,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   }, [match]);
 
   useEffect(() => {
+    if (presentation.desktop && presentation.locked) return;
     const state = matchState;
     const revision = matchRevision;
     const actor = state.phase === 'hand-complete' ? state.players.find(({ seat, eliminated }) =>
@@ -60,7 +61,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       controller.abort();
     }, 600 + Math.floor(Math.random() * 401));
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [botDifficulty, evaluate, matchRevision, matchState]);
+  }, [botDifficulty, evaluate, matchRevision, matchState, presentation.desktop, presentation.locked]);
 
   const canRequest = match.config.advice && view.turn === 0;
   useEffect(() => {
@@ -91,6 +92,14 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
 
   const currentAdvice = advice && advice.revision === latest.version && advice.table === table && advice.retry === retry ? advice : undefined;
   const returnLabel = recoveredRoom ? '返回房间' : '返回大厅';
+  const optionsButton = <button ref={options} className="ui-button is-quiet" type="button" aria-label="牌桌选项" aria-haspopup="dialog"
+    onClick={() => { setSettings(match.config); dialog.current?.showModal(); }}><Ellipsis size={19} aria-hidden="true" /></button>;
+  const advicePanel = <>
+    {match.config.advice && <PokerAdvice key={`${table}:${latest.version}`}
+      canRequest={canRequest} failed={Boolean(currentAdvice && !currentAdvice.decision)} decision={presentation.locked ? undefined : currentAdvice?.decision}
+      toCall={view.players[0]?.toCall ?? 0} onRetry={() => retryAdvice((attempt) => attempt + 1)} />}
+    {storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
+  </>;
   return <div className="room-shell friend-room poker-room poker-practice" data-compact={narrow || undefined} data-mobile={narrow || undefined} data-desktop-chat-closed="true">
     <header className="room-topbar friend-room-topbar">
       <div className="room-topbar-left">
@@ -101,25 +110,21 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       <div className="room-utilities">
         <GameGuide gameId="texas-holdem" practice />
         <ThemeToggle />
+        {presentation.desktop && optionsButton}
         <button className="ui-button is-quiet poker-practice-back" type="button" onClick={onExit}><ArrowLeft size={17} aria-hidden="true" />{returnLabel}</button>
       </div>
     </header>
     <main className="room-layout">
       <section className="room-main">
-        <div className="poker-room-heading">
-          <div className="poker-practice-heading"><h1 tabIndex={-1}>德州扑克</h1>
-            <button ref={options} className="ui-button is-quiet" type="button" aria-label="牌桌选项" aria-haspopup="dialog"
-              onClick={() => { setSettings(match.config); dialog.current?.showModal(); }}><Ellipsis size={19} aria-hidden="true" /></button>
-          </div>
-          {match.config.advice && <PokerAdvice key={`${table}:${latest.version}`}
-            canRequest={canRequest} failed={Boolean(currentAdvice && !currentAdvice.decision)} decision={presentation.locked ? undefined : currentAdvice?.decision}
-            toCall={view.players[0]?.toCall ?? 0} onRetry={() => retryAdvice((attempt) => attempt + 1)} />}
-          {storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
-        </div>
+        {!presentation.desktop && <div className="poker-room-heading">
+          <div className="poker-practice-heading"><h1 tabIndex={-1}>德州扑克</h1>{optionsButton}</div>
+          {advicePanel}
+        </div>}
         <div className="game-stage">
           <TexasHoldemGame key={table} state={presentation.frame?.view ?? view} snapshotVersion={presentation.frame?.version ?? latest.version}
             mySeat={0} active={!presentation.locked} botSeats={view.players.filter(({ seat }) => seat !== 0)}
             onAction={(action) => submit(action as TexasHoldemAction)} sequencePresentation={presentation.frame ?? presentation.stable}
+            title={presentation.desktop ? <h1 tabIndex={-1}>德州扑克</h1> : undefined} handTools={presentation.desktop ? advicePanel : undefined}
             resultControls={view.phase === 'finished' && !presentation.locked ? <button className="ui-button is-primary" type="button" onClick={() => start(match.config)}>再开一局</button> : undefined} />
         </div>
       </section>

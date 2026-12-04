@@ -609,6 +609,10 @@ export function RoomPage({ client }: { client: GameHallClient }) {
   const mobileResign = mobileMatch && confirmAction === 'resign';
   const tableClass = waiting ? '' : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
+  const pokerAdvice = pokerMatch && room.pokerAdviceEnabled && <PokerAdvice key={`${room.roomId}:${pokerLatest?.version}`}
+    decision={!pokerPresentation.locked && adviceResult.request === adviceRequest ? adviceResult.decision : undefined}
+    toCall={pokerLatest?.view.players.find(({ seat }) => seat === room.mySeat)?.toCall ?? 0} canRequest={canPokerAdvice}
+    failed={Boolean(adviceRequest && adviceResult.request === adviceRequest && !adviceResult.decision)} onRetry={() => setAdviceAttempt((current) => current + 1)} />;
 
   return (
     <div className={`room-shell friend-room room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${tableClass}`}
@@ -685,11 +689,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 <RoomActionLabel active={Boolean(me?.ready)} idleText="准备" activeText="取消准备" />
               </button>} />}
 
-          {pokerMatch && <div className="poker-room-heading">{heading}
-            {room.pokerAdviceEnabled && <PokerAdvice key={`${room.roomId}:${pokerLatest?.version}`} decision={!pokerPresentation.locked && adviceResult.request === adviceRequest ? adviceResult.decision : undefined}
-              toCall={pokerLatest?.view.players.find(({ seat }) => seat === room.mySeat)?.toCall ?? 0} canRequest={canPokerAdvice}
-              failed={Boolean(adviceRequest && adviceResult.request === adviceRequest && !adviceResult.decision)} onRetry={() => setAdviceAttempt((current) => current + 1)} />}
-          </div>}
+          {pokerMatch && !pokerPresentation.desktop && <div className="poker-room-heading">{heading}{pokerAdvice}</div>}
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
               {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
@@ -740,6 +740,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={pokerPresentation.frame?.version ?? game.version} state={pokerPresentation.frame?.view ?? game.view as TexasHoldemView} mySeat={room.mySeat}
                 active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
                 sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
+                title={pokerPresentation.desktop ? <h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1> : undefined}
+                handTools={pokerPresentation.desktop ? pokerAdvice : undefined}
                 resultControls={result ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>
                   <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>{resultAction}

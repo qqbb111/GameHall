@@ -15,6 +15,7 @@ import './room-message-preview.css';
 import './practice.css';
 import './solo-gomoku.css';
 import './motion.css';
+import './poker-desktop.css';
 
 const root = document.getElementById('root');
 

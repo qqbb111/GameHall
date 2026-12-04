@@ -59,7 +59,7 @@ const soloModes = [
   { id: 'reversi', title: '黑白棋电脑练习', name: '黑白棋', detail: '不限时', quick: true, strategy: true, keywords: '黑白棋 电脑 AI' },
   { id: 'dots-and-boxes', title: '点格棋电脑练习', name: '点格棋', detail: '不限时', quick: true, strategy: true, keywords: '点格棋 电脑 AI' },
   { id: 'gomoku', title: '五子棋电脑练习', name: '五子棋', detail: '不限时', quick: true, strategy: true, keywords: '五子棋 电脑 AI' },
-  { id: 'texas-holdem', title: '德州扑克电脑练习', name: '德州扑克', detail: '1–3 位电脑玩家', quick: false, strategy: true, keywords: '德州扑克 德州 电脑 AI 筹码' },
+  { id: 'texas-holdem', title: '德州扑克电脑练习', name: '德州扑克', detail: '1–7 位电脑玩家', quick: false, strategy: true, keywords: '德州扑克 德州 电脑 AI 筹码' },
   { id: 'connect-four-puzzles', title: '四子连线残局闯关', name: '四子连线残局', detail: '9 关', quick: false, strategy: true, keywords: '四子连线 残局 闯关' },
   { id: 'twenty-four', title: '24 点单人练习', name: '24 点', detail: '10 题练习 / 60 秒挑战', quick: true, strategy: false, keywords: '24点 24 点 算式 练习' },
   { id: 'sokoban', title: '推箱子十关解谜', name: '推箱子', detail: '10 关', quick: false, strategy: true, keywords: '推箱子 箱子 解谜 益智 sokoban' },

@@ -415,6 +415,7 @@ describe('HomePage', () => {
     expect(within(solo).getByRole('button', { name: '进入五子棋电脑练习' })).toBeEnabled();
     expect(within(solo).getByRole('button', { name: '进入连灯解谜十二关' })).toBeEnabled();
     expect(within(solo).getByRole('button', { name: '进入德州扑克电脑练习' })).toBeEnabled();
+    expect(within(solo).getByText('单人 · 1–7 位电脑玩家')).toBeVisible();
   });
 
   it('好友快捷入口清除单人筛选和搜索并聚焦好友对局标题', async () => {
@@ -460,7 +461,8 @@ describe('HomePage', () => {
       expect(surface.style.getPropertyValue('--tilt-y')).toBe('');
     });
     expect(container.querySelector('.featured-spark')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/2–4 人 ·/)).toHaveLength(2);
+    expect(screen.getByText(/2–4 人 ·/)).toBeVisible();
+    expect(screen.getByText(/2–8 人 ·/)).toBeVisible();
   });
 
   it('24 点卡片离线仍可进入单人练习，无需昵称或房间连接', () => {

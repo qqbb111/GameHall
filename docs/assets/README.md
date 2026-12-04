@@ -11,3 +11,4 @@
 - [52 张标准牌面及蓝色牌背](../../apps/web/src/assets/holdem/cards)来自 [Public-Domain-and-CC0-Playing-Cards](https://github.com/AustinGabriel/Public-Domain-and-CC0-Playing-Cards/tree/3765067c32fcef42a30e87022332db729658e7cd/svg%20cards) 的固定版本 `3765067c32fcef42a30e87022332db729658e7cd`，使用 [CC0 1.0](../../apps/web/src/assets/holdem/CC0-LICENSE.txt)。各 SVG 只将首个圆角纸底路径的填色从 `white` 改为 `#e5ddcb`，以 230 × 322 像素栅格化并导出 WebP。花色、角标、人像和牌背印刷纹样沿用上游。
 - [筹码图集](../../apps/web/src/assets/holdem/chips-atlas.webp)使用经预览确认的 ImageGen 透明材质图，四种颜色由牌桌映射为 1、5、25、100。面额和枚数由 UI 根据实际金额叠加。
 - [桌布纹理](../../apps/web/src/assets/holdem/felt-grain.png)是 124 × 124 像素的程序生成灰度颗粒。底色、桌边与缝线由 CSS 绘制。
+- [电脑头像](../../apps/web/src/assets/holdem/avatars.webp)沿用八座牌桌预览的 ImageGen 水彩图集。4 × 4 网格的前两行用于电脑座位。
