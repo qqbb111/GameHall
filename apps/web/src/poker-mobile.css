@@ -337,6 +337,17 @@
 [data-mobile-table] .poker-wager-selected { justify-self: start; flex-direction: row; }
 [data-mobile-table] .poker-wager-selected .poker-chip-piles { --chip-unit: 14px; }
 
+@media (orientation: portrait) and (max-height: 760px) {
+  [data-mobile-table] { position: relative; }
+  [data-mobile-table] .poker-actions:not([data-keyboard-open]) { position: static; }
+  [data-mobile-table] .poker-actions:not([data-keyboard-open]) .poker-wager-inline {
+    /* Open over the upper seats when the space between the board and hero is too short. */
+    inset: clamp(42px, 10dvh, 76px) max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left));
+    max-width: 640px;
+    margin-inline: auto;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   [data-mobile-table] {
     grid-template: 28px minmax(180px, 1fr) / minmax(0, 1fr) clamp(150px, 27vw, 224px);
