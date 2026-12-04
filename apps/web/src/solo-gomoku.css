@@ -81,7 +81,7 @@
 .practice-table-rail .practice-opening-heading h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .025em; }
 .practice-opening-heading [role='status'] { color: var(--muted); font-size: 13px; }
 .practice-preferences fieldset { position: relative; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.practice-color-pair, .practice-difficulty-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.practice-color-pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .practice-preferences label { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; cursor: pointer; user-select: none; }
 .practice-preferences label:hover { background: var(--hover-wash); }
 .practice-preferences input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -105,12 +105,13 @@
   color: var(--muted); font-size: 13px; line-height: 18px;
 }
 .practice-difficulty legend::before, .practice-difficulty legend::after { content: ''; width: 24px; height: 1px; background: var(--line); }
+.practice-difficulty-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto minmax(36px, auto); }
 .practice-difficulty-options label { color: var(--muted); }
 .practice-level-name { position: relative; }
 .practice-level-name svg { position: absolute; top: 50%; inset-inline-end: calc(100% + 5px); transform: translateY(-50%); visibility: hidden; }
 .practice-difficulty-options label:has(:checked) { color: var(--ink); font-weight: 650; }
 .practice-difficulty-options input:checked + .practice-level-name svg { visibility: visible; color: var(--turn-ink); }
-.practice-model-note { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: end; }
+.practice-model-note { grid-area: 2 / 3; color: var(--muted); font-size: 12px; line-height: 18px; text-align: center; }
 .practice-settings-footer { margin-top: 12px; }
 .practice-settings-footer > button { width: 100%; min-height: 44px; }
 .practice-settings-footer > button:not(.is-primary) { color: var(--ink); border-color: var(--line); background: transparent; font-weight: 550; }

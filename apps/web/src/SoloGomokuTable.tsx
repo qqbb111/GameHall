@@ -30,11 +30,11 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
       <div className="practice-difficulty-options">
         {(['easy', 'thoughtful', 'hell'] as const).map(level => <label key={level}>
           <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)}
-            aria-describedby={level === 'hell' ? modelNote : undefined} />
+            aria-describedby={level === 'hell' && difficulty === 'hell' ? modelNote : undefined} />
           <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{difficultyNames[level]}</span>
         </label>)}
+        {difficulty === 'hell' && <small id={modelNote} className="practice-model-note">首次下载<br /> 约 10 MB 模型</small>}
       </div>
-      <small id={modelNote} className="practice-model-note">地狱难度首次需下载约 10 MB 模型</small>
     </fieldset>
   </>;
 }
