@@ -357,9 +357,11 @@ describe('local computer practice', () => {
     render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} session={{ socketProof: 'A'.repeat(43) }} />);
     expect(await screen.findByText('已恢复上次练习')).toBeVisible();
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
-    expect(FakeWorker.instances).toHaveLength(1);
-    expect(FakeWorker.instances[0]!.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
-    expect(FakeWorker.instances[0]!.evaluation?.purpose).toBe('evaluate');
+    await waitFor(() => {
+      expect(FakeWorker.instances).toHaveLength(1);
+      expect(FakeWorker.instances[0]!.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
+      expect(FakeWorker.instances[0]!.evaluation?.purpose).toBe('evaluate');
+    });
     expect(fetchOdds).not.toHaveBeenCalled();
   });
 
