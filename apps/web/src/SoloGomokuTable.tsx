@@ -33,7 +33,7 @@ export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficu
             aria-describedby={level === 'hell' && difficulty === 'hell' ? modelNote : undefined} />
           <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{difficultyNames[level]}</span>
         </label>)}
-        {difficulty === 'hell' && <small id={modelNote} className="practice-model-note">首次下载<br /> 约 10 MB 模型</small>}
+        {difficulty === 'hell' && <small id={modelNote} className="practice-model-note">首次加载<br /> 约 10 MB</small>}
       </div>
     </fieldset>
   </>;
