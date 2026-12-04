@@ -4,14 +4,14 @@ import { pokerSeatDistance, TEXAS_HOLDEM_BIG_BLIND, TEXAS_HOLDEM_SMALL_BLIND, ty
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
 import { useMediaQuery } from './useMediaQuery';
-import { pokerDesktopQuery, type ChipTransfer, type TablePresentation } from './poker-presentation';
+import { pokerDesktopQuery, pokerPortraitQuery, pokerShortLandscapeQuery, type ChipTransfer, type TablePresentation } from './poker-presentation';
 import { adjustWager, wagerAction, wagerLimits } from './poker-wager';
 import { createPortal } from 'react-dom';
 import { PokerChipButton, type ChipPoint } from './PokerChipButton';
 import { pokerBotName } from './poker-labels';
 import { chipKeyframes, chipPath } from './poker-chip-path';
 import { movePokerDealer } from './poker-dealer-motion';
-import { describePokerHand, pokerChipPiles, pokerChipValues as chipValues, pokerPotLabel, tablePayouts, type PokerChipPile } from './poker-desktop-presentation';
+import { describePokerHand, pokerChipPiles, pokerChipValues as chipValues, pokerPotLabel, tablePayouts, type PokerChipPile } from './poker-chip-presentation';
 import { PokerSeatBalance } from './PokerSeatBalance';
 
 type ActionHandler = (action: GameActionCommand['action']) => Promise<unknown>;
@@ -99,7 +99,7 @@ function chipTransfers(previous: TexasHoldemView, current: TexasHoldemView): Chi
   });
 }
 
-type WagerOrigin = { point: DOMRect; revision: number; seat: number; expanded: boolean };
+type WagerOrigin = { point: DOMRect; revision: number; seat: number; layout: string };
 
 function PokerChipMotion({ transfers, wagerOrigin }: { transfers: ChipTransfer[]; wagerOrigin?: WagerOrigin | undefined }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -137,8 +137,8 @@ function PokerChipMotion({ transfers, wagerOrigin }: { transfers: ChipTransfer[]
   </div>;
 }
 
-function DesktopChipMotion({ transfers, wagerOrigin, landingPiles }: {
-  transfers: ChipTransfer[]; wagerOrigin?: WagerOrigin | undefined; landingPiles?: PokerChipPile[] | undefined;
+function TableChipMotion({ transfers, wagerOrigin, landingPiles, desktop }: {
+  transfers: ChipTransfer[]; wagerOrigin?: WagerOrigin | undefined; landingPiles?: PokerChipPile[] | undefined; desktop: boolean;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const pieces = useMemo(() => transfers.flatMap((transfer) => {
@@ -173,12 +173,13 @@ function DesktopChipMotion({ transfers, wagerOrigin, landingPiles }: {
       const pending = !payout && !toPot && !refund && wagerOrigin?.seat === seat ? wagerOrigin.point : undefined;
       const start = local(pending ?? from.getBoundingClientRect());
       const end = local(to.getBoundingClientRect());
-      const glide = chipKeyframes(chipPath(start, end, cards, 17), pending ? .9 : .8);
-      const frames = payout ? [
+      const route = chipPath(start, end, cards, desktop ? 17 : 11);
+      const glide = chipKeyframes(route, pending ? .9 : .8);
+      const frames = payout && desktop ? [
         { offset: 0, opacity: 1, transform: `translate(${start.x}px,${start.y}px) translate(-50%,-50%) scale(.75)` },
         { offset: .48, opacity: 1, transform: `translate(${(start.x + end.x) / 2 + index * 3}px,${Math.max(10, (start.y + end.y) / 2 - 54)}px) translate(-50%,-50%) scale(1.1) rotate(${(index % 5 - 2) * 9}deg)` },
         { offset: 1, opacity: 0, transform: `translate(${end.x}px,${end.y}px) translate(-50%,-50%) scale(.71)` },
-      ] : glide;
+      ] : payout ? glide.map((frame) => frame.offset === 1 ? { ...frame, opacity: 0 } : frame) : glide;
       return [node.animate(frames, {
         duration: arrival - delay, delay, easing: 'cubic-bezier(.24,.65,.36,1)',
         fill: payout ? 'none' : 'forwards',
@@ -190,9 +191,9 @@ function DesktopChipMotion({ transfers, wagerOrigin, landingPiles }: {
       window.removeEventListener('resize', cancel);
       cancel();
     };
-  }, [landingPiles, pieces, wagerOrigin]);
+  }, [desktop, landingPiles, pieces, wagerOrigin]);
 
-  return <div className="poker-desktop-chip-motion" ref={layer} aria-hidden="true">
+  return <div className="poker-table-chip-motion" ref={layer} aria-hidden="true">
     {pieces.map(({ value, count, seat, payout, refund }, index) => <span key={index} data-flight-seat={seat}
       data-flight-amount={value * count} data-flight-kind={payout ? 'payout' : refund ? 'refund' : 'bet'}>
       <ChipPiles amount={value * count} piles={[{ value, count }]} />
@@ -230,14 +231,15 @@ function WagerChipMotion({ drag, flight, onLanded }: {
   </div>, document.body);
 }
 
-function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onAction, onWager, outgoing, settlementTools }: {
+function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onAction, onWager, settlementTools }: {
   player: PokerPlayerView | undefined; pot: number; scope: string; canAct: boolean; desktop: boolean; stageLabel: string;
-  onAction: ActionHandler; onWager: (action: GameActionCommand['action'], point: DOMRect | undefined, expanded: boolean) => void;
-  outgoing?: WagerOrigin | undefined; settlementTools?: ReactNode;
+  onAction: ActionHandler; onWager: (action: GameActionCommand['action'], point: DOMRect | undefined) => void;
+  settlementTools?: ReactNode;
 }) {
   const id = useId();
   const narrow = useMediaQuery('(width < 960px)');
-  const compact = !desktop && narrow;
+  const shortLandscape = useMediaQuery(pokerShortLandscapeQuery);
+  const compact = !desktop && (narrow || shortLandscape);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [openScope, setOpenScope] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ scope: string; text: string } | null>(null);
@@ -247,6 +249,8 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
   const bankRow = useRef<HTMLDivElement>(null);
   const sliderStart = useRef<{ scope: string; total: number } | undefined>(undefined);
   const wagerToggle = useRef<HTMLButtonElement>(null);
+  const actionsPanel = useRef<HTMLDivElement>(null);
+  const wagerInput = useRef<HTMLInputElement>(null);
   const flightId = useRef(0);
   const actions = player?.availableActions ?? [];
   const canCall = actions.includes('call');
@@ -281,7 +285,42 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
     setDraft({ scope, text: editAmount.current });
     flyDraft(next - base, point, bank);
   };
-  const editorOpen = !compact || canWager && openScope === scope || Boolean(outgoing?.expanded);
+  const editorOpen = !compact || canWager && openScope === scope;
+  useEffect(() => {
+    const panel = actionsPanel.current;
+    const input = wagerInput.current;
+    const viewport = window.visualViewport;
+    if (!compact || !editorOpen || !panel || !input || !viewport) return;
+    const update = () => {
+      const covered = window.innerHeight - viewport.height;
+      if (document.activeElement !== input || viewport.scale > 1.01 || covered < 80) {
+        panel.removeAttribute('data-keyboard-open');
+        panel.style.removeProperty('--poker-keyboard-lift');
+        return;
+      }
+      panel.setAttribute('data-keyboard-open', '');
+      const bottom = panel.offsetParent?.getBoundingClientRect().top ?? 0;
+      const dockBottom = bottom + panel.offsetTop + panel.offsetHeight;
+      const lift = Math.max(0, dockBottom - viewport.offsetTop - viewport.height + 4);
+      panel.style.setProperty('--poker-keyboard-lift', `${lift}px`);
+    };
+    const blur = () => {
+      // Preserve the touch target until the keyboard finishes closing.
+      if (window.innerHeight - viewport.height < 80) update();
+    };
+    input.addEventListener('focus', update);
+    input.addEventListener('blur', blur);
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      input.removeEventListener('focus', update);
+      input.removeEventListener('blur', blur);
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      panel.removeAttribute('data-keyboard-open');
+      panel.style.removeProperty('--poker-keyboard-lift');
+    };
+  }, [compact, editorOpen]);
   const pile = <span ref={pending} className="poker-wager-pile" data-pending-wager={addition}>
     <ChipPiles amount={addition} onRemove={desktop && canWager ? (value, rect) => {
       const bank = bankRow.current?.querySelector<HTMLButtonElement>(`[aria-label="添加 ${value} 筹码"]`);
@@ -293,7 +332,13 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
   </span>;
   const selection = <span className="poker-wager-selected">{pile}<span>待投 <b>{(desktop ? canWager : action) ? numberFormat.format(addition) : '—'}</b></span></span>;
 
-  return <div className="poker-actions" aria-label="德州扑克操作">
+  return <div ref={actionsPanel} className="poker-actions" aria-label="德州扑克操作" onKeyDown={(event) => {
+    if (!compact || !editorOpen || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpenScope(null);
+    wagerToggle.current?.focus({ preventScroll: true });
+  }}>
     <div className="poker-action-intro">
       <p className="poker-action-status" aria-live="polite">{canAct ? <>
         <span className="sr-only">{stageLabel}，</span>
@@ -309,13 +354,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
         </>}
       </div>
     </div>
-    {editorOpen && <div id={id} className="poker-wager-inline" role="group" aria-label={`${label}目标`} onKeyDown={(event) => {
-      if (!compact || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setOpenScope(null);
-      wagerToggle.current?.focus({ preventScroll: true });
-    }}>
+    {editorOpen && <div id={id} className="poker-wager-inline" role="group" aria-label={`${label}目标`}>
       <div ref={bankRow} className="poker-wager-chips" role="group" aria-label="面额筹码">
         {[...chipValues].reverse().map(chip => <PokerChipButton key={`${scope}:${chip}`} amount={chip} disabled={desktop ? !canWager || committed === max : !kind || min === max}
           onAdjust={adjust} onDrag={(amount, point) => {
@@ -345,7 +384,10 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
       </div> : selection}
       <label className="poker-wager-target" htmlFor={`${id}-amount`}>
         {kind === 'bet' ? '下注' : '加注至'}
-        <input id={`${id}-amount`} className="ui-input" type="text" inputMode="numeric"
+        <input ref={wagerInput} id={`${id}-amount`} className="ui-input" type="text" inputMode="numeric" enterKeyHint={compact ? 'done' : undefined}
+          onKeyDown={(event) => {
+            if (compact && event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+          }}
           disabled={!canWager} value={canWager ? value : '—'} aria-invalid={canWager && value !== String(committed) && !action}
           title={canWager ? `可选 ${min} 至 ${max}` : undefined} onChange={event => setDraft({ scope, text: event.target.value })} />
       </label>
@@ -360,7 +402,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
       <button type="button" className="ui-button" disabled={!canAct || (!canCall && !actions.includes('check'))}
         onClick={() => void onAction({ type: canCall ? 'call' : 'check' })}>{canCall ? <>跟注 <b>{numberFormat.format(toCall)}</b></> : '过牌'}</button>
       <button type="button" className="ui-button is-primary" disabled={!action}
-        onClick={() => { if (action) onWager(action, pending.current?.getBoundingClientRect(), compact && editorOpen); }}>
+        onClick={() => { if (action) onWager(action, pending.current?.getBoundingClientRect()); }}>
         {action ? <>{action.type === 'allIn' ? '确认全下' : kind === 'bet' ? '下注' : '加注至'} <b>{numberFormat.format(amount)}</b></> : label}
       </button>
     </div>
@@ -383,6 +425,9 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const [wagerOrigin, setWagerOrigin] = useState<WagerOrigin>();
   const [selectedPayout, setSelectedPayout] = useState<{ hand: number; index: number }>();
   const desktop = useMediaQuery(pokerDesktopQuery);
+  const portrait = useMediaQuery(pokerPortraitQuery);
+  const shortLandscape = useMediaQuery(pokerShortLandscapeQuery);
+  const layout = desktop ? 'desktop' : portrait ? 'portrait' : shortLandscape ? 'short-landscape' : 'landscape';
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const me = state.players.find((player) => player.seat === mySeat);
   const communityCount = state.communityCards.length;
@@ -520,15 +565,16 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const revealShowdown = hasSequence ? state.phase === 'hand-complete' || state.phase === 'finished' : showdownVisible;
   const communityShown = hasSequence ? state.communityCards.length : displayedCommunityCount;
   const showingPayout = hasSequence ? sequencePresentation.stage === 'payout' : payoutActive;
-  const desktopDetails = desktop ? sequencePresentation?.desktop : undefined;
-  const groups = desktop && settlement ? tablePayouts(state) : [];
-  const focused = desktopDetails?.awaitingPayout ? desktopDetails.focus
+  const detailed = hasSequence || desktop;
+  const details = sequencePresentation?.details;
+  const groups = detailed && settlement ? tablePayouts(state) : [];
+  const focused = details?.awaitingPayout ? details.focus
     : selectedPayout?.hand === state.handNumber ? selectedPayout.index : groups.length ? groups.length - 1 : undefined;
   const group = focused === undefined ? undefined : groups[focused];
   const focusedHand = group ? settlement?.hands.find(({ seat }) => seat === group.seat) : undefined;
   const handDescription = focusedHand ? describePokerHand(focusedHand.value) : undefined;
   const winningCardIds = new Set((!presentationLocked || hasSequence) && revealShowdown
-    ? (desktop ? focusedHand ? [focusedHand] : [] : settlement?.hands ?? []).flatMap((hand) => hand.value.bestFive.map((card) => card.id)) : []);
+    ? (detailed ? focusedHand ? [focusedHand] : [] : settlement?.hands ?? []).flatMap((hand) => hand.value.bestFive.map((card) => card.id)) : []);
   const readyCount = state.players.filter((player) => !player.eliminated && player.readyForNextHand).length;
   const liveCount = state.players.filter((player) => !player.eliminated).length;
   const showSettlement = Boolean(settlement && ['hand-complete', 'finished'].includes(state.phase) && !presentationLocked && revealShowdown);
@@ -537,14 +583,14 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const concealShowdownOutcome = Boolean(settlement?.reason === 'showdown' && presentationLocked);
   const settled = state.phase === 'hand-complete' || state.phase === 'finished';
   const paid = settled && (!presentationLocked || (!hasSequence && payoutActive));
-  const collected = desktopDetails?.collected ?? (paid ? 0 : settled ? state.pot : state.pot - state.players.reduce((sum, player) => sum + player.streetCommitted, 0));
-  const shownPot = desktop ? collected : state.pot;
+  const collected = details?.collected ?? (paid ? 0 : settled ? state.pot : state.pot - state.players.reduce((sum, player) => sum + player.streetCommitted, 0));
+  const shownPot = detailed ? collected : state.pot;
   const stageLabel = sequencePresentation?.label ?? (presentationLocked
     ? `${runoutActive ? 'ALL-IN · ' : ''}${presentationStage === 'payout' ? '筹码结算中' : presentationStage === 'showdown' ? '摊牌揭晓' : `${pokerStreetLabel(presentationStreet ?? pokerStreetForCount(Math.max(3, displayedCommunityCount + 1)))}发牌中`}`
     : state.phase === 'hand-complete' ? onlineGameHeading(false, '', availability, actionPending, '本手结算')
       : onlineGameHeading(state.phase === 'finished', '整局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : botSeats.some(({ seat }) => seat === state.turn) ? '电脑思考中' : '等待好友行动'));
   const outgoing = sequencePresentation?.stage === 'action' && sequencePresentation.transfers
-    && wagerOrigin?.revision === snapshotVersion ? wagerOrigin : undefined;
+    && wagerOrigin?.layout === layout && wagerOrigin.revision === snapshotVersion ? wagerOrigin : undefined;
 
   const opponents = state.players
     .filter((player) => player.seat !== mySeat)
@@ -559,15 +605,15 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
     ['south-west', 'west', 'north-west', 'north-east', 'east', 'south-east'],
     ['south-west', 'west', 'north-west', 'north', 'north-east', 'east', 'south-east'],
   ][opponents.length]!;
-  const seats = opponents.map((player, index) => ({ player, position: positions[index]!, index }));
-  if (me) seats.push({ player: me, position: 'south', index: opponents.length });
+  const seats = opponents.map((player, index) => ({ player, position: positions[index]! }));
+  if (me) seats.push({ player: me, position: 'south' });
   const clockwiseOrder = state.players.map(({ seat }) => seat).join(',');
-  const previousDealer = desktopDetails?.previousDealer;
+  const previousDealer = details?.previousDealer;
   useLayoutEffect(() => {
     const node = table.current;
     if (!node || availability || reducedMotion || previousDealer === undefined) return;
     return movePokerDealer(node, previousDealer, state.dealerSeat, clockwiseOrder.split(',').map(Number));
-  }, [availability, clockwiseOrder, previousDealer, reducedMotion, state.dealerSeat, state.handNumber]);
+  }, [availability, clockwiseOrder, layout, previousDealer, reducedMotion, state.dealerSeat, state.handNumber]);
   const settlementTools = showSettlement || resultControls ? <>
     {showSettlement && <button type="button" className="poker-text-button poker-settlement-toggle" aria-label="结算明细"
       aria-haspopup="dialog" popoverTarget={settlementId}><ClipboardList size={16} aria-hidden="true" /><span>结算明细</span></button>}
@@ -580,7 +626,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   </> : undefined;
 
   return (
-    <section className="texas-holdem-surface" aria-label="德州扑克牌桌" data-desktop-table={desktop || undefined} data-presentation-stage={sequencePresentation?.stage}>
+    <section className="texas-holdem-surface" aria-label="德州扑克牌桌" data-desktop-table={desktop || undefined} data-mobile-table={!desktop || undefined} data-presentation-stage={sequencePresentation?.stage}>
       <div className="poker-hand-meta">
         <span className="poker-street"><i aria-hidden="true" /><strong>{pokerPhaseLabels[state.phase]}</strong><span>第 <b>{state.handNumber}</b> 手</span></span>
         {title}
@@ -613,24 +659,24 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>}
         </section>
       )}
-      <div className="poker-table-layout" ref={table} data-many-seats={opponents.length > 3 || undefined}>
+      <div className="poker-table-layout" ref={table} data-opponents={opponents.length}>
         <div className="poker-felt" aria-hidden="true" />
         <div className="poker-board">
           <div className="poker-pot-tray" aria-label={paid ? '底池筹码已结算' : `当前底池 ${shownPot}`}>
             <div className="poker-pot-summary">
-              <span>{paid && !desktop ? '本手底池' : '底池'}</span><strong>{numberFormat.format(shownPot)}</strong>
-              {!desktop && <small>{paid ? settlement ? '已派彩' : '对局中止' : <>已收 <b>{numberFormat.format(collected)}</b></>}</small>}
+              <span>{paid && !detailed ? '本手底池' : '底池'}</span><strong>{numberFormat.format(shownPot)}</strong>
+              {!detailed && <small>{paid ? settlement ? '已派彩' : '对局中止' : <>已收 <b>{numberFormat.format(collected)}</b></>}</small>}
             </div>
-            <div className="poker-pot-coins" data-chip-pot>{(desktop || collected > 0) && <PokerChipStack amount={collected}
-              fixed={desktop} piles={desktopDetails?.potPiles} landing={desktopDetails?.landingPiles} />}</div>
+            <div className="poker-pot-coins" data-chip-pot>{(detailed || collected > 0) && <PokerChipStack amount={collected}
+              fixed={detailed} piles={details?.potPiles} landing={details?.landingPiles} />}</div>
           </div>
           <div className="poker-community" aria-label={`公共牌，共 ${communityShown} 张`}>
             <span className="poker-deck" aria-hidden="true" />
             {burning && <img className="poker-burn-card" src={cardBack} alt="" />}
-            {state.communityCards.slice(0, communityShown).map((card) => <PokerCardView key={card.id} card={card} dealing={sequencePresentation?.dealingCard === card.id || animatedCommunityCardIds.has(card.id)} highlighted={winningCardIds.has(card.id)} dimmed={desktop && winningCardIds.size > 0} />)}
+            {state.communityCards.slice(0, communityShown).map((card) => <PokerCardView key={card.id} card={card} dealing={sequencePresentation?.dealingCard === card.id || animatedCommunityCardIds.has(card.id)} highlighted={winningCardIds.has(card.id)} dimmed={detailed && winningCardIds.size > 0} />)}
             {Array.from({ length: 5 - communityShown }, (_, index) => <PokerCardView key={`empty-${index}`} card={null} placeholder />)}
           </div>
-          {desktop && revealShowdown && group && settlement && <section className="poker-board-result" aria-label="当前派彩牌组">
+          {detailed && revealShowdown && group && settlement && <section className="poker-board-result" aria-label="当前派彩牌组">
             <div className="poker-board-winner">
               <strong>{pokerSeatName(group.seat, mySeat, members)}</strong>
               <span>{handDescription?.title ?? '其他玩家已弃牌'}</span>
@@ -647,14 +693,14 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </section>}
         </div>
 
-        {seats.map(({ player, position, index }) => {
+        {seats.map(({ player, position }) => {
           const isMine = position === 'south';
           const isTurn = player.seat === state.turn;
           const member = members.find((item) => item.seat === player.seat);
           const name = pokerSeatName(player.seat, mySeat, members);
           const blind = player.seat === state.smallBlindSeat ? '小盲' : player.seat === state.bigBlindSeat ? '大盲' : undefined;
           const positionLabel = [
-            !desktop && player.seat === state.dealerSeat && '庄家',
+            player.seat === state.dealerSeat && '庄家',
             player.seat === state.smallBlindSeat && '小盲',
             player.seat === state.bigBlindSeat && '大盲',
           ].filter(Boolean).join(' · ');
@@ -662,12 +708,12 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           const eliminated = player.eliminated && !concealShowdownOutcome;
           const reveal = isMine || !settled || (revealShowdown && Boolean(hand));
           const finalAward = settlement?.payouts.find(({ seat }) => seat === player.seat)?.amount ?? 0;
-          const award = desktopDetails?.paidAwards?.[player.seat] ?? 0;
+          const award = details?.paidAwards?.[player.seat] ?? 0;
           const stack = settled && !paid ? player.stack - finalAward + award : player.stack;
           const actionLabel = sequencePresentation?.seatActions?.[player.seat];
           const payout = showingPayout ? settlement?.payouts.find(item => item.seat === player.seat)?.amount : undefined;
-          const status = payout && !desktop ? `+${payout}` : member?.online === false ? '已离线' : eliminated ? desktop ? '' : '已淘汰' : player.folded ? desktop ? '' : '已弃牌'
-            : actionLabel ?? (isTurn ? isMine ? desktop ? '' : '轮到你' : '思考中' : (desktop ? settled : showSettlement) && hand ? hand.value.label
+          const status = payout && !detailed ? `+${payout}` : member?.online === false ? '已离线' : eliminated ? detailed ? '' : '已淘汰' : player.folded ? detailed ? '' : '已弃牌'
+            : actionLabel ?? (isTurn ? isMine ? desktop ? '' : '轮到你' : '思考中' : (detailed ? settled : showSettlement) && hand ? hand.value.label
               : player.allIn && (!settled || concealShowdownOutcome) ? '全下' : '');
           const amount = settled ? 0 : player.streetCommitted;
           const dealt = sequencePresentation?.dealt ? sequencePresentation.dealt[player.seat] ?? 0 : undefined;
@@ -676,9 +722,9 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           const cards = (
             <div className="poker-hole-cards" aria-label={isMine ? '你的手牌' : '对手手牌'}>
               {player.holeCards && reveal ? player.holeCards.slice(0, cardCount).map((card, index) =>
-                <PokerCardView key={card.id} card={card} dealing={dealing && index === cardCount - 1} highlighted={winningCardIds.has(card.id)} dimmed={desktop && winningCardIds.size > 0} />)
+                <PokerCardView key={card.id} card={card} dealing={dealing && index === cardCount - 1} highlighted={winningCardIds.has(card.id)} dimmed={detailed && winningCardIds.size > 0} />)
                 : Array.from({ length: cardCount }, (_, index) => <PokerCardView key={index} card={null} dealing={dealing && index === cardCount - 1} hidden />)}
-              {desktop && player.folded && !player.eliminated && <span className="poker-fold-label">弃牌</span>}
+              {detailed && player.folded && !player.eliminated && <span className="poker-fold-label">弃牌</span>}
             </div>
           );
           const avatar = <div className="poker-avatar" aria-hidden="true" data-computer={botSeats.some((bot) => bot.seat === player.seat) || undefined}
@@ -687,28 +733,27 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>;
           return (
             <article className={`poker-seat seat-${position} ${isTurn ? 'is-turn' : ''} ${player.folded ? 'is-folded' : ''} ${eliminated ? 'is-eliminated' : ''} ${showingPayout && settlement?.winners.includes(player.seat) ? 'is-payout-target' : ''}`}
-              key={player.seat} aria-label={isMine ? '你的座位' : name} data-seat={player.seat} data-folding={desktopDetails?.foldedSeat === player.seat || undefined}
-              style={{ '--poker-seat-row': Math.floor(index / 4) + 1, '--poker-seat-column': index % 4 + 1 } as CSSProperties}>
-              {desktop && <span className="poker-dealer-anchor" data-dealer-anchor={player.seat}>
+              key={player.seat} aria-label={isMine ? '你的座位' : name} data-seat={player.seat} data-folding={details?.foldedSeat === player.seat || undefined}>
+              {detailed && <span className="poker-dealer-anchor" data-dealer-anchor={player.seat}>
                 {state.dealerSeat === player.seat && <span className="poker-dealer-button" role="img" aria-label="庄家">庄</span>}
               </span>}
               {isMine ? <div className="poker-hero-holdings">{avatar}{cards}</div> : avatar}
               <div className="poker-seat-heading" data-chip-origin={player.seat}>
                 <div className="poker-seat-text"><strong title={name}>{name}</strong>
-                  {desktop ? <PokerSeatBalance name={name} stack={stack} award={award} finalAward={finalAward} staged={Boolean(desktopDetails?.awaitingPayout)}
-                    handKey={state.handNumber} refund={desktopDetails?.refunds?.[player.seat]} />
+                  {detailed ? <PokerSeatBalance name={name} stack={stack} award={award} finalAward={finalAward} staged={Boolean(details?.awaitingPayout)}
+                    handKey={state.handNumber} refund={details?.refunds?.[player.seat]} />
                     : <b aria-label={`筹码 ${stack}`}>{numberFormat.format(stack)}</b>}
                 </div>
                 <div className="poker-seat-meta" title={[positionLabel, status].filter(Boolean).join(' · ')}>
-                  {desktop ? blind && <span className="poker-blind" role="img" aria-label={blind}>{blind}</span> : <span>{positionLabel}</span>}
+                  {detailed ? blind && <span className="poker-blind" role="img" aria-label={blind}>{blind}</span> : <span>{positionLabel}</span>}
                   {status && <strong>{status}</strong>}
                 </div>
-                {desktop && eliminated && <span className="poker-eliminated-stamp">已出局</span>}
+                {detailed && eliminated && <span className="poker-eliminated-stamp">已出局</span>}
               </div>
               <div className="poker-seat-foot">
                 {!isMine && cards}
                 <div className="poker-seat-bet" data-chip-bet={player.seat}>
-                  {(desktop || amount > 0) && <><ChipPiles amount={amount} fixed={desktop} />
+                  {(detailed || amount > 0) && <><ChipPiles amount={amount} fixed={detailed} />
                     <b data-empty-bet={amount === 0 || undefined} aria-label={amount ? `本轮投入 ${amount}` : undefined}>{numberFormat.format(amount)}</b></>}
                 </div>
               </div>
@@ -716,16 +761,15 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           );
         })}
         {sequencePresentation?.transfers && !reducedMotion
-          ? desktop ? <DesktopChipMotion key={desktopDetails?.chipMotionId ?? sequencePresentation.id}
-            transfers={sequencePresentation.transfers} wagerOrigin={outgoing} landingPiles={desktopDetails?.landingPiles} />
-            : <PokerChipMotion key={sequencePresentation.id} transfers={sequencePresentation.transfers} wagerOrigin={outgoing} />
+          ? <TableChipMotion key={details?.chipMotionId ?? sequencePresentation.id} desktop={desktop}
+            transfers={sequencePresentation.transfers} wagerOrigin={outgoing} landingPiles={details?.landingPiles} />
           : !hasSequence && chipMotion?.version === snapshotVersion && !availability && !reducedMotion && <PokerChipMotion key={snapshotVersion} transfers={chipMotion.transfers} />}
       </div>
-      <PokerActions player={me} pot={state.pot} scope={`${mySeat}:${state.handNumber}:${state.phase}:${snapshotVersion}`} canAct={canAct} desktop={desktop} stageLabel={stageLabel}
-        onAction={onAction} onWager={(action, point, expanded) => {
-          setWagerOrigin(point ? { point, expanded, seat: mySeat, revision: snapshotVersion + 1 } : undefined);
+      <PokerActions player={me} pot={state.pot} scope={`${layout}:${mySeat}:${state.handNumber}:${state.phase}:${snapshotVersion}`} canAct={canAct} desktop={desktop} stageLabel={stageLabel}
+        onAction={onAction} onWager={(action, point) => {
+          setWagerOrigin(point ? { point, layout, seat: mySeat, revision: snapshotVersion + 1 } : undefined);
           void onAction(action);
-        }} outgoing={outgoing} settlementTools={settlementTools} />
+        }} settlementTools={settlementTools} />
     </section>
   );
 }

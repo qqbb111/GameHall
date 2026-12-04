@@ -4,8 +4,8 @@ import { applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition, 
 import { PokerSeatBalance } from './PokerSeatBalance';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pathAroundCardSlots } from './poker-chip-path';
-import { pokerDesktopQuery, pokerPresentationFrames, type PokerSnapshot, type TableFrame } from './poker-presentation';
-import { tablePayouts } from './poker-desktop-presentation';
+import { pokerDesktopQuery, pokerPortraitQuery, pokerPresentationFrames, type PokerSnapshot, type TableFrame } from './poker-presentation';
+import { tablePayouts } from './poker-chip-presentation';
 import { usePokerPresentation } from './usePokerPresentation';
 
 afterEach(() => {
@@ -33,25 +33,25 @@ it('deducts a wager at launch, removes the collected piles at launch and rolls t
   const first = initial();
   const shove = step(first, 0, { type: 'allIn' });
   const fold = step(shove, 7, { type: 'fold' });
-  const wager = pokerPresentationFrames(snap(first, 1), snap(shove, 2), true)!;
+  const wager = pokerPresentationFrames(snap(first, 1), snap(shove, 2))!;
   expect(wager[0]).toMatchObject({
-    ms: 420, transfers: [{ seat: 0, amount: 990 }], desktop: { collected: 0 },
+    ms: 420, transfers: [{ seat: 0, amount: 990 }], details: { collected: 0 },
   });
   expect(wager[0]!.view.players[0]).toMatchObject({ stack: 0, streetCommitted: 10 });
   expect(wager[1]).toMatchObject({ ms: 100, view: { players: [{ stack: 0, streetCommitted: 1_000 }, expect.anything()] } });
-  const frames = pokerPresentationFrames(snap(shove, 2), snap(fold, 3), true)!;
-  expect(frames[0]?.desktop?.foldedSeat).toBe(7);
+  const frames = pokerPresentationFrames(snap(shove, 2), snap(fold, 3))!;
+  expect(frames[0]?.details?.foldedSeat).toBe(7);
   expect(frames[1]).toMatchObject({
-    stage: 'collect', ms: 520, desktop: { collected: 0 },
+    stage: 'collect', ms: 520, details: { collected: 0 },
     transfers: [{ seat: 0, amount: 20, toPot: true }, { seat: 0, refund: 'wager', amount: 980 }, { seat: 7, amount: 20 }],
   });
   expect(frames[1]!.view.players.every(({ streetCommitted }) => streetCommitted === 0)).toBe(true);
   expect(frames[2]).toMatchObject({
-    stage: 'collect', ms: 500, desktop: { collected: 40, refunds: { 0: { from: 0, to: 980 } } },
+    stage: 'collect', ms: 500, details: { collected: 40, refunds: { 0: { from: 0, to: 980 } } },
   });
   const credits = frames.filter((frame) => frame.stage === 'payout' && !frame.transfers);
   expect(credits).toHaveLength(1);
-  expect(credits[0]?.desktop).toMatchObject({ collected: 0, paidAwards: { 0: 40 } });
+  expect(credits[0]?.details).toMatchObject({ collected: 0, paidAwards: { 0: 40 } });
   expect(frames.slice(3).every((frame) => frame.view.players[1]!.holeCards === null)).toBe(true);
 });
 
@@ -60,27 +60,27 @@ it('reveals eligible players before highlighting the first winning hand and redu
   [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [100, 190, 3630, 50];
   for (const seat of [3, 0, 1] as const) state = step(state, seat, { type: 'allIn' });
   const after = step(state, 2, { type: 'call' });
-  const frames = pokerPresentationFrames(snap(state, 4), snap(after, 5), true)!;
+  const frames = pokerPresentationFrames(snap(state, 4), snap(after, 5))!;
   for (const frame of frames) {
     if (frame.stage === 'showdown' || frame.stage === 'payout') continue;
     expect(frame.view.players.slice(1).every(({ holeCards }) => holeCards === null)).toBe(true);
   }
-  expect(frames.filter(({ stage }) => stage === 'showdown').map(({ desktop, ms }) => [desktop?.focus, ms]))
+  expect(frames.filter(({ stage }) => stage === 'showdown').map(({ details, ms }) => [details?.focus, ms]))
     .toEqual([[undefined, 220], [0, 680]]);
   const shares = tablePayouts(snap(after, 5).view);
   expect(shares.map(({ potIndex }) => potIndex)).toContain(2);
   let beforePot = after.pot;
   const payouts = frames.filter(({ stage }) => stage === 'payout');
   for (const frame of payouts) {
-    const currentPot = frame.desktop!.collected!;
+    const currentPot = frame.details!.collected!;
     expect(currentPot).toBeLessThanOrEqual(beforePot);
-    expect(frame.desktop!.potPiles!.reduce((sum, pile) => sum + pile.value * pile.count, 0)).toBe(currentPot);
+    expect(frame.details!.potPiles!.reduce((sum, pile) => sum + pile.value * pile.count, 0)).toBe(currentPot);
     if (frame.transfers) expect(currentPot).toBeLessThan(beforePot);
     beforePot = currentPot;
   }
   const last = payouts.at(-1)!;
-  expect(last.desktop?.collected).toBe(0);
-  expect(last.desktop?.paidAwards).toEqual(Object.fromEntries(after.lastHandResult!.payouts.map(({ seat, amount }) => [seat, amount])));
+  expect(last.details?.collected).toBe(0);
+  expect(last.details?.paidAwards).toEqual(Object.fromEntries(after.lastHandResult!.payouts.map(({ seat, amount }) => [seat, amount])));
 });
 
 it('plays dealer movement on a confirmed next hand and discards incomplete or interrupted playback', () => {
@@ -89,10 +89,10 @@ it('plays dealer movement on a confirmed next hand and discards incomplete or in
   const fold = step(initial(), 0, { type: 'fold' });
   const ready = step(fold, 7, { type: 'readyNextHand' });
   const next = step(ready, 0, { type: 'readyNextHand' });
-  expect(pokerPresentationFrames(snap(fold, 2), snap(ready, 3), true)).toEqual([]);
-  const frames = pokerPresentationFrames(snap(ready, 3), snap(next, 4), true)!;
-  expect(frames[0]).toMatchObject({ stage: 'deal', desktop: { previousDealer: 0 }, view: { dealerSeat: 7, handNumber: 2, smallBlindSeat: 7 } });
-  expect(pokerPresentationFrames(snap(ready, 3), snap(next, 9), true)).toBeNull();
+  expect(pokerPresentationFrames(snap(fold, 2), snap(ready, 3))).toEqual([]);
+  const frames = pokerPresentationFrames(snap(ready, 3), snap(next, 4))!;
+  expect(frames[0]).toMatchObject({ stage: 'deal', details: { previousDealer: 0 }, view: { dealerSeat: 7, handNumber: 2, smallBlindSeat: 7 } });
+  expect(pokerPresentationFrames(snap(ready, 3), snap(next, 9))).toBeNull();
   const { result, rerender } = renderHook(({ latest, available }) => usePokerPresentation(latest, [], 'room', available, false), {
     initialProps: { latest: snap(ready, 3), available: true },
   });
@@ -128,7 +128,7 @@ it('keeps the same hero card lane and dealer anchor through zero, one and two de
   const fold = step(initial(), 0, { type: 'fold' });
   const ready = step(fold, 7, { type: 'readyNextHand' });
   const next = step(ready, 0, { type: 'readyNextHand' });
-  const frames = pokerPresentationFrames(snap(ready, 3), snap(next, 4), true)!;
+  const frames = pokerPresentationFrames(snap(ready, 3), snap(next, 4))!;
   const table = (frame: TableFrame) => <TexasHoldemGame state={frame.view} snapshotVersion={frame.version} mySeat={0} active
     onAction={vi.fn()} sequencePresentation={frame} />;
   const rendered = render(table(frames[0]!));
@@ -190,7 +190,7 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   const first = initial();
   const shove = step(first, 0, { type: 'allIn' });
   const fold = step(shove, 7, { type: 'fold' });
-  const frames = pokerPresentationFrames(snap(shove, 2), snap(fold, 3), true)!;
+  const frames = pokerPresentationFrames(snap(shove, 2), snap(fold, 3))!;
   const table = (frame?: TableFrame) => <TexasHoldemGame state={frame?.view ?? snap(fold, 3).view} mySeat={0} snapshotVersion={3} active
     onAction={vi.fn()} sequencePresentation={frame ?? { id: '3' }} />;
   const rendered = render(table(frames.at(-1)));
@@ -199,4 +199,59 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   rendered.rerender(table());
   expect(screen.getByRole('button', { name: '准备下一手' })).toBeEnabled();
   expect(screen.getByLabelText('底池筹码已结算')).toHaveTextContent('底池0');
+});
+
+it('keeps eight mobile seats and the hero balance slot mounted while opening and closing the wager editor', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === pokerPortraitQuery || query === '(width < 960px)',
+    addEventListener() {}, removeEventListener() {},
+  }));
+  const full = createTexasHoldemState({ seats: [0, 1, 2, 3, 4, 5, 6, 7], dealerSeat: 5, rng: () => .2 });
+  const onAction = vi.fn().mockResolvedValue(undefined);
+  const { container } = render(<TexasHoldemGame state={snap(full, 1).view} mySeat={0}
+    snapshotVersion={1} active onAction={onAction} sequencePresentation={{ id: '1' }} />);
+  const mobile = screen.getByRole('region', { name: '德州扑克牌桌' });
+  const hero = screen.getByRole('article', { name: '你的座位' });
+  const balance = within(hero).getByRole('group', { name: '筹码 1000' });
+  const lane = within(hero).getByLabelText('你的手牌');
+  const toggle = screen.getByRole('button', { name: /^筹码/ });
+  expect(mobile).toHaveAttribute('data-mobile-table');
+  expect(container.querySelectorAll('.poker-seat')).toHaveLength(8);
+  expect(container.querySelectorAll('[data-dealer-anchor]')).toHaveLength(8);
+  expect(screen.getAllByAltText('盖牌')).toHaveLength(14);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const input = screen.getByRole('textbox', { name: '加注至' });
+  input.focus();
+  fireEvent.change(input, { target: { value: '60' } });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(toggle).toHaveFocus();
+  expect(screen.queryByRole('textbox', { name: '加注至' })).toBeNull();
+  expect(within(hero).getByRole('group', { name: '筹码 1000' })).toBe(balance);
+  expect(within(hero).getByLabelText('你的手牌')).toBe(lane);
+  fireEvent.click(toggle);
+  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('60');
+  fireEvent.click(screen.getByRole('button', { name: '加注至 60' }));
+  expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 60 });
+});
+
+it('renders mobile chip flights and counts a refund in the same balance slot', () => {
+  const first = initial();
+  const shove = step(first, 0, { type: 'allIn' });
+  const fold = step(shove, 7, { type: 'fold' });
+  const frames = pokerPresentationFrames(snap(shove, 2), snap(fold, 3))!;
+  const display = (frame: TableFrame) => <TexasHoldemGame state={frame.view} mySeat={0} snapshotVersion={3}
+    active onAction={vi.fn()} sequencePresentation={frame} />;
+  const { container, rerender } = render(display(frames[1]!));
+  const hero = screen.getByRole('article', { name: '你的座位' });
+  const slot = within(hero).getByRole('group', { name: '筹码 0' });
+  expect(container.querySelector('[data-mobile-table] [data-flight-kind="refund"][data-flight-seat="0"]')).toBeInTheDocument();
+  rerender(display(frames[2]!));
+  expect(within(hero).getByRole('group', { name: '筹码 980' })).toBe(slot);
+  expect(slot).toHaveAttribute('data-balance-phase', 'refund');
+  expect(slot.querySelector('[data-rolling="true"]')).toBeInTheDocument();
+  rerender(display(frames.at(-1)!));
+  expect(within(hero).getByRole('group', { name: '本手已收 40 筹码' })).toBe(slot);
+  expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
 });

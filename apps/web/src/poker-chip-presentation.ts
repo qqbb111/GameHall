@@ -7,7 +7,7 @@ export type PokerChipPacket = PokerChipPile & { delay: number; arrival: number }
 export type PokerRefund = { from: number; to: number };
 type SeatAwards = Partial<Record<PokerSeat, number>>;
 
-export type DesktopTableDetails = {
+export type PokerTableDetails = {
   collected?: number;
   potPiles?: PokerChipPile[];
   landingPiles?: PokerChipPile[];
@@ -98,9 +98,9 @@ export function describePokerHand(hand: PokerHandValue) {
   };
 }
 
-export function desktopCollection(from: TexasHoldemView, after: TexasHoldemView, version: number, seatActions: TablePresentation['seatActions']) {
+export function collectPokerChips(from: TexasHoldemView, after: TexasHoldemView, version: number, seatActions: TablePresentation['seatActions']) {
   const transfers: ChipTransfer[] = [];
-  const refunds: DesktopTableDetails['refunds'] = {};
+  const refunds: PokerTableDetails['refunds'] = {};
   let earlierPilesRefund = 0;
   let totalRefund = 0;
   const settling = after.lastHandResult?.handNumber === from.handNumber;
@@ -144,26 +144,26 @@ export function desktopCollection(from: TexasHoldemView, after: TexasHoldemView,
     ...base, id: `${version}:collect`, view: { ...from, turn: null, players: collected.players.map((player) => ({
       ...player, stack: refunds[player.seat]?.from ?? player.stack,
     })) },
-    label: '收取本轮筹码', ms: 520, transfers, desktop: { collected: oldPot, landingPiles },
+    label: '收取本轮筹码', ms: 520, transfers, details: { collected: oldPot, landingPiles },
   }, {
     ...base, id: `${version}:collected`, view: collected, ms: totalRefund > 0 ? payoutCountTime : 80,
     label: totalRefund > 0 ? '退回未跟注筹码' : '筹码已入池',
-    desktop: { collected: collected.pot, potPiles: landingPiles, refunds },
+    details: { collected: collected.pot, potPiles: landingPiles, refunds },
   }];
   return { collected, frames };
 }
 
-export function desktopPayoutFrames(view: TexasHoldemView, version: number): TableFrame[] {
+export function pokerPayoutFrames(view: TexasHoldemView, version: number): TableFrame[] {
   const shares = tablePayouts(view).map((share) => ({ ...share, packets: payoutPackets(share.amount) }));
   if (!shares.length) return [];
   const frames: TableFrame[] = [];
   const base = { view, version } as const;
   const remainingPiles = (from: number, packets: readonly PokerChipPile[] = []) =>
     combinePiles([...packets, ...shares.slice(from).flatMap((share) => share.packets)]);
-  const push = (suffix: string, ms: number, piles: PokerChipPile[], desktop: DesktopTableDetails, stage: 'showdown' | 'payout', transfers?: ChipTransfer[]) => {
+  const push = (suffix: string, ms: number, piles: PokerChipPile[], details: PokerTableDetails, stage: 'showdown' | 'payout', transfers?: ChipTransfer[]) => {
     frames.push({
       ...base, stage, id: `${version}:${suffix}`, label: stage === 'showdown' ? '摊牌揭晓' : '筹码派彩', ms,
-      desktop: { ...desktop, awaitingPayout: true, collected: piles.reduce((sum, { count, value }) => sum + count * value, 0), potPiles: piles },
+      details: { ...details, awaitingPayout: true, collected: piles.reduce((sum, { count, value }) => sum + count * value, 0), potPiles: piles },
       ...(transfers ? { transfers } : {}),
     });
   };

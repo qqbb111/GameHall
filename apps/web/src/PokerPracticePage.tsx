@@ -40,7 +40,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   }, [match]);
 
   useEffect(() => {
-    if (presentation.desktop && presentation.locked) return;
+    if (presentation.locked) return;
     const state = matchState;
     const revision = matchRevision;
     const actor = state.phase === 'hand-complete' ? state.players.find(({ seat, eliminated }) =>
@@ -61,7 +61,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       controller.abort();
     }, 600 + Math.floor(Math.random() * 401));
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [botDifficulty, evaluate, matchRevision, matchState, presentation.desktop, presentation.locked]);
+  }, [botDifficulty, evaluate, matchRevision, matchState, presentation.locked]);
 
   const canRequest = match.config.advice && view.turn === 0;
   useEffect(() => {
@@ -110,21 +110,17 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       <div className="room-utilities">
         <GameGuide gameId="texas-holdem" practice />
         <ThemeToggle />
-        {presentation.desktop && optionsButton}
+        {optionsButton}
         <button className="ui-button is-quiet poker-practice-back" type="button" onClick={onExit}><ArrowLeft size={17} aria-hidden="true" />{returnLabel}</button>
       </div>
     </header>
     <main className="room-layout">
       <section className="room-main">
-        {!presentation.desktop && <div className="poker-room-heading">
-          <div className="poker-practice-heading"><h1 tabIndex={-1}>德州扑克</h1>{optionsButton}</div>
-          {advicePanel}
-        </div>}
         <div className="game-stage">
           <TexasHoldemGame key={table} state={presentation.frame?.view ?? view} snapshotVersion={presentation.frame?.version ?? latest.version}
             mySeat={0} active={!presentation.locked} botSeats={view.players.filter(({ seat }) => seat !== 0)}
             onAction={(action) => submit(action as TexasHoldemAction)} sequencePresentation={presentation.frame ?? presentation.stable}
-            title={presentation.desktop ? <h1 tabIndex={-1}>德州扑克</h1> : undefined} handTools={presentation.desktop ? advicePanel : undefined}
+            title={<h1 tabIndex={-1}>德州扑克</h1>} handTools={advicePanel}
             resultControls={view.phase === 'finished' && !presentation.locked ? <button className="ui-button is-primary" type="button" onClick={() => start(match.config)}>再开一局</button> : undefined} />
         </div>
       </section>

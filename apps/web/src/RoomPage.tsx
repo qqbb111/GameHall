@@ -689,7 +689,6 @@ export function RoomPage({ client }: { client: GameHallClient }) {
                 <RoomActionLabel active={Boolean(me?.ready)} idleText="准备" activeText="取消准备" />
               </button>} />}
 
-          {pokerMatch && !pokerPresentation.desktop && <div className="poker-room-heading">{heading}{pokerAdvice}</div>}
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
               {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
@@ -740,8 +739,8 @@ export function RoomPage({ client }: { client: GameHallClient }) {
               {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={pokerPresentation.frame?.version ?? game.version} state={pokerPresentation.frame?.view ?? game.view as TexasHoldemView} mySeat={room.mySeat}
                 active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
                 sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
-                title={pokerPresentation.desktop ? <h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1> : undefined}
-                handTools={pokerPresentation.desktop ? pokerAdvice : undefined}
+                title={<h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1>}
+                handTools={pokerAdvice}
                 resultControls={result ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>
                   <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>{resultAction}

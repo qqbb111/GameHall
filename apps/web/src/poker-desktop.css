@@ -1,9 +1,4 @@
 .texas-holdem-surface[data-desktop-table] {
-  --poker-seat-surface: linear-gradient(145deg, #244c3a, #1b3e30);
-  --poker-felt-lit: #467960;
-  --poker-felt-base: #32644d;
-  --poker-felt-edge: #2c5945;
-  --poker-table-gold: #f5c677;
   --poker-number: 'Noto Serif SC', Georgia, serif;
   --poker-action-height: 118px;
   grid-template-rows: 34px minmax(0, 1fr) var(--poker-action-height);
@@ -11,14 +6,6 @@
   background: var(--poker-surface);
 }
 
-:root[data-theme='classic'] .texas-holdem-surface[data-desktop-table] {
-  --poker-seat-surface: linear-gradient(145deg, #102c1e, #0c281b);
-  --poker-felt-lit: #164730;
-  --poker-felt-base: #0c3925;
-  --poker-felt-edge: #092a1d;
-}
-
-.room-shell.friend-room.poker-room .room-main:has([data-desktop-table]) { grid-template-rows: minmax(0, 1fr); }
 .room-shell.friend-room.poker-room:has([data-desktop-table]) { --room-top-height: 52px; }
 [data-desktop-table] .poker-hand-meta {
   display: grid;
@@ -32,7 +19,7 @@
 .poker-hand-tools { display: flex; justify-content: flex-end; align-items: center; gap: 9px; min-width: 0; }
 [data-desktop-table] .poker-hand-tools > span { flex: none; }
 [data-desktop-table] .poker-hand-tools .poker-advice > summary { padding-inline-end: 2px; }
-[data-desktop-table] .poker-advice-detail {
+.poker-hand-meta .poker-advice-detail {
   position: absolute;
   z-index: 8;
   inset: 100% 0 auto auto;
@@ -216,9 +203,9 @@
 [data-desktop-table] .poker-hole-cards > .poker-card { rotate: 0deg; box-shadow: 0 4px 8px #06180e99; }
 [data-desktop-table] .poker-hole-cards > .poker-card.is-hidden { scale: .92; opacity: .94; }
 [data-desktop-table] .poker-seat.is-folded .poker-hole-cards > .poker-card { opacity: .4; }
-[data-desktop-table] .poker-seat[data-folding] .poker-hole-cards > .poker-card { animation: poker-desktop-fold 200ms ease-out both; }
-[data-desktop-table] .poker-seat[data-folding] .poker-hole-cards > .poker-card:first-child { --fold-direction: 4px; }
-[data-desktop-table] .poker-seat[data-folding] .poker-hole-cards > .poker-card:nth-child(2) { --fold-direction: -4px; }
+.poker-seat[data-folding] .poker-hole-cards > .poker-card { animation: poker-desktop-fold 200ms ease-out both; }
+.poker-seat[data-folding] .poker-hole-cards > .poker-card:first-child { --fold-direction: 4px; }
+.poker-seat[data-folding] .poker-hole-cards > .poker-card:nth-child(2) { --fold-direction: -4px; }
 @keyframes poker-desktop-fold {
   from { opacity: .95; transform: none; }
   to { opacity: .4; transform: translate(var(--fold-direction), 3px) scale(.92); }
@@ -300,7 +287,7 @@
   top: 0;
   bottom: auto;
 }
-[data-desktop-table] .poker-dealer-button {
+.poker-dealer-button {
   position: relative;
   display: grid;
   place-items: center;
@@ -314,7 +301,7 @@
   box-shadow: inset 0 0 0 1px #fff7e5, 0 2px #9e8863, 0 3px 5px #05180fa8;
   user-select: none;
 }
-[data-desktop-table] .poker-dealer-button::before {
+.poker-dealer-button::before {
   position: absolute;
   inset: 2px;
   border: 1px solid #a48f65;
@@ -422,8 +409,8 @@
 [data-desktop-table] .poker-remove-wager:hover { filter: brightness(1.18); }
 [data-desktop-table] .poker-wager-pile { min-width: 70px; }
 
-.poker-desktop-chip-motion { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
-.poker-desktop-chip-motion > span {
+.poker-table-chip-motion { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.poker-table-chip-motion > span {
   --chip-unit: 22px;
   --chip-rise: 3px;
   display: grid;
@@ -431,7 +418,7 @@
   inset: 0 auto auto 0;
   opacity: 0;
 }
-.poker-desktop-chip-motion > [data-flight-kind='payout'] { --chip-unit: 25px; }
+.poker-table-chip-motion > [data-flight-kind='payout'] { --chip-unit: 25px; }
 .poker-chip-stack [data-chip-land] { animation: poker-chip-land 520ms linear both; }
 .poker-chip-stack [data-chip-leave] { animation: poker-chip-leave 520ms linear both; }
 @keyframes poker-chip-land { 0%, 76% { opacity: 0; } 100% { opacity: 1; } }
@@ -564,5 +551,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .texas-holdem-surface[data-desktop-table] :is(.poker-card, .poker-chip-stack, .poker-amount-row) { transition: none; animation: none; }
+  .texas-holdem-surface :is(.poker-card, .poker-chip-stack, .poker-amount-row, .poker-digit-strip) { transition: none; animation: none; }
 }

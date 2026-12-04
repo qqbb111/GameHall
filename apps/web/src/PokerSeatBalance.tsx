@@ -1,6 +1,6 @@
 import { Trophy } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { payoutCountTime, payoutFadeTime, payoutHoldTime, payoutSlideTime, type PokerRefund } from './poker-desktop-presentation';
+import { payoutCountTime, payoutFadeTime, payoutHoldTime, payoutSlideTime, type PokerRefund } from './poker-chip-presentation';
 
 const format = new Intl.NumberFormat('zh-CN');
 type CountPhase = 'holding' | 'fading' | 'counting' | 'settled';
@@ -79,7 +79,7 @@ export function PokerSeatBalance({ name, stack, award, finalAward, staged, handK
       </span>}
     </span>
     {revealBadge && <span className="poker-win-badge" aria-label={`获胜，已收筹码 ${format.format(finalAward)}`}>
-      <Trophy size={11} aria-hidden="true" />获胜 <b>+{format.format(finalAward)}</b>
+      <Trophy size={11} aria-hidden="true" /><span className="poker-win-label">获胜</span> <b>+{format.format(finalAward)}</b>
     </span>}
     <span className="sr-only" role="status">{revealBadge ? `${name}获胜，收到 ${format.format(finalAward)} 筹码，余额 ${format.format(stack)}` : ''}</span>
   </>;

@@ -327,12 +327,7 @@
   .gomoku-room .gomoku-record .gomoku-ledger { grid-template-columns: minmax(0,1fr); }
 }
 
-.room-shell.friend-room.poker-room .room-main { display: grid; grid-template-rows: auto minmax(0,1fr); }
-.poker-room-heading { padding-inline: clamp(10px, 1.65vw, 22px); }
-.poker-room-heading h1 { margin: 4px 0 0; }
-.poker-room-heading:has(.poker-advice) { min-width: 0; padding-block-end: 3px; }
-.poker-practice-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.poker-practice-heading .ui-button { min-height: 34px; }
+.room-shell.friend-room.poker-room .room-main { display: grid; grid-template-rows: minmax(0,1fr); }
 .poker-advice { position: relative; min-width: 0; color: var(--muted); font-size: 13px; }
 .poker-advice > summary { min-height: 27px; align-content: center; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
 .poker-advice > summary > span { margin-inline-start: 7px; }
@@ -412,13 +407,6 @@
 @media (max-height: 460px) and (min-width: 500px) and (orientation: landscape) {
   .gomoku-room-players .gomoku-player { min-height: 38px; }
   .room-shell.friend-room .gomoku-surface { gap: 2px; }
-  .room-shell.friend-room.poker-room .poker-room-heading { position: absolute; inset: 3px auto auto 5px; z-index: 2; }
-  .room-shell.friend-room.poker-room .room-main { grid-template-rows: minmax(0,1fr); }
-  .room-shell.friend-room.poker-room .poker-room-heading h1 { margin: 0; }
-  .room-shell.friend-room.poker-room .poker-hand-meta { padding-inline-start: 9em; }
-  .room-shell.friend-room.poker-room .poker-room-heading:has(.poker-advice), .room-shell.friend-room.poker-practice .poker-room-heading { position: static; }
-  .room-shell.friend-room.poker-room .room-main:has(.poker-advice), .room-shell.friend-room.poker-practice .room-main { grid-template-rows: auto minmax(0, 1fr); }
-  .room-shell.friend-room.poker-room .room-main:has(.poker-advice) .poker-hand-meta, .room-shell.friend-room.poker-practice .poker-hand-meta { padding-inline-start: 0; }
 }
 @container waiting-room (width >= 470px) and (height <= 425px) {
   .friend-room.room-status-waiting .waiting-panel {
