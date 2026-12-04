@@ -123,6 +123,27 @@ it('keeps a dealer route out of adjacent private and community card rectangles',
   }
 });
 
+it('keeps the same hero card lane and dealer anchor through zero, one and two dealt cards', () => {
+  desktopMedia();
+  const fold = step(initial(), 0, { type: 'fold' });
+  const ready = step(fold, 7, { type: 'readyNextHand' });
+  const next = step(ready, 0, { type: 'readyNextHand' });
+  const frames = pokerPresentationFrames(snap(ready, 3), snap(next, 4), true)!;
+  const table = (frame: TableFrame) => <TexasHoldemGame state={frame.view} snapshotVersion={frame.version} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={frame} />;
+  const rendered = render(table(frames[0]!));
+  const lane = screen.getByLabelText('你的手牌');
+  const anchor = rendered.container.querySelector('[data-dealer-anchor="0"]');
+  const dealtByFrame = [];
+  for (const frame of frames) {
+    rendered.rerender(table(frame));
+    expect(screen.getByLabelText('你的手牌')).toBe(lane);
+    expect(rendered.container.querySelector('[data-dealer-anchor="0"]')).toBe(anchor);
+    dealtByFrame.push(lane.querySelectorAll('.poker-card').length);
+  }
+  expect(dealtByFrame).toEqual([0, 1, 1, 2, 2]);
+});
+
 it('uses the same pot and seat controls with reduced motion, followed by one secure submission', () => {
   desktopMedia(true);
   const current = snap(initial(), 1);

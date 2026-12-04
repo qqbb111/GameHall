@@ -78,17 +78,23 @@
 }
 
 .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat {
+  --seat-card-size: var(--opponent-card);
+  --seat-cards-width: calc(var(--seat-card-size) * 2 + 6px);
+  --seat-cards-height: calc(var(--seat-card-size) * 1.4);
+  --seat-nameplate-height: clamp(72px, 18cqh, 101px);
+  --seat-gap: clamp(4px, .85cqw, 12px);
   position: absolute;
   inset: auto;
   left: var(--seat-x);
   top: var(--seat-y);
-  width: max-content;
+  width: calc(var(--nameplate-width) + var(--seat-cards-width) + var(--seat-gap));
+  height: max(var(--seat-nameplate-height), var(--seat-cards-height));
   max-width: none;
   transform: translate(-50%, -50%);
   display: grid;
-  grid-template: 'meta cards' auto / var(--nameplate-width) auto;
+  grid-template: 'meta cards' minmax(0, 1fr) / var(--nameplate-width) var(--seat-cards-width);
   align-items: center;
-  gap: clamp(4px, .85cqw, 12px);
+  gap: var(--seat-gap);
   color: #f6ead0;
 }
 
@@ -102,8 +108,9 @@
 [data-desktop-table] .seat-south { --seat-x: 50%; --seat-y: 82%; }
 
 .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat:is(.seat-north-east, .seat-east, .seat-south-east, .seat-south) {
-  grid-template: 'cards meta' auto / auto var(--nameplate-width);
+  grid-template: 'cards meta' minmax(0, 1fr) / var(--seat-cards-width) var(--nameplate-width);
 }
+.texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-south { --seat-card-size: var(--hero-card); }
 
 .texas-holdem-surface[data-desktop-table] .poker-seat .poker-hero-holdings,
 .texas-holdem-surface[data-desktop-table] .poker-seat .poker-seat-foot { display: contents; }
@@ -119,7 +126,7 @@
   z-index: 1;
   justify-self: start;
   align-self: start;
-  margin: clamp(5px, 1.4cqh, 9px) 0 0 7px;
+  margin: calc(max(0px, (var(--seat-cards-height) - var(--seat-nameplate-height)) / 2) + clamp(5px, 1.4cqh, 9px)) 0 0 7px;
   border: 1px solid #d6c89b69;
   border-radius: 50%;
   font-size: clamp(14px, 2.8cqh, 19px);
@@ -139,7 +146,7 @@
   align-content: start;
   gap: 3px;
   width: 100%;
-  height: clamp(72px, 18cqh, 101px);
+  height: var(--seat-nameplate-height);
   padding: clamp(4px, 1.2cqh, 8px) 6px 4px clamp(36px, min(6cqw, 9.5cqh), 53px);
   border: 1px solid #80917856;
   border-radius: 10px;
@@ -194,20 +201,18 @@
 .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat .poker-hole-cards {
   position: relative;
   grid-area: cards;
-  width: calc(var(--opponent-card) * 2 + 6px);
-  height: calc(var(--opponent-card) * 1.4);
+  display: grid;
+  grid-template-columns: repeat(2, var(--seat-card-size));
+  justify-items: center;
+  width: var(--seat-cards-width);
+  height: var(--seat-cards-height);
   min-height: 0;
   justify-content: center;
   gap: 6px;
   opacity: 1;
 }
 
-.texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat .poker-hole-cards .poker-card { --card-width: var(--opponent-card); }
-.texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-south .poker-hole-cards {
-  width: calc(var(--hero-card) * 2 + 6px);
-  height: calc(var(--hero-card) * 1.4);
-}
-.texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-south .poker-hole-cards .poker-card { --card-width: var(--hero-card); }
+.texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat .poker-hole-cards .poker-card { --card-width: var(--seat-card-size); }
 [data-desktop-table] .poker-hole-cards > .poker-card { rotate: 0deg; box-shadow: 0 4px 8px #06180e99; }
 [data-desktop-table] .poker-hole-cards > .poker-card.is-hidden { scale: .92; opacity: .94; }
 [data-desktop-table] .poker-seat.is-folded .poker-hole-cards > .poker-card { opacity: .4; }
@@ -548,7 +553,7 @@
     inset-block-start: 50%;
   }
   .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-pot-tray { width: 75px; }
-  .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat .poker-seat-heading { min-height: 66px; height: 66px; }
+  .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat { --seat-nameplate-height: 66px; }
   .texas-holdem-surface[data-desktop-table] .poker-table-layout .poker-seat .poker-seat-meta { bottom: 14px; }
   .texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-north-west .poker-seat-bet { inset-inline-start: 78%; }
   .texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-north-east .poker-seat-bet { inset-inline-start: 22%; }
