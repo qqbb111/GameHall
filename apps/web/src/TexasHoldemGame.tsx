@@ -23,6 +23,13 @@ const cardBack = cardImages['./assets/holdem/cards/BACK.webp'];
 type PokerPlayerView = TexasHoldemView['players'][number];
 const numberFormat = new Intl.NumberFormat('zh-CN');
 
+function revealPayoutButton(rail: HTMLDivElement, button: HTMLButtonElement) {
+  const viewport = rail.getBoundingClientRect();
+  const item = button.getBoundingClientRect();
+  if (item.left < viewport.left) rail.scrollLeft += Math.floor(item.left - viewport.left);
+  else if (item.right > viewport.right) rail.scrollLeft += Math.ceil(item.right - viewport.right);
+}
+
 function pokerCardLabel(card: PokerCard): string {
   return `${pokerRankLabels[card.rank] ?? card.rank}${pokerSuitSymbols[card.suit]}`;
 }
@@ -405,6 +412,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const settlementId = useId();
   const table = useRef<HTMLDivElement>(null);
   const [wagerOrigin, setWagerOrigin] = useState<WagerOrigin>();
+  const payoutRail = useRef<HTMLDivElement>(null);
   const [selectedPayout, setSelectedPayout] = useState<{ hand: number; index: number }>();
   const desktop = useMediaQuery(pokerDesktopQuery);
   const portrait = useMediaQuery(pokerPortraitQuery);
@@ -560,6 +568,11 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const readyCount = state.players.filter((player) => !player.eliminated && player.readyForNextHand).length;
   const liveCount = state.players.filter((player) => !player.eliminated).length;
   const showSettlement = Boolean(settlement && ['hand-complete', 'finished'].includes(state.phase) && !presentationLocked && revealShowdown);
+  useLayoutEffect(() => {
+    const rail = payoutRail.current;
+    const selected = rail?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (rail && selected) revealPayoutButton(rail, selected);
+  }, [desktop, focused, showSettlement, state.handNumber]);
   const inferredRunout = pendingSnapshotPresentation && state.lastHandResult?.reason === 'showdown' && sameHandHasNewCards;
   const runoutActive = presentationStage === 'runout' || inferredRunout;
   const concealShowdownOutcome = Boolean(settlement?.reason === 'showdown' && presentationLocked);
@@ -687,7 +700,9 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
                 <button type="button" aria-label="下一组牌" disabled={focused + 1 === groups.length}
                   onClick={() => setSelectedPayout({ hand: state.handNumber, index: focused + 1 })}><ChevronRight size={13} aria-hidden="true" /></button>
               </div>
-              : <div className="poker-payout-groups" role="group" aria-label="切换派彩牌组">
+              : <div className="poker-payout-groups" ref={payoutRail} role="group" aria-label="切换派彩牌组" onFocus={(event) => {
+                if (event.target instanceof HTMLButtonElement) revealPayoutButton(event.currentTarget, event.target);
+              }}>
                 {groups.map((item, index) => <button key={index} type="button" aria-pressed={index === focused}
                   onClick={() => setSelectedPayout({ hand: state.handNumber, index })}>
                   {pokerPotLabel(item.potIndex, settlement.pots.length)} · {pokerSeatName(item.seat, mySeat, members)}

@@ -288,13 +288,17 @@ it('explains a split or fold without inventing a rank comparison', () => {
 });
 
 
-it('pages across every side pot in order and updates the reason for the selected pool', () => {
-  desktopMedia(true);
+function sidePotFixture() {
   let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => .183 });
   [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [100, 190, 3630, 50];
   for (const seat of [3, 0, 1] as const) state = step(state, seat, { type: 'allIn' });
-  state = step(state, 2, { type: 'call' });
-  render(<TexasHoldemGame state={snap(state, 5).view} mySeat={0} active
+  return snap(step(state, 2, { type: 'call' }), 5).view;
+}
+
+it('pages across every side pot in order and updates the reason for the selected pool', () => {
+  desktopMedia(true);
+  const view = sidePotFixture();
+  render(<TexasHoldemGame state={view} mySeat={0} active
     onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
   const payout = screen.getByRole('region', { name: '当前派彩牌组' });
   const groups = within(payout).getByRole('group', { name: '切换派彩牌组' });
@@ -338,4 +342,49 @@ it('switches the highlighted five cards between tied winners while keeping the s
   expect(payout).toHaveTextContent('牌力相同，平分此池');
   expect(cards).toHaveTextContent('A♠');
   expect(cards).not.toHaveTextContent('A♥');
+});
+
+
+it('reveals the initially selected and keyboard-focused mobile payout buttons inside their rail', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(prefers-reduced-motion: reduce)',
+    addEventListener() {}, removeEventListener() {},
+  }));
+  const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains('poker-payout-groups')) return new DOMRect(20, 40, 144, 26);
+    const rail = this.parentElement;
+    if (rail?.classList.contains('poker-payout-groups')) {
+      const index = Array.from(rail.children).indexOf(this);
+      return new DOMRect(20 + index * 74 - rail.scrollLeft, 40, 70, 26);
+    }
+    return new DOMRect();
+  });
+  try {
+    const { container } = render(<TexasHoldemGame state={sidePotFixture()} mySeat={0} active
+      onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
+    const rail = screen.getByRole('group', { name: '切换派彩牌组' });
+    const first = within(rail).getByRole('button', { name: '主池 · 玩家 3' });
+    const middle = within(rail).getByRole('button', { name: '边池 1 · 玩家 3' });
+    const last = within(rail).getByRole('button', { name: '边池 2 · 玩家 3' });
+    expect(last).toHaveAttribute('aria-pressed', 'true');
+    expect(rail.scrollLeft).toBe(74);
+
+    act(() => first.focus({ preventScroll: true }));
+    expect(first).toHaveFocus();
+    expect(rail.scrollLeft).toBe(0);
+    expect(last).toHaveAttribute('aria-pressed', 'true');
+    act(() => middle.focus({ preventScroll: true }));
+    expect(rail.scrollLeft).toBe(0);
+    act(() => last.focus({ preventScroll: true }));
+    expect(last).toHaveFocus();
+    expect(rail.scrollLeft).toBe(74);
+    expect(container.scrollLeft).toBe(0);
+    expect(container.scrollTop).toBe(0);
+
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-pressed', 'true');
+    expect(rail.scrollLeft).toBe(0);
+  } finally {
+    measure.mockRestore();
+  }
 });
