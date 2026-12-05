@@ -1,4 +1,4 @@
-import { ClipboardList } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { pokerSeatDistance, texasHoldemBlinds, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
@@ -674,12 +674,25 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
                 {handDescription.cards.map((card) => <span key={card.id} data-red={card.suit === 'H' || card.suit === 'D' || undefined}>{pokerCardLabel(card)}</span>)}
               </span>}
             </>}
-            {showSettlement && groups.length > 1 && <div className="poker-payout-groups" role="group" aria-label="切换派彩牌组">
-              {groups.map((item, index) => <button key={index} type="button" aria-pressed={index === focused}
-                onClick={() => setSelectedPayout({ hand: state.handNumber, index })}>
-                {pokerPotLabel(item.potIndex, settlement.pots.length)} · {pokerSeatName(item.seat, mySeat, members)}
-              </button>)}
-            </div>}
+            {showSettlement && groups.length > 1 && focused !== undefined && (desktop
+              ? <div className="poker-payout-stepper" role="group" aria-label="切换派彩牌组">
+                <button type="button" aria-label="上一组牌" disabled={focused === 0}
+                  onClick={() => setSelectedPayout({ hand: state.handNumber, index: focused - 1 })}><ChevronLeft size={13} aria-hidden="true" /></button>
+                <span className="poker-payout-position" aria-live="polite">
+                  <span title={pokerSeatName(group.seat, mySeat, members)}>
+                    {pokerPotLabel(group.potIndex, settlement.pots.length)} · {pokerSeatName(group.seat, mySeat, members)}
+                  </span>
+                  <b>{focused + 1}/{groups.length}</b>
+                </span>
+                <button type="button" aria-label="下一组牌" disabled={focused + 1 === groups.length}
+                  onClick={() => setSelectedPayout({ hand: state.handNumber, index: focused + 1 })}><ChevronRight size={13} aria-hidden="true" /></button>
+              </div>
+              : <div className="poker-payout-groups" role="group" aria-label="切换派彩牌组">
+                {groups.map((item, index) => <button key={index} type="button" aria-pressed={index === focused}
+                  onClick={() => setSelectedPayout({ hand: state.handNumber, index })}>
+                  {pokerPotLabel(item.potIndex, settlement.pots.length)} · {pokerSeatName(item.seat, mySeat, members)}
+                </button>)}
+              </div>)}
           </section>}
         </div>
 

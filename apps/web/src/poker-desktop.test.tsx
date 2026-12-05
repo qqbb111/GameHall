@@ -286,3 +286,56 @@ it('explains a split or fold without inventing a rank comparison', () => {
   expect(explainPokerWin(result, 0, 0)).toMatchObject({ title: 'A 高顺子', comparison: '牌力相同，平分此池' });
   expect(explainPokerWin({ ...result, reason: 'fold', hands: [] }, 0, 0)).toEqual({ title: '其他玩家已弃牌', cards: [] });
 });
+
+
+it('pages across every side pot in order and updates the reason for the selected pool', () => {
+  desktopMedia(true);
+  let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => .183 });
+  [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [100, 190, 3630, 50];
+  for (const seat of [3, 0, 1] as const) state = step(state, seat, { type: 'allIn' });
+  state = step(state, 2, { type: 'call' });
+  render(<TexasHoldemGame state={snap(state, 5).view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
+  const payout = screen.getByRole('region', { name: '当前派彩牌组' });
+  const groups = within(payout).getByRole('group', { name: '切换派彩牌组' });
+  const previous = within(groups).getByRole('button', { name: '上一组牌' });
+  const next = within(groups).getByRole('button', { name: '下一组牌' });
+  expect(next).toBeDisabled();
+  expect(within(groups).getByText('边池 2 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('3/3')).toBeInTheDocument();
+  expect(payout).toHaveTextContent('胜过一对J');
+  expect(within(payout).getByLabelText('最佳五张牌')).toHaveTextContent('A♣10♣5♣4♣2♣');
+  fireEvent.click(previous);
+  expect(within(groups).getByText('边池 1 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('2/3')).toBeInTheDocument();
+  fireEvent.click(previous);
+  expect(previous).toBeDisabled();
+  expect(within(groups).getByText('主池 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('1/3')).toBeInTheDocument();
+  expect(payout).toHaveTextContent('同花最高牌 A > K');
+  fireEvent.click(next);
+  expect(within(groups).getByText('边池 1 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('2/3')).toBeInTheDocument();
+  expect(payout).toHaveTextContent('胜过一对J');
+});
+
+it('switches the highlighted five cards between tied winners while keeping the split explanation', () => {
+  desktopMedia(true);
+  let seed = 23;
+  const start = createTexasHoldemState({
+    seats: [0, 1], dealerSeat: 0,
+    rng: () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32),
+  });
+  const state = step(step(start, 0, { type: 'allIn' }), 1, { type: 'call' });
+  render(<TexasHoldemGame state={snap(state, 3).view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '3' }} />);
+  const payout = screen.getByRole('region', { name: '当前派彩牌组' });
+  const cards = within(payout).getByLabelText('最佳五张牌');
+  expect(payout).toHaveTextContent('牌力相同，平分此池');
+  expect(cards).toHaveTextContent('A♥');
+  expect(cards).not.toHaveTextContent('A♠');
+  fireEvent.click(within(payout).getByRole('button', { name: '上一组牌' }));
+  expect(payout).toHaveTextContent('牌力相同，平分此池');
+  expect(cards).toHaveTextContent('A♠');
+  expect(cards).not.toHaveTextContent('A♥');
+});

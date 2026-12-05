@@ -409,6 +409,11 @@
   [data-mobile-table] .poker-board-result { min-width: 119px; width: 100%; }
 }
 
+@media (max-width: 360px) and (max-height: 660px) and (orientation: portrait) {
+  [data-mobile-table] .poker-table-layout .poker-board { inset-block-start: 44%; }
+  [data-mobile-table] .poker-board-result { inset-block-start: calc(100% + 3px); }
+}
+
 @media (orientation: landscape) {
   [data-mobile-table] { grid-template: 28px minmax(175px, 1fr) auto / minmax(0, 1fr); }
   [data-mobile-table] .poker-hand-meta .poker-advice > summary { min-height: 28px; }
