@@ -1,11 +1,11 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition, type PokerSeat, type TexasHoldemAction, type TexasHoldemState } from '@gamehall/game-core';
+import { applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition, type PokerHandValue, type PokerSeat, type TexasHoldemAction, type TexasHoldemHandResult, type TexasHoldemState } from '@gamehall/game-core';
 import { PokerSeatBalance } from './PokerSeatBalance';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pathAroundCardSlots } from './poker-chip-path';
 import { pokerDesktopQuery, pokerPortraitQuery, pokerPresentationFrames, type PokerSnapshot, type TableFrame } from './poker-presentation';
-import { tablePayouts } from './poker-chip-presentation';
+import { explainPokerWin, tablePayouts } from './poker-chip-presentation';
 import { usePokerPresentation } from './usePokerPresentation';
 
 afterEach(() => {
@@ -201,9 +201,9 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   expect(screen.getByLabelText('底池筹码已结算')).toHaveTextContent('底池0');
 });
 
-it('keeps eight mobile seats and the hero balance slot mounted while opening and closing the wager editor', () => {
+it('keeps eight mobile seats and fixed card and balance lanes while editing a wager', () => {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === pokerPortraitQuery || query === '(width < 960px)',
+    matches: query === pokerPortraitQuery,
     addEventListener() {}, removeEventListener() {},
   }));
   const full = createTexasHoldemState({ seats: [0, 1, 2, 3, 4, 5, 6, 7], dealerSeat: 5, rng: () => .2 });
@@ -214,24 +214,20 @@ it('keeps eight mobile seats and the hero balance slot mounted while opening and
   const hero = screen.getByRole('article', { name: '你的座位' });
   const balance = within(hero).getByRole('group', { name: '筹码 1000' });
   const lane = within(hero).getByLabelText('你的手牌');
-  const toggle = screen.getByRole('button', { name: /^筹码/ });
   expect(mobile).toHaveAttribute('data-mobile-table');
+  expect(mobile).toHaveTextContent('盲注 10 / 20');
   expect(container.querySelectorAll('.poker-seat')).toHaveLength(8);
   expect(container.querySelectorAll('[data-dealer-anchor]')).toHaveLength(8);
   expect(screen.getAllByAltText('盖牌')).toHaveLength(14);
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(toggle);
-  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const slider = screen.getByRole('slider', { name: '本次待投筹码' });
   const input = screen.getByRole('textbox', { name: '加注至' });
-  input.focus();
+  expect(slider).toHaveValue('0');
+  fireEvent.click(screen.getByRole('button', { name: '添加 25 筹码' }));
+  expect(slider).toHaveValue('25');
   fireEvent.change(input, { target: { value: '60' } });
-  fireEvent.keyDown(input, { key: 'Escape' });
-  expect(toggle).toHaveFocus();
-  expect(screen.queryByRole('textbox', { name: '加注至' })).toBeNull();
+  expect(slider).toHaveValue('60');
   expect(within(hero).getByRole('group', { name: '筹码 1000' })).toBe(balance);
   expect(within(hero).getByLabelText('你的手牌')).toBe(lane);
-  fireEvent.click(toggle);
-  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('60');
   fireEvent.click(screen.getByRole('button', { name: '加注至 60' }));
   expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 60 });
 });
@@ -254,4 +250,39 @@ it('renders mobile chip flights and counts a refund in the same balance slot', (
   rerender(display(frames.at(-1)!));
   expect(within(hero).getByRole('group', { name: '本手已收 40 筹码' })).toBe(slot);
   expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
+});
+
+function handValue(category: PokerHandValue['category'], ...tiebreakers: number[]): PokerHandValue {
+  return { category, tiebreakers, bestFive: [], label: '' };
+}
+
+it('uses the strongest eligible losing hand and explains the exact deciding kicker', () => {
+  const result: TexasHoldemHandResult = {
+    handNumber: 1, reason: 'showdown', winners: [0, 1],
+    payouts: [{ seat: 0, amount: 80 }, { seat: 1, amount: 120 }],
+    pots: [
+      { amount: 120, eligibleSeats: [0, 1, 2, 3], winners: [1] },
+      { amount: 80, eligibleSeats: [0, 2, 3], winners: [0] },
+    ],
+    hands: [
+      { seat: 0, value: handValue('pair', 10, 14, 11, 5) },
+      { seat: 1, value: handValue('flush', 14, 11, 10, 8, 7) },
+      { seat: 2, value: handValue('pair', 10, 13, 12, 8) },
+      { seat: 3, value: handValue('pair', 10, 14, 9, 5) },
+    ],
+  };
+  expect(explainPokerWin(result, 0, 1)).toMatchObject({ title: '一对10', comparison: '第二踢脚 J > 9' });
+  expect(explainPokerWin(result, 1, 0)).toMatchObject({ title: 'A 高同花', comparison: '胜过一对10' });
+  expect(explainPokerWin(result, 0, undefined)).toEqual({ title: '一对10', cards: [] });
+});
+
+it('explains a split or fold without inventing a rank comparison', () => {
+  const result: TexasHoldemHandResult = {
+    handNumber: 1, reason: 'showdown', winners: [0, 1],
+    payouts: [{ seat: 0, amount: 20 }, { seat: 1, amount: 20 }],
+    pots: [{ amount: 40, eligibleSeats: [0, 1], winners: [0, 1] }],
+    hands: [{ seat: 0, value: handValue('straight', 14) }, { seat: 1, value: handValue('straight', 14) }],
+  };
+  expect(explainPokerWin(result, 0, 0)).toMatchObject({ title: 'A 高顺子', comparison: '牌力相同，平分此池' });
+  expect(explainPokerWin({ ...result, reason: 'fold', hands: [] }, 0, 0)).toEqual({ title: '其他玩家已弃牌', cards: [] });
 });
