@@ -290,8 +290,8 @@
   inset-block: auto calc(100% + 5px);
 }
 .texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-south .poker-seat-bet {
-  inset: 50% auto auto calc(100% + 9px);
-  transform: translateY(-50%);
+  inset: auto auto calc(100% + 5px) 50%;
+  transform: translateX(-50%);
 }
 [data-desktop-table] .seat-south .poker-dealer-anchor {
   inset: 50% calc(100% + 9px) auto auto;
@@ -630,10 +630,6 @@
     gap: 4px;
   }
   [data-desktop-table] .seat-south { --seat-y: calc(82% + 8px); }
-  .texas-holdem-surface[data-desktop-table] .poker-table-layout .seat-south .poker-seat-bet {
-    inset: auto auto calc(100% + 5px) 50%;
-    transform: translateX(-50%);
-  }
 }
 
 @media (max-height: 560px) {
