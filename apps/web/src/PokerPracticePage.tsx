@@ -17,6 +17,7 @@ const noSnapshots: PokerSnapshot[] = [];
 export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: boolean; onExit: () => void }) {
   const [match, setMatch] = useState(() => readPokerPractice() ?? createPokerPractice());
   const [table, setTable] = useState(1);
+  const [observing, setObserving] = useState(false);
   const [settings, setSettings] = useState(match.config);
   const [storageFailed, setStorageFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -29,6 +30,9 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   const latest = useMemo(() => ({ view: texasHoldemDefinition.viewFor(match.state, 0, 0), version: match.revision }), [match.revision, match.state]);
   const presentation = usePokerPresentation(latest, noSnapshots, String(table), true, match.revision === 1);
   const { view } = latest;
+  const eliminated = Boolean(view.players.find(({ seat }) => seat === 0)?.eliminated);
+  const finished = view.phase === 'finished';
+  const paused = eliminated && !observing;
 
   useLayoutEffect(() => {
     let active = true;
@@ -40,7 +44,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   }, [match]);
 
   useEffect(() => {
-    if (presentation.locked) return;
+    if (presentation.locked || paused) return;
     const state = matchState;
     const revision = matchRevision;
     const actor = state.phase === 'hand-complete' ? state.players.find(({ seat, eliminated }) =>
@@ -49,8 +53,11 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
     const observation = observePokerTurn(texasHoldemDefinition.viewFor(state, actor, 0));
     const controller = new AbortController();
     let decision: PokerDecision | undefined;
-    if (observation) void evaluate(observation, practiceBotLevel(botDifficulty, actor), controller.signal).then((value) => { decision = value; });
+    if (observation) void evaluate(observation, practiceBotLevel(botDifficulty, actor), controller.signal).then((value) => {
+      if (!controller.signal.aborted) decision = value;
+    });
     const timer = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
       const fallback: TexasHoldemAction = observation ? fallbackPokerAction(observation) : { type: 'readyNextHand' };
       setMatch((current) => {
         if (current.revision !== revision || current.state !== state) return current;
@@ -61,7 +68,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       controller.abort();
     }, 600 + Math.floor(Math.random() * 401));
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [botDifficulty, evaluate, matchRevision, matchState, presentation.locked]);
+  }, [botDifficulty, evaluate, matchRevision, matchState, paused, presentation.locked]);
 
   const canRequest = match.config.advice && view.turn === 0;
   useEffect(() => {
@@ -76,13 +83,14 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   }, [canRequest, evaluate, latest.version, retry, table, view]);
 
   function start(config: PokerPracticeConfig) {
+    setObserving(false);
     setMatch(createPokerPractice(config));
     setTable((value) => value + 1);
-    dialog.current?.close();
+    if (dialog.current?.open) dialog.current.close();
   }
 
   async function submit(action: TexasHoldemAction) {
-    if (presentation.locked) return;
+    if (presentation.locked || eliminated) return;
     setMatch((current) => {
       if (current.state !== match.state) return current;
       const result = applyTexasHoldemAction(current.state, 0, action);
@@ -100,6 +108,12 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       toCall={view.players[0]?.toCall ?? 0} onRetry={() => retryAdvice((attempt) => attempt + 1)} />}
     {storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
   </>;
+  const endedControls = !presentation.locked && (eliminated || finished) ? <div className="poker-practice-result-actions">
+    <button className="ui-button is-primary" type="button" onClick={() => start(match.config)}>再开一局</button>
+    {eliminated && !finished && <button className="poker-text-button" type="button" onClick={() => setObserving(!observing)}>
+      {observing ? '暂停观战' : '继续观战'}
+    </button>}
+  </div> : observing && !finished ? <button className="poker-text-button" type="button" onClick={() => setObserving(false)}>暂停观战</button> : undefined;
   return <div className="room-shell friend-room poker-room poker-practice" data-compact={narrow || undefined} data-mobile={narrow || undefined} data-desktop-chat-closed="true">
     <header className="room-topbar friend-room-topbar">
       <div className="room-topbar-left">
@@ -121,7 +135,8 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
             mySeat={0} active={!presentation.locked} botSeats={view.players.filter(({ seat }) => seat !== 0)}
             onAction={(action) => submit(action as TexasHoldemAction)} sequencePresentation={presentation.frame ?? presentation.stable}
             title={<h1 tabIndex={-1}>德州扑克</h1>} handTools={advicePanel}
-            resultControls={view.phase === 'finished' && !presentation.locked ? <button className="ui-button is-primary" type="button" onClick={() => start(match.config)}>再开一局</button> : undefined} />
+            actionStatus={eliminated ? observing && !finished ? '观战中' : '已出局' : undefined}
+            resultControls={endedControls} />
         </div>
       </section>
     </main>

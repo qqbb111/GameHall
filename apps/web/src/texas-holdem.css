@@ -304,6 +304,8 @@
 .poker-action-tools { display: flex; align-items: center; justify-content: flex-end; min-width: 0; gap: 4px; }
 .poker-text-button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-height: 40px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--poker-accent); font: 700 13px/1.2 var(--poker-serif); white-space: nowrap; }
 .poker-wager-trigger { min-width: 92px; }
+.poker-practice-result-actions { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.poker-practice-result-actions > .ui-button { padding-inline: 8px; font-size: 13px; }
 .poker-decisions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .poker-decisions > .ui-button {
   min-width: 0; height: 44px; padding: 0 2px; gap: 3px; white-space: nowrap; font-family: var(--poker-serif);

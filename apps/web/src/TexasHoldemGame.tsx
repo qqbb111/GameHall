@@ -411,11 +411,11 @@ function PokerActions({ player, pot, scope, canAct, desktop, stageLabel, onActio
   </div>;
 }
 
-export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, availability, actionPending, resultControls, sequencePresentation, title, handTools }: {
+export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, availability, actionPending, actionStatus, resultControls, sequencePresentation, title, handTools }: {
   state: TexasHoldemView; snapshotVersion?: number; mySeat: number; active: boolean; members?: RoomMemberView[];
   botSeats?: readonly { seat: PokerSeatLabel['seat'] }[] | undefined;
   onAction: ActionHandler; onPresentationLockChange?: (locked: boolean) => void; availability?: OnlineGameAvailability;
-  actionPending?: boolean; resultControls?: ReactNode;
+  actionPending?: boolean; actionStatus?: string | undefined; resultControls?: ReactNode;
   sequencePresentation?: TablePresentation | undefined;
   title?: ReactNode; handTools?: ReactNode;
 }) {
@@ -587,8 +587,8 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const shownPot = detailed ? collected : state.pot;
   const stageLabel = sequencePresentation?.label ?? (presentationLocked
     ? `${runoutActive ? 'ALL-IN · ' : ''}${presentationStage === 'payout' ? '筹码结算中' : presentationStage === 'showdown' ? '摊牌揭晓' : `${pokerStreetLabel(presentationStreet ?? pokerStreetForCount(Math.max(3, displayedCommunityCount + 1)))}发牌中`}`
-    : state.phase === 'hand-complete' ? onlineGameHeading(false, '', availability, actionPending, '本手结算')
-      : onlineGameHeading(state.phase === 'finished', '整局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : botSeats.some(({ seat }) => seat === state.turn) ? '电脑思考中' : '等待好友行动'));
+    : actionStatus ?? (state.phase === 'hand-complete' ? onlineGameHeading(false, '', availability, actionPending, '本手结算')
+      : onlineGameHeading(state.phase === 'finished', '整局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : botSeats.some(({ seat }) => seat === state.turn) ? '电脑思考中' : '等待好友行动')));
   const outgoing = sequencePresentation?.stage === 'action' && sequencePresentation.transfers
     && wagerOrigin?.layout === layout && wagerOrigin.revision === snapshotVersion ? wagerOrigin : undefined;
 
@@ -617,7 +617,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const settlementTools = showSettlement || resultControls ? <>
     {showSettlement && <button type="button" className="poker-text-button poker-settlement-toggle" aria-label="结算明细"
       aria-haspopup="dialog" popoverTarget={settlementId}><ClipboardList size={16} aria-hidden="true" /><span>结算明细</span></button>}
-    {showSettlement && state.phase === 'hand-complete' && <button type="button" className="ui-button is-primary poker-ready-hand"
+    {showSettlement && state.phase === 'hand-complete' && !me?.eliminated && <button type="button" className="ui-button is-primary poker-ready-hand"
       aria-label={me?.readyForNextHand ? '已确认' : '准备下一手'} aria-description={`下一手确认 ${readyCount}/${liveCount}`}
       disabled={!active || !me?.availableActions.includes('readyNextHand')} onClick={() => void onAction({ type: 'readyNextHand' })}>
       {me?.readyForNextHand ? '已确认' : '准备下一手'} <small>{readyCount}/{liveCount}</small>

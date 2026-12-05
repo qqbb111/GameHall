@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyTexasHoldemAction } from '@gamehall/game-core';
+import { applyTexasHoldemAction, type PokerSeat, type TexasHoldemAction, type TexasHoldemState } from '@gamehall/game-core';
+import type { PokerWorkerRequest, PokerWorkerResponse } from './poker-worker';
 import { PokerPracticePage } from './PokerPracticePage';
 import { createPokerPractice, pokerPracticeKey, practiceBotLevel, readPokerPractice, savePokerPractice } from './poker-practice';
 
@@ -9,6 +10,38 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+function step(state: TexasHoldemState, seat: PokerSeat, action: TexasHoldemAction) {
+  const result = applyTexasHoldemAction(state, seat, action, () => .4);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.state;
+}
+
+function eliminationFixture() {
+  const start = createPokerPractice({ count: 2, difficulty: 'normal', advice: false }, () => .4);
+  const beforeFold = step(step(start.state, 0, { type: 'allIn' }), 1, { type: 'call' });
+  const settled = step(beforeFold, 2, { type: 'fold' });
+  expect(settled.players[0]?.eliminated).toBe(true);
+  return { config: start.config, beforeFold, settled };
+}
+
+function stubPokerWorker() {
+  const requests: PokerWorkerRequest[] = [];
+  let listener: ((event: MessageEvent<PokerWorkerResponse>) => void) | null = null;
+  vi.stubGlobal('Worker', class {
+    set onmessage(next: typeof listener) { listener = next; }
+    postMessage(request: PokerWorkerRequest) { requests.push(request); }
+    terminate() {}
+  });
+  return {
+    requests,
+    reply(id: number, action: TexasHoldemAction) {
+      listener?.(new MessageEvent('message', {
+        data: { id, decision: { action, equity: 0, potOdds: 0, samples: 1, reason: '', pots: 1 } } satisfies PokerWorkerResponse,
+      }));
+    },
+  };
+}
 
 describe('poker practice', () => {
   it('restores a full table with seven computers and keeps their private cards hidden', () => {
@@ -71,6 +104,57 @@ describe('poker practice', () => {
     expect(readPokerPractice()?.state.handNumber).toBe(1);
     fireEvent.click(ready);
     expect(readPokerPractice()?.state.handNumber).toBe(2);
+  });
+
+  it('plays the elimination settlement before offering a new match or watching, without advancing the computers', async () => {
+    vi.useFakeTimers();
+    const worker = stubPokerWorker();
+    const { config, beforeFold } = eliminationFixture();
+    savePokerPractice({ version: 1, revision: 3, config, state: beforeFold });
+    const { container } = render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    expect(worker.requests).toHaveLength(1);
+    worker.reply(worker.requests[0]!.id, { type: 'fold' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(readPokerPractice()?.revision).toBe(4);
+    expect(container.querySelector('[data-presentation-stage]')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '继续观战' })).toBeNull();
+    for (let frame = 0; frame < 40 && container.querySelector('[data-presentation-stage]'); frame += 1) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    }
+    expect(within(screen.getByLabelText('德州扑克操作')).getByText('已出局')).toBeVisible();
+    expect(screen.getByRole('button', { name: '继续观战' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '再开一局' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(readPokerPractice()?.revision).toBe(4);
+    expect(worker.requests).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '再开一局' }));
+    expect(readPokerPractice()?.state.players[0]?.eliminated).toBe(false);
+    expect(screen.queryByRole('button', { name: '继续观战' })).toBeNull();
+  });
+
+  it('restores a watched match paused and ignores a late computer evaluation after pausing again', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {} }));
+    const worker = stubPokerWorker();
+    const { config, settled } = eliminationFixture();
+    const next = step(step(settled, 1, { type: 'readyNextHand' }), 2, { type: 'readyNextHand' });
+    savePokerPractice({ version: 1, revision: 6, config, state: next });
+    render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(worker.requests).toHaveLength(0);
+    expect(readPokerPractice()?.revision).toBe(6);
+    fireEvent.click(screen.getByRole('button', { name: '继续观战' }));
+    expect(worker.requests).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '暂停观战' }));
+    worker.reply(worker.requests[0]!.id, { type: 'fold' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(readPokerPractice()?.revision).toBe(6);
+    fireEvent.click(screen.getByRole('button', { name: '继续观战' }));
+    expect(worker.requests).toHaveLength(2);
+    worker.reply(worker.requests[1]!.id, { type: 'fold' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(readPokerPractice()?.revision).toBe(7);
   });
 
   it('recovers the previous hand if the settlement in the primary save is malformed', () => {

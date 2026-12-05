@@ -309,7 +309,7 @@
   margin: 0;
 }
 [data-mobile-table] .poker-action-status { min-width: 0; }
-[data-mobile-table] .poker-action-tools > button { min-height: 44px; }
+[data-mobile-table] :is(.poker-action-tools, .poker-practice-result-actions) > button { min-height: 44px; }
 [data-mobile-table] .poker-settlement-toggle { min-width: 44px; }
 [data-mobile-table] .poker-wager-trigger { min-width: 92px; }
 [data-mobile-table] .poker-wager-trigger[aria-expanded='true'] > svg { rotate: 180deg; }
