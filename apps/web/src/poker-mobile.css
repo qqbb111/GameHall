@@ -318,7 +318,9 @@
   overflow: auto hidden;
   max-height: none;
   overscroll-behavior-inline: contain;
+  scrollbar-width: none;
 }
+[data-mobile-table] .poker-payout-groups::-webkit-scrollbar { display: none; }
 [data-mobile-table] .poker-payout-groups > button { flex: none; min-height: 24px; }
 [data-mobile-table] .poker-table-chip-motion > span { --chip-unit: 16px; --chip-rise: 2px; }
 [data-mobile-table] .poker-table-chip-motion > [data-flight-kind='payout'] { --chip-unit: 17px; }
