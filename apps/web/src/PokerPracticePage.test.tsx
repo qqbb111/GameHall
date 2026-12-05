@@ -44,6 +44,26 @@ function stubPokerWorker() {
 }
 
 describe('poker practice', () => {
+  it('keeps the practice save key, restores prior fixed blinds and backs up a tournament save before replacing it', () => {
+    const enabled = createPokerPractice({ count: 1, difficulty: 'normal', advice: false }, () => .2);
+    enabled.state.handNumber = 8;
+    const previous = { ...enabled, state: { ...enabled.state } };
+    delete previous.state.blindSchedule;
+    localStorage.setItem(pokerPracticeKey, JSON.stringify(previous));
+    const restored = readPokerPractice()!;
+    expect(restored.state.blindSchedule).toBeUndefined();
+    const settled = step(restored.state, restored.state.turn!, { type: 'fold' });
+    const ninth = step(step(settled, 0, { type: 'readyNextHand' }), 1, { type: 'readyNextHand' });
+    expect(ninth).toMatchObject({ handNumber: 9, minRaise: 20, pot: 30 });
+    expect(ninth.blindSchedule).toBeUndefined();
+
+    savePokerPractice(enabled);
+    expect(readPokerPractice()?.state.blindSchedule).toBe('single-table-v1');
+    savePokerPractice({ ...enabled, revision: 2 });
+    localStorage.setItem(pokerPracticeKey, JSON.stringify({ ...enabled, state: { ...enabled.state, blindSchedule: 'invalid' } }));
+    expect(readPokerPractice()).toEqual(enabled);
+  });
+
   it('restores a full table with seven computers and keeps their private cards hidden', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {} }));
     const full = createPokerPractice({ count: 7, difficulty: 'mixed', advice: false }, () => .2);

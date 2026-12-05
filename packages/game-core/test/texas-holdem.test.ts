@@ -5,8 +5,11 @@ import {
   buildTexasHoldemPots,
   createTexasHoldemState,
   evaluatePokerHand,
+  observePokerTurn,
   splitPokerPot,
+  startNextTexasHoldemHand,
   TEXAS_HOLDEM_SEATS,
+  texasHoldemBlinds,
   texasHoldemDefinition,
   type PokerCard,
   type PokerPlayer,
@@ -34,6 +37,124 @@ function checkAroundToShowdown(): TexasHoldemState {
 }
 
 describe('Texas Hold’em rules', () => {
+  it('starts at 10 / 20, raises on hand nine, and carries the new big blind through every street and AI wager hint', () => {
+    let state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .2 });
+    expect(state.blindSchedule).toBe('single-table-v1');
+    for (let hand = 1; hand <= 8; hand += 1) {
+      expect(state).toMatchObject({ handNumber: hand, currentBet: 20, minRaise: 20 });
+      expect(texasHoldemBlinds(state)).toEqual({ small: 10, big: 20, nextIncreaseHand: 9 });
+      state = step(state, state.turn!, { type: 'fold' });
+      state = step(state, 0, { type: 'readyNextHand' });
+      expect(state.handNumber).toBe(hand);
+      state = step(state, 1, { type: 'readyNextHand' });
+    }
+    expect(state).toMatchObject({ handNumber: 9, currentBet: 30, minRaise: 30, pot: 45 });
+    expect(texasHoldemBlinds(state)).toEqual({ small: 15, big: 30, nextIncreaseHand: 17 });
+    const actor = state.turn!;
+    expect(observePokerTurn(texasHoldemDefinition.viewFor(state, actor, 0))).toMatchObject({ call: 15, min: 60 });
+    expect(applyTexasHoldemAction(state, actor, { type: 'raise', amount: 50 })).toMatchObject({ ok: false, error: { code: 'MIN_RAISE' } });
+    state = step(state, actor, { type: 'call' });
+    state = step(state, state.turn!, { type: 'check' });
+    for (const street of ['flop', 'turn', 'river']) {
+      expect(state).toMatchObject({ phase: street, handNumber: 9, currentBet: 0, minRaise: 30 });
+      expect(observePokerTurn(texasHoldemDefinition.viewFor(state, state.turn!, 0))).toMatchObject({ call: 0, min: 30 });
+      expect(applyTexasHoldemAction(state, state.turn!, { type: 'bet', amount: 29 })).toMatchObject({ ok: false, error: { code: 'MIN_RAISE' } });
+      state = step(state, state.turn!, { type: 'check' });
+      state = step(state, state.turn!, { type: 'check' });
+    }
+    expect(state.lastHandResult?.handNumber).toBe(9);
+    expect(state.players.reduce((chips, player) => chips + player.stack, 0)).toBe(2_000);
+  });
+
+  it('uses the published blind schedule, caps the final level and never posts more chips than a player has', () => {
+    const schedule = [
+      [10, 20], [15, 30], [25, 50], [40, 80], [60, 120], [100, 200], [150, 300],
+      [250, 500], [400, 800], [600, 1_200], [1_000, 2_000], [2_000, 4_000], [4_000, 8_000],
+    ];
+    for (const [index, [small, big]] of schedule.entries()) {
+      for (const handNumber of [index * 8 + 1, index * 8 + 8]) {
+        expect(texasHoldemBlinds({ blindSchedule: 'single-table-v1', handNumber })).toEqual({
+          small, big, nextIncreaseHand: index < schedule.length - 1 ? (index + 1) * 8 + 1 : null,
+        });
+      }
+    }
+    expect(texasHoldemBlinds({ blindSchedule: 'single-table-v1', handNumber: 4_000 }))
+      .toEqual({ small: 4_000, big: 8_000, nextIncreaseHand: null });
+    const state = createTexasHoldemState({ seats: [...TEXAS_HOLDEM_SEATS], dealerSeat: 0, rng: () => .2 });
+    state.phase = 'hand-complete';
+    state.handNumber = 96;
+    state.players = state.players.map((player) => ({
+      ...player, eliminated: player.seat > 1, stack: player.seat === 0 ? 3_999 : player.seat === 1 ? 4_001 : 0,
+    }));
+    const finalLevel = startNextTexasHoldemHand(state, () => .2);
+    expect(finalLevel).toMatchObject({ handNumber: 97, turn: null, pot: 7_998 });
+    expect(finalLevel.players.map(({ totalCommitted }) => totalCommitted)).toEqual([3_999, 3_999, 0, 0, 0, 0, 0, 0]);
+    expect(finalLevel.communityCards).toHaveLength(5);
+    expect(finalLevel.players.reduce((chips, player) => chips + player.stack, 0)).toBe(8_000);
+  });
+
+  it.each([5, 19])('uses the new nominal blind while two players can act and matches only the short blind of %i after a fold', (shortBlind) => {
+    const state = createTexasHoldemState({ seats: [0, 1, 2], dealerSeat: 0, rng: () => .2 });
+    state.phase = 'hand-complete';
+    state.handNumber = 8;
+    [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack] = [shortBlind, 1_500, 1_500 - shortBlind];
+    const newHand = startNextTexasHoldemHand(state, () => .2);
+    expect(newHand).toMatchObject({ handNumber: 9, turn: 1, smallBlindSeat: 2, bigBlindSeat: 0, currentBet: 30 });
+    expect(observePokerTurn(texasHoldemDefinition.viewFor(newHand, 1, 0))).toMatchObject({ call: 30, min: 60 });
+    let runout = step(newHand, 1, { type: 'fold' });
+    if (shortBlind > 15) {
+      expect(runout).toMatchObject({ turn: 2, currentBet: shortBlind });
+      expect(texasHoldemDefinition.viewFor(runout, 2, 0).players[2]).toMatchObject({ toCall: 4, availableActions: ['fold', 'call'] });
+      expect(applyTexasHoldemAction(runout, 2, { type: 'allIn' })).toMatchObject({ ok: false, error: { code: 'NO_OPPONENT_CAN_CALL' } });
+      runout = step(runout, 2, { type: 'call' });
+      expect(runout.actionHistory.at(-1)?.added).toBe(4);
+    }
+    expect(runout).toMatchObject({ turn: null, pot: shortBlind * 2 });
+    expect(runout.communityCards).toHaveLength(5);
+    expect(runout.players.reduce((chips, player) => chips + player.stack, 0)).toBe(3_000);
+  });
+
+  it('allows a lone small blind to go all-in short of the amount actually posted by the big blind', () => {
+    const state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => .2 });
+    state.phase = 'hand-complete';
+    state.handNumber = 8;
+    [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [1_500, 2_455, 20, 25];
+    const next = startNextTexasHoldemHand(state, () => .2);
+    const lastActor = step(step(next, 0, { type: 'fold' }), 1, { type: 'fold' });
+    expect(texasHoldemDefinition.viewFor(lastActor, 2, 0).players[2])
+      .toMatchObject({ toCall: 10, availableActions: ['fold', 'allIn'] });
+    expect(applyTexasHoldemAction(lastActor, 2, { type: 'call' })).toMatchObject({ ok: false, error: { code: 'INSUFFICIENT_STACK' } });
+    const runout = step(lastActor, 2, { type: 'allIn' });
+    expect(runout).toMatchObject({ turn: null, pot: 40 });
+    expect(runout.actionHistory.at(-1)?.added).toBe(5);
+    expect(runout.players.reduce((chips, player) => chips + player.stack, 0)).toBe(4_000);
+  });
+
+  it('retains fixed blinds for an unmarked legacy save through restore and its next hand', () => {
+    const current = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .2 });
+    const unmarked = { ...current, handNumber: 96 };
+    delete unmarked.blindSchedule;
+    const restored = texasHoldemDefinition.deserialize(JSON.stringify(unmarked));
+    expect(restored).not.toHaveProperty('blindSchedule');
+    expect(texasHoldemBlinds(restored)).toEqual({ small: 10, big: 20, nextIncreaseHand: null });
+    const settled = step(restored, restored.turn!, { type: 'fold' });
+    const next = step(step(settled, 0, { type: 'readyNextHand' }), 1, { type: 'readyNextHand' });
+    expect(next).toMatchObject({ handNumber: 97, pot: 30, minRaise: 20, currentBet: 20 });
+    expect(texasHoldemDefinition.deserialize(texasHoldemDefinition.serialize(next))).not.toHaveProperty('blindSchedule');
+    expect(texasHoldemDefinition.viewFor(next, 1, 0)).not.toHaveProperty('blindSchedule');
+  });
+
+  it('rejects unknown blind schedules and marked states without a valid hand number', () => {
+    const state = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .2 });
+    expect(texasHoldemDefinition.deserialize(texasHoldemDefinition.serialize(state))).toEqual(state);
+    for (const blindSchedule of ['single-table-v2', null, 1]) {
+      expect(() => texasHoldemDefinition.deserialize(JSON.stringify({ ...state, blindSchedule }))).toThrow('unsupported poker blind schedule');
+    }
+    for (const handNumber of [undefined, 0, 8.5, '9']) {
+      expect(() => texasHoldemDefinition.deserialize(JSON.stringify({ ...state, handNumber }))).toThrow('invalid hand number for poker blind schedule');
+    }
+  });
+
   it('deals and settles an eight-seat hand across wraparound with private views and conserved chips', () => {
     let state = createTexasHoldemState({ seats: [...TEXAS_HOLDEM_SEATS], dealerSeat: 6, rng: () => .215 });
     expect([state.smallBlindSeat, state.bigBlindSeat, state.turn]).toEqual([7, 0, 1]);
@@ -273,6 +394,7 @@ describe('Texas Hold’em rules', () => {
     const current = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => 0.2 });
     const legacy = JSON.parse(JSON.stringify(current)) as Record<string, unknown>;
     delete legacy.handNumber;
+    delete legacy.blindSchedule;
     delete legacy.nextHandReadySeats;
     delete legacy.lastHandResult;
     for (const player of legacy.players as Array<Record<string, unknown>>) delete player.eliminated;

@@ -1,12 +1,68 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
+import { applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition, type PokerSeat, type TexasHoldemAction, type TexasHoldemState } from '@gamehall/game-core';
+import { TexasHoldemGame } from './TexasHoldemGame';
 import { pokerPortraitQuery, pokerPresentationFrames, pokerShortLandscapeQuery } from './poker-presentation';
 import { usePokerPresentation } from './usePokerPresentation';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+function step(state: TexasHoldemState, seat: PokerSeat, action: TexasHoldemAction) {
+  const result = applyTexasHoldemAction(state, seat, action, () => .2);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.state;
+}
+
+it('reconstructs the raised blind posts and separate refund when the ninth hand runs out from its initial deal', () => {
+  const initial = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .2 });
+  const settled = step({ ...initial, handNumber: 8 }, 0, { type: 'fold' });
+  [settled.players[0]!.stack, settled.players[1]!.stack] = [5, 1_995];
+  const stillEighth = step(settled, 0, { type: 'readyNextHand' });
+  const ninth = step(stillEighth, 1, { type: 'readyNextHand' });
+  expect(ninth).toMatchObject({ handNumber: 9, pot: 10 });
+  const frames = pokerPresentationFrames({ view: texasHoldemDefinition.viewFor(stillEighth, 1, 0), version: 8 },
+    { view: texasHoldemDefinition.viewFor(ninth, 1, 0), version: 9 })!;
+  expect(frames[0]).toMatchObject({
+    stage: 'deal',
+    view: { handNumber: 9, pot: 20, players: [{ stack: 0, streetCommitted: 5 }, { stack: 1_980, streetCommitted: 15 }] },
+  });
+  expect(frames.find((frame) => frame.stage === 'collect' && frame.transfers)?.transfers).toEqual(expect.arrayContaining([
+    expect.objectContaining({ seat: 1, refund: 'wager', amount: 10 }),
+  ]));
+  expect(frames.find((frame) => frame.stage === 'collect' && frame.details?.refunds)?.details?.refunds)
+    .toMatchObject({ 1: { from: 1_980, to: 1_990 } });
+});
+
+it('shows the current blinds and only a reachable next increase in the shared table header', () => {
+  const initial = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .2 });
+  const seventh = step({ ...initial, handNumber: 7 }, 0, { type: 'fold' });
+  const eighth = step(step(seventh, 0, { type: 'readyNextHand' }), 1, { type: 'readyNextHand' });
+  const eighthSettled = step(eighth, eighth.turn!, { type: 'fold' });
+  const ninth = step(step(eighthSettled, 0, { type: 'readyNextHand' }), 1, { type: 'readyNextHand' });
+  const table = (state: TexasHoldemState) => <TexasHoldemGame state={texasHoldemDefinition.viewFor(state, 0, 0)} mySeat={0} active onAction={vi.fn()} />;
+  const rendered = render(table(seventh));
+  expect(screen.getByText('10 / 20')).toBeInTheDocument();
+  expect(screen.getByText('1 手后升盲')).toBeInTheDocument();
+  rendered.rerender(table(eighth));
+  expect(screen.getByText('10 / 20')).toBeInTheDocument();
+  expect(screen.getByText('下手升盲')).toBeInTheDocument();
+  rendered.rerender(table(ninth));
+  expect(screen.getByText('15 / 30')).toBeInTheDocument();
+  expect(screen.getByText('8 手后升盲')).toBeInTheDocument();
+  const legacy = { ...ninth };
+  delete legacy.blindSchedule;
+  rendered.rerender(table(legacy));
+  expect(screen.getByText('10 / 20')).toBeInTheDocument();
+  expect(screen.queryByText(/升盲/)).toBeNull();
+  rendered.rerender(table({ ...ninth, phase: 'finished', result: { type: 'aborted', reason: 'leave' } }));
+  expect(screen.getByText('15 / 30')).toBeInTheDocument();
+  expect(screen.queryByText(/升盲/)).toBeNull();
+  rendered.rerender(table({ ...ninth, handNumber: 97 }));
+  expect(screen.getByText('4000 / 8000')).toBeInTheDocument();
+  expect(screen.queryByText(/升盲/)).toBeNull();
 });
 
 it('retains the current animation as ordered snapshots arrive and clears at a missing event or reconnect', () => {

@@ -47,11 +47,14 @@ export type TexasHoldemResult =
   | { type: 'completed'; winner: PokerSeat; handsPlayed: number; finalStacks: PokerPayout[] }
   | { type: 'aborted'; reason: 'disconnect' | 'leave' | 'restart_timeout' };
 
+const singleTableBlindSchedule = 'single-table-v1';
+
 export type TexasHoldemState = {
   kind: 'texas-holdem';
   phase: PokerPhase;
   playerCount: number;
   handNumber: number;
+  blindSchedule?: typeof singleTableBlindSchedule;
   players: PokerPlayer[];
   deck: PokerCard[];
   communityCards: PokerCard[];
@@ -83,6 +86,23 @@ export type TexasHoldemInitialOptions = { seats: PokerSeat[]; dealerSeat?: Poker
 export const TEXAS_HOLDEM_STARTING_STACK = 1_000;
 export const TEXAS_HOLDEM_SMALL_BLIND = 10;
 export const TEXAS_HOLDEM_BIG_BLIND = 20;
+
+export const TEXAS_HOLDEM_HANDS_PER_BLIND_LEVEL = 8;
+const singleTableBlindLevels = [
+  [TEXAS_HOLDEM_SMALL_BLIND, TEXAS_HOLDEM_BIG_BLIND],
+  [15, 30], [25, 50], [40, 80], [60, 120], [100, 200], [150, 300],
+  [250, 500], [400, 800], [600, 1_200], [1_000, 2_000], [2_000, 4_000], [4_000, 8_000],
+] as const;
+
+export function texasHoldemBlinds(state: Pick<TexasHoldemState, 'blindSchedule' | 'handNumber'>) {
+  if (!state.blindSchedule) {
+    return { small: TEXAS_HOLDEM_SMALL_BLIND, big: TEXAS_HOLDEM_BIG_BLIND, nextIncreaseHand: null };
+  }
+  const lastLevel = singleTableBlindLevels.length - 1;
+  const level = Math.min(lastLevel, Math.floor((state.handNumber - 1) / TEXAS_HOLDEM_HANDS_PER_BLIND_LEVEL));
+  const [small, big] = singleTableBlindLevels[level]!;
+  return { small, big, nextIncreaseHand: level < lastLevel ? (level + 1) * TEXAS_HOLDEM_HANDS_PER_BLIND_LEVEL + 1 : null };
+}
 
 export function pokerSeatDistance(from: number, to: number): number {
   const capacity = TEXAS_HOLDEM_SEATS.length;
@@ -327,7 +347,7 @@ function nextStreet(state: TexasHoldemState): TexasHoldemState {
   else if (next.phase === 'turn') { next.phase = 'river'; dealBoardCard(next.deck, next.communityCards); }
   else { return finishByShowdown(next); }
   next.currentBet = 0;
-  next.minRaise = TEXAS_HOLDEM_BIG_BLIND;
+  next.minRaise = texasHoldemBlinds(next).big;
   next.players = next.players.map((player) => ({ ...player, streetCommitted: 0, actedThisRound: false }));
   const first = clockwiseSeats(next).slice(1).find((seat) => {
     const player = playerFor(next, seat);
@@ -338,14 +358,19 @@ function nextStreet(state: TexasHoldemState): TexasHoldemState {
 }
 
 function continueAfterAction(state: TexasHoldemState): TexasHoldemState {
-  if (remainingPlayers(state).length === 1) return finishByFold(state);
-  const active = activePlayers(state);
-  const complete = active.length === 0 || active.every((player) => player.actedThisRound && player.streetCommitted === state.currentBet);
-  if (!complete) return state;
-  if (active.length <= 1 && remainingPlayers(state).length > 1) {
-    return runOutBoard(state);
+  const remaining = remainingPlayers(state);
+  if (remaining.length === 1) return finishByFold(state);
+  const active = remaining.filter((player) => !player.allIn);
+  if (active.length <= 1) {
+    const player = active[0];
+    if (!player) return runOutBoard(state);
+    const highestCommitment = Math.max(...remaining.map((item) => item.streetCommitted));
+    if (player.streetCommitted === highestCommitment) return runOutBoard(state);
+    // With no second player left to bet, a short blind only needs to be matched at its actual amount.
+    return { ...state, turn: player.seat, currentBet: highestCommitment };
   }
-  return nextStreet(state);
+  const complete = active.every((player) => player.actedThisRound && player.streetCommitted === state.currentBet);
+  return complete ? nextStreet(state) : state;
 }
 
 function runOutBoard(state: TexasHoldemState): TexasHoldemState {
@@ -363,6 +388,7 @@ function postBlind(player: PokerPlayer, blind: number): void {
 }
 
 function beginHand(state: TexasHoldemState, dealerSeat: PokerSeat, rng: () => number): TexasHoldemState {
+  const { small, big } = texasHoldemBlinds(state);
   const deck = shuffle(createPokerDeck(), rng);
   const players = state.players.map((player) => ({
     ...player,
@@ -383,8 +409,8 @@ function beginHand(state: TexasHoldemState, dealerSeat: PokerSeat, rng: () => nu
   }
   const smallBlindSeat = liveCount === 2 ? dealerSeat : nextLiveSeat(players, dealerSeat);
   const bigBlindSeat = nextLiveSeat(players, smallBlindSeat);
-  postBlind(players.find((player) => player.seat === smallBlindSeat)!, TEXAS_HOLDEM_SMALL_BLIND);
-  postBlind(players.find((player) => player.seat === bigBlindSeat)!, TEXAS_HOLDEM_BIG_BLIND);
+  postBlind(players.find((player) => player.seat === smallBlindSeat)!, small);
+  postBlind(players.find((player) => player.seat === bigBlindSeat)!, big);
   const next: TexasHoldemState = {
     ...state,
     phase: 'preflop',
@@ -395,8 +421,8 @@ function beginHand(state: TexasHoldemState, dealerSeat: PokerSeat, rng: () => nu
     smallBlindSeat,
     bigBlindSeat,
     turn: null,
-    currentBet: TEXAS_HOLDEM_BIG_BLIND,
-    minRaise: TEXAS_HOLDEM_BIG_BLIND,
+    currentBet: big,
+    minRaise: big,
     pot: 0,
     nextHandReadySeats: [],
     actionHistory: [],
@@ -411,12 +437,7 @@ function beginHand(state: TexasHoldemState, dealerSeat: PokerSeat, rng: () => nu
     const player = playerFor(next, candidate);
     if (player && !player.eliminated && !player.folded && !player.allIn) { next.turn = candidate; break; }
   }
-  const active = activePlayers(next);
-  if (active.length <= 1) {
-    next.currentBet = Math.max(...players.map((player) => player.streetCommitted));
-    if (!active[0] || active[0].streetCommitted === next.currentBet) return runOutBoard(next);
-  }
-  return next;
+  return continueAfterAction(next);
 }
 
 export function createTexasHoldemState(options: TexasHoldemInitialOptions): TexasHoldemState {
@@ -428,7 +449,7 @@ export function createTexasHoldemState(options: TexasHoldemInitialOptions): Texa
   if (!seats.includes(dealerSeat)) throw new Error('dealer seat must be seated');
   const players: PokerPlayer[] = seats.map((seat) => ({ seat, stack: TEXAS_HOLDEM_STARTING_STACK, holeCards: [], folded: false, allIn: false, eliminated: false, totalCommitted: 0, streetCommitted: 0, actedThisRound: false }));
   const empty: TexasHoldemState = {
-    kind: 'texas-holdem', phase: 'preflop', playerCount: seats.length, handNumber: 1, players, deck: [], communityCards: [], dealerSeat,
+    kind: 'texas-holdem', phase: 'preflop', playerCount: seats.length, handNumber: 1, blindSchedule: singleTableBlindSchedule, players, deck: [], communityCards: [], dealerSeat,
     smallBlindSeat: dealerSeat, bigBlindSeat: dealerSeat, turn: null, currentBet: TEXAS_HOLDEM_BIG_BLIND, minRaise: TEXAS_HOLDEM_BIG_BLIND,
     pot: 0, nextHandReadySeats: [], actionSequence: 0, actionHistory: [], lastHandResult: null, result: null,
   };
@@ -549,6 +570,12 @@ function deserializeTexasHoldemState(serialized: string): TexasHoldemState {
     players: Array<Partial<PokerPlayer> & Pick<PokerPlayer, 'seat' | 'stack' | 'holeCards'>>;
     result?: TexasHoldemResult | LegacyCompletedResult | null;
   };
+  if (raw.blindSchedule !== undefined) {
+    if (raw.blindSchedule !== singleTableBlindSchedule) throw new Error('unsupported poker blind schedule');
+    if (typeof raw.handNumber !== 'number' || !Number.isSafeInteger(raw.handNumber) || raw.handNumber < 1) {
+      throw new Error('invalid hand number for poker blind schedule');
+    }
+  }
   const players = raw.players.map((player) => ({ ...player, eliminated: player.eliminated ?? player.stack === 0 })) as PokerPlayer[];
   let lastHandResult = raw.lastHandResult ?? null;
   let result = raw.result as TexasHoldemResult | null ?? null;
@@ -584,7 +611,7 @@ function deserializeTexasHoldemState(serialized: string): TexasHoldemState {
 
 export const texasHoldemDefinition: GameDefinition<TexasHoldemState, TexasHoldemAction, TexasHoldemView, TexasHoldemInitialOptions, PokerSeat, TexasHoldemResult> = {
   id: 'texas-holdem',
-  stateSchemaVersion: 3,
+  stateSchemaVersion: 4,
   initialize: (options) => createTexasHoldemState(options),
   validateAction: (input) => {
     if (isExactObject(input, ['type']) && ['fold', 'check', 'call', 'allIn', 'readyNextHand', 'resign'].includes(String(input.type))) return { ok: true, action: { type: input.type as 'fold' | 'check' | 'call' | 'allIn' | 'readyNextHand' | 'resign' } };

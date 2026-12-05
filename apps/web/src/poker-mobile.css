@@ -35,7 +35,7 @@
   min-height: 34px;
   font-size: 11px;
 }
-[data-mobile-table] .poker-hand-meta .poker-advice > summary > span { display: none; }
+[data-mobile-table] .poker-hand-meta .poker-advice-equity { display: none; }
 [data-mobile-table] .poker-hand-meta .poker-advice-detail { width: min(246px, 65vw); }
 [data-mobile-table] .poker-hand-meta .poker-practice-save {
   position: absolute;
@@ -45,8 +45,12 @@
   background: var(--poker-surface);
 }
 @media (max-width: 540px) {
+  [data-mobile-table] .poker-hand-meta { grid-template-columns: minmax(0, 1fr) auto minmax(116px, 1fr); }
   [data-mobile-table] .poker-hand-tools { gap: 3px; }
-  [data-mobile-table] .poker-hand-tools .poker-advice > summary { max-width: 5.4em; }
+  [data-mobile-table] .poker-blinds { display: grid; justify-items: end; gap: 1px; line-height: 1.15; }
+  [data-mobile-table] .poker-hand-tools .poker-advice > summary { display: grid; place-items: center; width: 26px; }
+  [data-mobile-table] .poker-advice-icon { display: block; }
+  [data-mobile-table] .poker-advice-summary { display: none; }
 }
 @media (max-width: 370px) {
   .room-shell.friend-room.poker-practice:has([data-mobile-table]) .friend-room-topbar .brand {

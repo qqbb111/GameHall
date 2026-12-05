@@ -1,4 +1,4 @@
-import { pokerSeatDistance, TEXAS_HOLDEM_BIG_BLIND, TEXAS_HOLDEM_SMALL_BLIND, type PokerSeat, type TexasHoldemAction, type TexasHoldemView } from '@gamehall/game-core';
+import { pokerSeatDistance, texasHoldemBlinds, type PokerSeat, type TexasHoldemAction, type TexasHoldemView } from '@gamehall/game-core';
 import { collectPokerChips, pokerPayoutFrames, type PokerTableDetails, type PokerChipPacket } from './poker-chip-presentation';
 
 export const pokerDesktopQuery = '(min-width: 901px) and (min-height: 501px)';
@@ -51,8 +51,9 @@ export function newPokerHandFrames({ view, version }: PokerSnapshot, previousDea
     })),
   } : view;
   if (settled) {
+    const { small, big } = texasHoldemBlinds(view);
     const players = dealView.players.map((player) => {
-      const blind = player.seat === view.smallBlindSeat ? TEXAS_HOLDEM_SMALL_BLIND : player.seat === view.bigBlindSeat ? TEXAS_HOLDEM_BIG_BLIND : 0;
+      const blind = player.seat === view.smallBlindSeat ? small : player.seat === view.bigBlindSeat ? big : 0;
       const posted = Math.min(player.stack + player.totalCommitted, blind);
       const excess = Math.max(0, posted - player.totalCommitted);
       return {

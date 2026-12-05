@@ -21,7 +21,7 @@ export const games: GameCardInfo[] = [
   { id: 'dots-and-boxes', name: '点格棋', subtitle: '连点封格 · 连续得分', status: 'online', icon: 'dots-and-boxes', players: '2 人', duration: '5–10 分钟', difficulty: '易上手', categories: ['quick'], rules: '轮流连接相邻两点。画出一个格子的第四条边可得 1 分并继续画边；全部边画完后，得分高者获胜。' },
   { id: 'quoridor', name: '路墙棋', subtitle: '先到对岸 · 用墙绕路', status: 'online', icon: 'quoridor', players: '2 人', duration: '15–25 分钟', difficulty: '中等', categories: ['strategy'], rules: '每回合走一步或放一堵墙。墙可以阻挡对手，但不能封死任何一方的通路。先让棋子到达对岸获胜。' },
   { id: 'twenty-four', name: '24 点速度对决', subtitle: '四牌抢答 · 先得 5 分', status: 'online', icon: 'twenty-four', players: '2 人', duration: '5–15 分钟', difficulty: '易上手', categories: ['quick'], rules: '用四张牌的数字各一次，通过加减乘除和括号算出 24。双方同时抢答，先得到 5 分者获胜。' },
-  { id: 'texas-holdem', name: '德州扑克', subtitle: '好友牌局 · 比较牌型', status: 'online', icon: 'texas-holdem', players: '2–8 人', duration: '多手牌局，时长随节奏', difficulty: '需熟悉规则', categories: ['party', 'strategy'], rules: '每人持有两张底牌，与桌面五张公共牌组合成最佳五张牌。每轮可跟注、加注或弃牌；只使用局内娱乐筹码，不涉及现金。' },
+  { id: 'texas-holdem', name: '德州扑克', subtitle: '单桌锦标赛 · 比较牌型', status: 'online', icon: 'texas-holdem', players: '2–8 人', duration: '多手牌局，时长随节奏', difficulty: '需熟悉规则', categories: ['party', 'strategy'], rules: '每人用两张底牌与公共牌组合最佳五张牌。新开牌局每人有 1,000 筹码，盲注从 10 / 20 开始，每打完 8 手升一级。筹码用完即出局，最后一位有筹码的玩家获胜。筹码只在本局使用。' },
   { id: 'go', name: '围棋', subtitle: '规则确认中', status: 'soon', icon: 'go' },
   { id: 'guanpai', name: '关牌', subtitle: '规则确认中', status: 'soon', icon: 'cards' },
   { id: 'zhajinhua', name: '炸金花', subtitle: '规则确认中', status: 'soon', icon: 'cards' },

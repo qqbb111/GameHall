@@ -146,6 +146,8 @@
 }
 .poker-hand-meta, .poker-street { display: flex; align-items: center; gap: 8px; }
 .poker-hand-meta { justify-content: space-between; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.poker-blinds { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.poker-blinds > small { font-size: .85em; line-height: 1.15; }
 .poker-hand-meta b, .poker-pot-summary strong, .poker-pot-summary b, .poker-actions b, .poker-ready-hand small, .poker-seat b {
   font-family: var(--poker-number);
   font-variant-numeric: tabular-nums;

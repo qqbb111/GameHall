@@ -1,6 +1,6 @@
 import { ClipboardList } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { pokerSeatDistance, TEXAS_HOLDEM_BIG_BLIND, TEXAS_HOLDEM_SMALL_BLIND, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
+import { pokerSeatDistance, texasHoldemBlinds, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
 import { useMediaQuery } from './useMediaQuery';
@@ -607,12 +607,20 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
     {resultControls}
   </> : undefined;
 
+  const { small, big, nextIncreaseHand } = texasHoldemBlinds(state);
+  const remainingHands = nextIncreaseHand === null || state.phase === 'finished' ? null
+    : nextIncreaseHand - state.handNumber - Number(state.phase === 'hand-complete');
+  const nextBlinds = remainingHands === null ? null
+    : nextIncreaseHand === state.handNumber + 1 ? '下手升盲' : `${remainingHands} 手后升盲`;
   return (
     <section className="texas-holdem-surface" aria-label="德州扑克牌桌" data-desktop-table={desktop || undefined} data-mobile-table={!desktop || undefined} data-presentation-stage={sequencePresentation?.stage}>
       <div className="poker-hand-meta">
         <span className="poker-street"><i aria-hidden="true" /><strong>{pokerPhaseLabels[state.phase]}</strong><span>第 <b>{state.handNumber}</b> 手</span></span>
         {title}
-        <div className="poker-hand-tools">{handTools}<span>盲注 <b>{TEXAS_HOLDEM_SMALL_BLIND} / {TEXAS_HOLDEM_BIG_BLIND}</b></span></div>
+        <div className="poker-hand-tools">{handTools}<span className="poker-blinds">
+          <span>盲注 <b>{small} / {big}</b></span>
+          {nextBlinds && <small>{nextBlinds}</small>}
+        </span></div>
       </div>
       {showSettlement && settlement && (
         <section id={settlementId} className="poker-settlement" popover="auto" role="dialog" aria-label={`第 ${settlement.handNumber} 手结算`}>

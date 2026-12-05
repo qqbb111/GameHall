@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemState, type TexasHoldemView } from '@gamehall/game-core';
+import { observePokerTurn, texasHoldemBlinds, texasHoldemDefinition, type PokerDecision, type TexasHoldemState, type TexasHoldemView } from '@gamehall/game-core';
 import type { CommandAck, PlayerSeat } from '@gamehall/protocol';
 import { createGameHallServer, type RunningGameHallServer } from '../../src/server';
 import { PokerEvaluator } from '../../src/poker-evaluator';
@@ -30,14 +30,15 @@ function setAdvice(who: TestPeer, roomId: string, expectedVersion: number, enabl
   return new Promise((resolve) => who.socket.emit('poker:advice:set', { roomId, expectedVersion, commandId: randomUUID(), enabled }, resolve));
 }
 
-async function peer(running: RunningGameHallServer) {
-  const value = await createPeer(running.url);
+async function peer(running: RunningGameHallServer, cookie?: string) {
+  const value = await createPeer(running.url, cookie);
   peers.push(value);
   return value;
 }
 
 function read(running: RunningGameHallServer, roomId: string) {
-  const row = running.database.raw.prepare('SELECT version, state_json, status FROM rooms WHERE id=?').get(roomId) as { version: number; state_json: string; status: string };
+  const row = running.database.raw.prepare('SELECT version, state_json, state_schema_version, status FROM rooms WHERE id=?')
+    .get(roomId) as { version: number; state_json: string; state_schema_version: number; status: string };
   return { ...row, state: JSON.parse(row.state_json) as TexasHoldemState };
 }
 
@@ -52,6 +53,73 @@ afterEach(async () => {
 });
 
 describe('Texas Hold’em real clients', () => {
+  it.each([
+    { name: 'new tournament', legacy: false, small: 15, big: 30 },
+    { name: 'legacy fixed-blind room', legacy: true, small: 10, big: 20 },
+  ])('keeps blind rules for a $name across hand eight, a server restart and reconnect', async ({ legacy, small, big }) => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'gamehall-poker-blinds-'));
+    const databasePath = path.join(directory, 'poker.sqlite');
+    let running = await server(databasePath);
+    try {
+      let players: TestPeer[] = await Promise.all([peer(running), peer(running)]);
+      const created = await createRoom(players[0]!, '房主', 'texas-holdem');
+      if (!created.ok || !created.roomId || !created.code) throw new Error('room creation failed');
+      const { roomId } = created;
+      expect(await joinRoom(players[1]!, '好友', created.code)).toMatchObject({ ok: true });
+      expect(await setReady(players[1]!, roomId)).toMatchObject({ ok: true });
+      await waitFor(() => players[0]!.room?.version === 2);
+      expect(await command(players[0]!, 'room:start', roomId, 2)).toMatchObject({ ok: true });
+      expect(read(running, roomId)).toMatchObject({ state_schema_version: 4, state: { blindSchedule: 'single-table-v1' } });
+
+      for (let hand = 1; hand <= 8; hand += 1) {
+        const active = read(running, roomId);
+        expect(active.state).toMatchObject({ handNumber: hand, currentBet: 20, minRaise: 20 });
+        expect(await gameAction(players[active.state.turn!]!, roomId, active.version, { type: 'fold' })).toMatchObject({ ok: true });
+        const settled = read(running, roomId);
+        expect(await gameAction(players[0]!, roomId, settled.version, { type: 'readyNextHand' })).toMatchObject({ ok: true });
+        if (hand < 8) {
+          expect(await gameAction(players[1]!, roomId, settled.version + 1, { type: 'readyNextHand' })).toMatchObject({ ok: true });
+        }
+      }
+      if (legacy) {
+        const old = read(running, roomId).state;
+        delete old.blindSchedule;
+        running.database.raw.prepare('UPDATE rooms SET state_json=?, state_schema_version=3 WHERE id=?').run(JSON.stringify(old), roomId);
+      }
+      const cookies = players.map((item) => item.cookie);
+      await running.close();
+      running = await server(databasePath);
+      expect(read(running, roomId)).toMatchObject({ status: 'paused', state: { handNumber: 8, nextHandReadySeats: [0] } });
+      players = await Promise.all(cookies.map((cookie) => peer(running, cookie)));
+      await waitFor(() => players.every((item) => item.room?.status === 'active'));
+      const restored = read(running, roomId);
+      expect(restored.state.blindSchedule).toBe(legacy ? undefined : 'single-table-v1');
+      expect(await gameAction(players[1]!, roomId, restored.version, { type: 'readyNextHand' })).toMatchObject({ ok: true });
+      const raised = read(running, roomId);
+      expect(raised.state).toMatchObject({ handNumber: 9, currentBet: big, minRaise: big, pot: small + big });
+      expect(raised.state.players.find(({ seat }) => seat === raised.state.smallBlindSeat)?.streetCommitted).toBe(small);
+      expect(raised.state.players.find(({ seat }) => seat === raised.state.bigBlindSeat)?.streetCommitted).toBe(big);
+      expect(await gameAction(players[raised.state.turn!]!, roomId, raised.version, { type: 'call' })).toMatchObject({ ok: true });
+      const called = read(running, roomId);
+      expect(await gameAction(players[called.state.turn!]!, roomId, called.version, { type: 'check' })).toMatchObject({ ok: true });
+
+      const guest = players[1]!;
+      guest.socket.disconnect();
+      await waitFor(() => read(running, roomId).status === 'paused');
+      await reconnectPeer(guest);
+      await waitFor(() => guest.room?.status === 'active' && guest.game?.version === guest.room.version
+        && (guest.game?.view as TexasHoldemView | undefined)?.phase === 'flop');
+      const view = guest.game!.view as TexasHoldemView;
+      expect(view).toMatchObject({ handNumber: 9, currentBet: 0, minRaise: big, pot: 2 * big });
+      expect(texasHoldemBlinds(view)).toEqual({ small, big, nextIncreaseHand: legacy ? null : 17 });
+      expect(view.players.find(({ seat }) => seat === 0)?.holeCards).toBeNull();
+      expect(view.players.find(({ seat }) => seat === 1)?.holeCards).toHaveLength(2);
+    } finally {
+      await running.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('uses the legal timeout fallback once and ignores late worker responses from both versions', async () => {
     const pending: Array<ReturnType<typeof Promise.withResolvers<PokerDecision | undefined>>> = [];
     const evaluator = vi.spyOn(PokerEvaluator.prototype, 'evaluate').mockImplementation(() => {

@@ -330,7 +330,8 @@
 .room-shell.friend-room.poker-room .room-main { display: grid; grid-template-rows: minmax(0,1fr); }
 .poker-advice { position: relative; min-width: 0; color: var(--muted); font-size: 13px; }
 .poker-advice > summary { min-height: 27px; align-content: center; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
-.poker-advice > summary > span { margin-inline-start: 7px; }
+.poker-advice-icon { display: none; }
+.poker-advice-equity { margin-inline-start: 7px; }
 .poker-advice > summary strong, .poker-advice-detail { color: var(--ink); }
 .poker-advice-detail, .poker-practice-save { margin: 3px 0; font-size: 12px; overflow-wrap: anywhere; }
 .poker-advice-detail .poker-text-button { display: inline-flex; min-height: 26px; padding-block: 2px; }
