@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { otherPlayer, type GomokuState, type Player } from '@gamehall/game-core';
@@ -88,7 +89,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
     }
   }}>
     <header className="practice-table-header">
-      <div className="practice-table-brand"><span className="brand-mark" aria-hidden="true"><span /></span>
+      <div className="practice-table-brand"><BrandMark />
         <h1 tabIndex={-1}>五子棋</h1><span className="practice-kind">{narrow && state ? difficulty + '练习' : '电脑练习'}</span>
       </div>
       <nav aria-label="练习操作">

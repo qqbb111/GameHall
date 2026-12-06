@@ -2,24 +2,19 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameHallClient } from './gamehall-client';
 import { NICKNAME_STORAGE_KEY } from './client-preferences';
-import { useState } from 'react';
 
-const mocks = vi.hoisted(() => ({ useClient: vi.fn(), hidePractice: false, hideHub: false, hideCard: false }));
+const mocks = vi.hoisted(() => ({ useClient: vi.fn(), hidePractice: false, hideOrigin: false }));
 
 vi.mock('./gamehall-client', () => ({ useGameHallClient: mocks.useClient }));
-vi.mock('./HomePage', () => ({ HomePage: ({ onPractice, initialCatalog, onCatalogChange, onFriendEntry }: { onPractice: (game: 'connect-four' | 'sokoban' | 'lights-out', origin: string) => void; initialCatalog: { search: string; filter: 'all' | 'strategy' }; onCatalogChange: (state: { search: string; filter: 'all' | 'strategy' }) => void; onFriendEntry: (origin: string) => void }) => {
-  const [search, setSearch] = useState(initialCatalog.search);
-  const [filter, setFilter] = useState(initialCatalog.filter);
-  return <main><h1 tabIndex={-1}>home</h1>
-    <input placeholder="搜索游戏名称或玩法" value={search} onChange={(event) => { setSearch(event.target.value); onCatalogChange({ search: event.target.value, filter }); }} />
-    <button aria-pressed={filter === 'strategy'} onClick={() => { setFilter('strategy'); onCatalogChange({ search, filter: 'strategy' }); }}>策略棋盘</button>
-    <button data-friend-origin="create:gomoku" onClick={() => onFriendEntry('create:gomoku')}>创建五子棋房间</button>
-    {!mocks.hidePractice && !mocks.hideHub && <button data-practice-game="connect-four" data-practice-origin="hub:connect-four" onClick={() => onPractice('connect-four', 'hub:connect-four')}>hub practice</button>}
-    {!mocks.hidePractice && !mocks.hideCard && <button data-practice-game="connect-four" data-practice-origin="card:connect-four" onClick={() => onPractice('connect-four', 'card:connect-four')}>practice</button>}
-    {!mocks.hidePractice && (filter === 'all' || filter === 'strategy') && (search === '' || search === '推箱子') && <button data-practice-game="sokoban" data-practice-origin="hub:sokoban" onClick={() => onPractice('sokoban', 'hub:sokoban')}>进入推箱子</button>}
-    {!mocks.hidePractice && (filter === 'all' || filter === 'strategy') && (search === '' || search === '连灯') && <button data-practice-game="lights-out" data-practice-origin="hub:lights-out" onClick={() => onPractice('lights-out', 'hub:lights-out')}>进入连灯</button>}
-  </main>;
-} }));
+vi.mock('./HomePage', () => ({ HomePage: ({ onPractice, onFriendEntry }: {
+  onPractice: (game: 'connect-four' | 'sokoban' | 'lights-out', origin: string) => void;
+  onFriendEntry: (origin: string) => void;
+}) => <main><h1 tabIndex={-1}>home</h1>
+  <button data-friend-origin="create:gomoku" onClick={() => onFriendEntry('create:gomoku')}>创建五子棋房间</button>
+  {!mocks.hidePractice && <button data-practice-game="connect-four" data-practice-origin={mocks.hideOrigin ? undefined : 'card:connect-four'} onClick={() => onPractice('connect-four', 'card:connect-four')}>practice</button>}
+  <button data-practice-game="sokoban" data-practice-origin="card:sokoban" onClick={() => onPractice('sokoban', 'card:sokoban')}>进入推箱子</button>
+  <button data-practice-game="lights-out" data-practice-origin="card:lights-out" onClick={() => onPractice('lights-out', 'card:lights-out')}>进入连灯</button>
+</main> }));
 vi.mock('./RoomPage', () => ({ RoomPage: () => <main><h1>room</h1></main> }));
 vi.mock('./SoloPracticePage', () => ({ SoloPracticePage: ({ gameId, recoveredRoom, onExit }: { gameId: string; recoveredRoom: boolean; onExit: () => void }) => <main><h1 tabIndex={-1}>solo {gameId}</h1>{recoveredRoom && <p>recovered</p>}<button onClick={onExit}>exit</button></main> }));
 vi.mock('./SokobanPracticePage', () => ({ SokobanPracticePage: ({ onExit }: { onExit: () => void }) => <main><h1 tabIndex={-1}>sokoban</h1><button onClick={onExit}>exit sokoban</button></main> }));
@@ -50,8 +45,7 @@ describe('App nickname persistence', () => {
     window.localStorage.clear();
     mocks.useClient.mockReset();
     mocks.hidePractice = false;
-    mocks.hideHub = false;
-    mocks.hideCard = false;
+    mocks.hideOrigin = false;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     window.history.replaceState(null, '', '/');
@@ -142,7 +136,7 @@ describe('App nickname persistence', () => {
     expect(scrollTo).toHaveBeenCalledOnce();
   });
 
-  it('从搜索与策略筛选进入推箱子后，返回和前进保留目录上下文并把旧入口滚入视野', () => {
+  it('推箱子的前进和后退保留地址并把原入口滚入视野', () => {
     const scrollTo = vi.fn();
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     vi.stubGlobal('scrollTo', scrollTo);
@@ -154,15 +148,11 @@ describe('App nickname persistence', () => {
       window.history.replaceState({ previous: 7 }, '', '/?room=ABC234&theme=dark#board');
       mocks.useClient.mockReturnValue({ loading: false, room: null } as unknown as GameHallClient);
       render(<App />);
-      fireEvent.change(screen.getByPlaceholderText('搜索游戏名称或玩法'), { target: { value: '推箱子' } });
-      fireEvent.click(screen.getByRole('button', { name: '策略棋盘' }));
       fireEvent.click(screen.getByRole('button', { name: '进入推箱子' }));
       expect(screen.getByRole('heading', { name: 'sokoban' })).toHaveFocus();
       expect(window.location.search).toBe('?room=ABC234&theme=dark&practice=sokoban');
       expect(window.location.hash).toBe('#board');
       fireEvent.click(screen.getByRole('button', { name: 'exit sokoban' }));
-      expect(screen.getByPlaceholderText('搜索游戏名称或玩法')).toHaveValue('推箱子');
-      expect(screen.getByRole('button', { name: '策略棋盘' })).toHaveAttribute('aria-pressed', 'true');
       const entry = screen.getByRole('button', { name: '进入推箱子' });
       expect(entry).toHaveFocus();
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
@@ -170,18 +160,15 @@ describe('App nickname persistence', () => {
       act(() => { window.history.replaceState(null, '', '/?room=ABC234&theme=dark&practice=sokoban#board'); window.dispatchEvent(new PopStateEvent('popstate')); });
       expect(screen.getByRole('heading', { name: 'sokoban' })).toHaveFocus();
       act(() => { window.history.replaceState(null, '', '/?room=ABC234&theme=dark#board'); window.dispatchEvent(new PopStateEvent('popstate')); });
-      expect(screen.getByPlaceholderText('搜索游戏名称或玩法')).toHaveValue('推箱子');
       expect(screen.getByRole('button', { name: '进入推箱子' })).toHaveFocus();
       expect(scrollIntoView).toHaveBeenCalledTimes(2);
       expect(scrollTo).toHaveBeenCalledTimes(1);
-      fireEvent.change(screen.getByPlaceholderText('搜索游戏名称或玩法'), { target: { value: '' } });
-      expect(screen.getByPlaceholderText('搜索游戏名称或玩法')).toHaveValue('');
     } finally {
       scrollIntoView.mockRestore();
     }
   });
 
-  it('连灯入口保留搜索、来源、房间参数和 hash；浏览器返回前进仍回到准确入口', () => {
+  it('连灯保留房间参数和锚点，浏览器返回前进仍回到原入口', () => {
     vi.stubGlobal('scrollTo', vi.fn());
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     vi.spyOn(window.history, 'back').mockImplementation(() => {
@@ -191,15 +178,11 @@ describe('App nickname persistence', () => {
     window.history.replaceState(null, '', '/?room=ABC234&theme=dark#board');
     mocks.useClient.mockReturnValue({ loading: false, room: null } as unknown as GameHallClient);
     render(<App />);
-    fireEvent.change(screen.getByPlaceholderText('搜索游戏名称或玩法'), { target: { value: '连灯' } });
-    fireEvent.click(screen.getByRole('button', { name: '策略棋盘' }));
     fireEvent.click(screen.getByRole('button', { name: '进入连灯' }));
     expect(screen.getByRole('heading', { name: 'lights-out' })).toHaveFocus();
     expect(window.location.search).toBe('?room=ABC234&theme=dark&practice=lights-out');
     expect(window.location.hash).toBe('#board');
     fireEvent.click(screen.getByRole('button', { name: 'exit lights-out' }));
-    expect(screen.getByPlaceholderText('搜索游戏名称或玩法')).toHaveValue('连灯');
-    expect(screen.getByRole('button', { name: '策略棋盘' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '进入连灯' })).toHaveFocus();
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     act(() => { window.history.replaceState(null, '', '/?room=ABC234&theme=dark&practice=lights-out#board'); window.dispatchEvent(new PopStateEvent('popstate')); });
@@ -209,7 +192,7 @@ describe('App nickname persistence', () => {
     scroll.mockRestore();
   });
 
-  it('同一玩法的游乐区和好友卡入口分别返回原按钮；原按钮消失时聚焦仍可见的同玩法入口', () => {
+  it('返回时优先聚焦原卡片，原标记不可用时按玩法定位入口', () => {
     vi.stubGlobal('scrollTo', vi.fn());
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     vi.spyOn(window.history, 'back').mockImplementation(() => {
@@ -218,21 +201,17 @@ describe('App nickname persistence', () => {
     });
     mocks.useClient.mockReturnValue({ loading: false, room: null } as unknown as GameHallClient);
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'hub practice' }));
-    fireEvent.click(screen.getByRole('button', { name: 'exit' }));
-    expect(screen.getByRole('button', { name: 'hub practice' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'practice' }));
     fireEvent.click(screen.getByRole('button', { name: 'exit' }));
     expect(screen.getByRole('button', { name: 'practice' })).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: 'hub practice' }));
-    mocks.hideHub = true;
+    fireEvent.click(screen.getByRole('button', { name: 'practice' }));
+    mocks.hideOrigin = true;
     fireEvent.click(screen.getByRole('button', { name: 'exit' }));
     expect(screen.getByRole('button', { name: 'practice' })).toHaveFocus();
-    expect(scrollIntoView).toHaveBeenCalledTimes(3);
-    scrollIntoView.mockRestore();
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it('返回大厅时原练习入口已被筛掉则聚焦标题，普通刷新不抢焦点', () => {
+  it('返回大厅时原练习入口消失则聚焦标题，普通刷新不抢焦点', () => {
     const scrollTo = vi.fn();
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     vi.stubGlobal('scrollTo', scrollTo);
@@ -285,13 +264,12 @@ describe('App nickname persistence', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it('从大厅入口进入好友房再离开时恢复滚动、目录和原入口焦点', () => {
+  it('从大厅入口进入好友房再离开时恢复滚动和原入口焦点', () => {
     const scrollTo = vi.fn();
     vi.stubGlobal('scrollTo', scrollTo);
     vi.stubGlobal('scrollY', 842);
     mocks.useClient.mockReturnValue({ room: null } as GameHallClient);
     const { rerender } = render(<App />);
-    fireEvent.change(screen.getByPlaceholderText('搜索游戏名称或玩法'), { target: { value: '五子棋' } });
     fireEvent.click(screen.getByRole('button', { name: '创建五子棋房间' }));
     mocks.useClient.mockReturnValue({ room: { roomId: 'one', members: [], mySeat: 0 } } as unknown as GameHallClient);
     rerender(<App />);
@@ -299,7 +277,6 @@ describe('App nickname persistence', () => {
     mocks.useClient.mockReturnValue({ room: null } as GameHallClient);
     rerender(<App />);
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 842, behavior: 'instant' });
-    expect(screen.getByPlaceholderText('搜索游戏名称或玩法')).toHaveValue('五子棋');
     expect(screen.getByRole('button', { name: '创建五子棋房间' })).toHaveFocus();
   });
 });

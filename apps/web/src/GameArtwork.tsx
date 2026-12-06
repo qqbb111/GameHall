@@ -1,7 +1,6 @@
 import type { GameCardInfo } from './games';
 import type { PracticeGameId } from './solo-navigation';
 import connectFour from './assets/lobby/connect-four.webp';
-import connectFourPuzzles from './assets/lobby/connect-four-puzzles.webp';
 import dotsAndBoxes from './assets/lobby/dots-and-boxes.webp';
 import gomoku from './assets/lobby/gomoku.webp';
 import lightsOut from './assets/lobby/lights-out.webp';
@@ -17,7 +16,6 @@ type UpcomingArtwork = 'go' | 'cards';
 
 const covers: Record<Exclude<ArtworkKind, UpcomingArtwork>, string> = {
   'connect-four': connectFour,
-  'connect-four-puzzles': connectFourPuzzles,
   'dots-and-boxes': dotsAndBoxes,
   gomoku,
   'lights-out': lightsOut,

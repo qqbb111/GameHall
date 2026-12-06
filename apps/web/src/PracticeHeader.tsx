@@ -1,9 +1,9 @@
 import { ArrowLeft } from 'lucide-react';
 import { GameGuide } from './GameGuide';
 import { ThemeToggle } from './Theme';
-import type { PracticeGameId } from './solo-navigation';
+import type { GuideGame } from './GameGuide';
 
-export function PracticeHeader({ title, gameId, backLabel, onBack }: { title: string; gameId: PracticeGameId; backLabel: string | undefined; onBack: () => void }) {
+export function PracticeHeader({ title, gameId, backLabel, onBack }: { title: string; gameId: GuideGame; backLabel: string | undefined; onBack: () => void }) {
   return <header className="practice-header">
     <h1 tabIndex={-1}>{title}</h1>
     <div className="practice-header-actions">

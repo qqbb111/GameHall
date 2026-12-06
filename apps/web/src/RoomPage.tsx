@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Clipboard, DoorOpen, Flag, Link2, LoaderCircle, LogOut, MessageCircle, RotateCcw, Send, ShieldCheck, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView, type PokerDecision } from '@gamehall/game-core';
@@ -621,7 +622,7 @@ export function RoomPage({ client }: { client: GameHallClient }) {
       <header className="room-topbar friend-room-topbar">
         <div className="room-topbar-left">
           <button className="brand room-brand-button" type="button" aria-label="返回主界面并离开房间" onClick={(event) => openConfirmation('leave', event.currentTarget)}>
-            <span className="brand-mark"><span /></span>
+            <BrandMark />
             <strong>GameHall</strong>
           </button>
           {!compactChat && invite}

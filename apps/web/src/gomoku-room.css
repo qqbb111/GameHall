@@ -292,7 +292,7 @@ body:has(.gomoku-room) { min-height: 0; }
   }
   .gomoku-room:has(> .pause-banner) { grid-template-rows: var(--top-height) auto minmax(0, 1fr); }
   .gomoku-room .room-topbar { min-height: 0; background: var(--surface); }
-  .gomoku-room .room-brand-button strong { font: 650 24px/1 var(--font-heading); }
+  .gomoku-room .room-brand-button strong { font-size: 24px; }
   .gomoku-room .room-utilities { justify-content: flex-end; gap: 6px; padding-inline: 0 var(--rail-pad); }
   .gomoku-room .room-utilities .connection-badge { margin: 0 auto 0 0; white-space: nowrap; }
   .gomoku-room .room-utilities .room-leave { margin: 0; padding-inline: 12px 0; border-inline-start: 1px solid var(--line); border-radius: 0; font-size: 14px; }

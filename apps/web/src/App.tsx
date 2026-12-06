@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { HomePage, type HomeCatalogState } from './HomePage';
+import { HomePage } from './HomePage';
 import { RoomPage } from './RoomPage';
 import { SoloPracticePage } from './SoloPracticePage';
 import { TwentyFourPracticePage } from './TwentyFourPracticePage';
-import { ConnectFourPuzzlePage } from './ConnectFourPuzzlePage';
 import { SokobanPracticePage } from './SokobanPracticePage';
 import { LightsOutPracticePage } from './LightsOutPracticePage';
 import { PokerPracticePage } from './PokerPracticePage';
@@ -18,7 +17,6 @@ export function App() {
   const view = practiceGame ? `practice:${practiceGame}` : client.room ? `room:${client.room.roomId}` : 'home';
   const previousView = useRef(view);
   const previousRouteRevision = useRef(practiceRoute.revision);
-  const [homeCatalog, setHomeCatalog] = useState<HomeCatalogState>({ search: '', filter: 'all' });
   const homePracticeEntry = useRef<{ gameId: PracticeGameId; origin: string | undefined; top: number } | null>(null);
   const homeFriendEntry = useRef<{ origin: string; top: number } | null>(null);
 
@@ -98,11 +96,10 @@ export function App() {
   }
 
   if (practiceGame === 'twenty-four') return <TwentyFourPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
-  if (practiceGame === 'connect-four-puzzles') return <ConnectFourPuzzlePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'sokoban') return <SokobanPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'lights-out') return <LightsOutPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame === 'texas-holdem') return <PokerPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame) return <SoloPracticePage key={practiceGame} gameId={practiceGame} recoveredRoom={!!client.room} onExit={exitPractice}
     session={client.session} sessionLoading={client.loading} refreshSession={() => client.reconnect('session')} />;
-  return client.room ? <RoomPage client={client} /> : <HomePage client={client} onPractice={enterPractice} initialCatalog={homeCatalog} onCatalogChange={setHomeCatalog} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
+  return client.room ? <RoomPage client={client} /> : <HomePage client={client} onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
 }

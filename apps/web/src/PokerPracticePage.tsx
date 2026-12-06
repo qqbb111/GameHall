@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import { ArrowLeft, Ellipsis } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyTexasHoldemAction, fallbackPokerAction, observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemAction } from '@gamehall/game-core';
@@ -118,7 +119,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
     <header className="room-topbar friend-room-topbar">
       <div className="room-topbar-left">
         <span className="brand">
-          <span className="brand-mark"><span /></span><strong>GameHall</strong>
+          <BrandMark /><strong>GameHall</strong>
         </span>
       </div>
       <div className="room-utilities">

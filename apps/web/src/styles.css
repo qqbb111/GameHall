@@ -6,6 +6,8 @@
   text-rendering: optimizeLegibility;
   color-scheme: light;
   --ink: #23382e;
+  --brand-ink: #244738;
+  --brand-gold: #bc944d;
   --muted: #59665a;
   --paper: #f5f1e7;
   --surface: #fffdf7;
@@ -53,6 +55,8 @@
 :root[data-theme='classic'] {
   color-scheme: dark;
   --ink: #f7f1e4;
+  --brand-ink: #e4ebd7;
+  --brand-gold: #dfbc78;
   --muted: #b2c4ba;
   --paper: #071716;
   --surface: #102b26;
@@ -108,7 +112,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
     -webkit-user-select: text; user-select: text;
   }
   :root[data-pointer-input] :is(button, a, summary, input, textarea, select, dialog, [tabindex], [role='dialog'], [role='alertdialog']):focus,
-  :root[data-pointer-input] :is(.practice-preferences label, .catalog-search):focus-within {
+  :root[data-pointer-input] :is(.practice-preferences label):focus-within {
     outline: none;
   }
   :root:not([data-pointer-input]) .ui-button.is-quiet:focus-visible {
@@ -120,32 +124,21 @@ h1, h2, h3, h4 { font-family: var(--font-heading); }
 [hidden] { display: none !important; }
 
 .brand {
-  color: var(--ink);
+  color: var(--brand-ink);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
 }
-.brand strong { font-family: var(--font-heading); font-size: 1.2rem; }
+.brand strong { font: 720 1.2rem/1.2 'Noto Sans SC', system-ui, sans-serif; letter-spacing: -.035em; }
 .brand-mark {
   width: 28px;
   height: 28px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  color: var(--primary);
-  background: var(--surface);
+  display: block;
+  flex: none;
+  color: var(--brand-ink);
 }
-.brand-mark span {
-  width: 5px;
-  height: 5px;
-  margin: 0 7px 7px 0;
-  border-radius: 50%;
-  background: var(--primary);
-  box-shadow: 7px 0 var(--accent), 0 7px var(--accent), 7px 7px var(--primary);
-}
+.brand-stone { fill: var(--brand-gold); }
 
 .ui-button {
   min-height: 44px;

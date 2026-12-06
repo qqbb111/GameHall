@@ -4,7 +4,7 @@ import type { GameId } from '@gamehall/protocol';
 import { games } from './games';
 import type { PracticeGameId } from './solo-navigation';
 
-type GuideGame = GameId | PracticeGameId;
+export type GuideGame = GameId | PracticeGameId | 'connect-four-puzzles';
 
 const dropControls = '点击列或棋盘投放。键盘用左右方向键选列，Enter 或空格投放。';
 const controls: Record<GuideGame, string> = {
