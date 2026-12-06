@@ -420,3 +420,26 @@ it('keeps the original illustrated cards on desktop', () => {
   expect(screen.getByLabelText('你的手牌').querySelectorAll('img')).toHaveLength(2);
   expect(container.querySelector('.poker-compact-face')).toBeNull();
 });
+
+
+it.each([
+  { title: 'without a presentation sequence', sequence: undefined },
+  { title: 'after the presentation settles', sequence: { id: '3' } },
+])('uses mobile face cards on the table and in settlement $title', ({ sequence }) => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(prefers-reduced-motion: reduce)',
+    addEventListener() {}, removeEventListener() {},
+  }));
+  const state = step(step(initial(), 0, { type: 'allIn' }), 7, { type: 'call' });
+  const { container } = render(<TexasHoldemGame state={snap(state, 3).view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={sequence} />);
+  const hero = screen.getByLabelText('你的手牌');
+  const board = screen.getByLabelText('公共牌，共 5 张');
+  expect(within(hero).getAllByRole('img')).toHaveLength(2);
+  expect(within(board).getAllByRole('img')).toHaveLength(5);
+  expect(hero.querySelectorAll('.poker-compact-face')).toHaveLength(2);
+  expect(board.querySelectorAll('.poker-compact-face')).toHaveLength(5);
+  const settlement = container.querySelector('.poker-settlement');
+  expect(settlement?.querySelectorAll('.poker-result-cards .poker-compact-face')).toHaveLength(4);
+  expect(settlement?.querySelector('.poker-result-cards img')).toBeNull();
+});

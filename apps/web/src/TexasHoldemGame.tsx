@@ -561,7 +561,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const communityShown = hasSequence ? state.communityCards.length : displayedCommunityCount;
   const showingPayout = hasSequence ? sequencePresentation.stage === 'payout' : payoutActive;
   const detailed = hasSequence || desktop;
-  const compactCards = hasSequence && !desktop;
+  const compactCards = !desktop;
   const details = sequencePresentation?.details;
   const groups = detailed && settlement ? tablePayouts(state) : [];
   const focused = details?.awaitingPayout ? details.focus
