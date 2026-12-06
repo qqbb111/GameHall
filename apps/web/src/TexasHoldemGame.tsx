@@ -235,19 +235,21 @@ function pokerStreetLabel(street: 'flop' | 'turn' | 'river' | null): string {
   return '发牌';
 }
 
-type DraggedChip = { amount: number; point: ChipPoint; scope: string };
+type DraggedChip = { amount: number; point: ChipPoint };
 type FlyingChip = DraggedChip & { target: ChipPoint; id: number };
+type WagerMotion = { scope: string; reducedMotion: boolean; drag: DraggedChip | null; flights: FlyingChip[] };
+const maxWagerFlights = 6;
 
-function WagerChipMotion({ drag, flight, onLanded }: {
-  drag?: DraggedChip | null; flight?: FlyingChip | null; onLanded: (id: number) => void;
+function WagerChipMotion({ drag, flights, onLanded }: {
+  drag: DraggedChip | null; flights: readonly FlyingChip[]; onLanded: (id: number) => void;
 }) {
-  if (!drag && !flight) return null;
+  if (!drag && flights.length === 0) return null;
   return createPortal(<div className="poker-wager-motion" aria-hidden="true">
     {drag && <span className="poker-wager-ghost" style={{ left: drag.point.x, top: drag.point.y }}><ChipPiles amount={drag.amount} /></span>}
-    {flight && <span className="poker-wager-flight" key={flight.id} style={{
+    {flights.map(flight => <span className="poker-wager-flight" key={flight.id} style={{
       left: flight.point.x, top: flight.point.y,
       '--flight-x': `${flight.target.x - flight.point.x}px`, '--flight-y': `${flight.target.y - flight.point.y}px`,
-    } as CSSProperties} onAnimationEnd={() => onLanded(flight.id)}><ChipPiles amount={flight.amount} /></span>}
+    } as CSSProperties} onAnimationEnd={() => onLanded(flight.id)}><ChipPiles amount={flight.amount} /></span>)}
   </div>, document.body);
 }
 
@@ -260,11 +262,12 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
   const touchEditor = !desktop && fullControls;
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [draft, setDraft] = useState<{ scope: string; text: string } | null>(null);
-  const [drag, setDrag] = useState<DraggedChip | null>(null);
-  const [flight, setFlight] = useState<FlyingChip | null>(null);
+  const [motion, setMotion] = useState<WagerMotion>(() => ({ scope, reducedMotion, drag: null, flights: [] }));
+  if (motion.scope !== scope || motion.reducedMotion !== reducedMotion) {
+    setMotion({ scope, reducedMotion, drag: null, flights: [] });
+  }
   const pending = useRef<HTMLSpanElement>(null);
   const bankRow = useRef<HTMLDivElement>(null);
-  const sliderStart = useRef<{ scope: string; total: number } | undefined>(undefined);
   const actionsPanel = useRef<HTMLDivElement>(null);
   const wagerInput = useRef<HTMLInputElement>(null);
   const flightId = useRef(0);
@@ -288,11 +291,13 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
   };
   const pointAt = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   const flyDraft = (delta: number, point: ChipPoint, bank: ChipPoint) => {
+    if (reducedMotion || delta === 0) return;
     const rect = pending.current?.getBoundingClientRect();
-    if (reducedMotion || delta === 0 || !rect) return;
+    if (!rect) return;
     const pile = pointAt(rect);
     const pointIsBank = point.x === bank.x && point.y === bank.y;
-    setFlight({ scope, id: ++flightId.current, amount: Math.abs(delta), point: delta < 0 && pointIsBank ? pile : point, target: delta > 0 ? pile : bank });
+    const flight = { id: ++flightId.current, amount: Math.abs(delta), point: delta < 0 && pointIsBank ? pile : point, target: delta > 0 ? pile : bank };
+    setMotion(current => ({ ...current, flights: [...current.flights.slice(1 - maxWagerFlights), flight] }));
   };
   const adjust = (delta: number, point: ChipPoint, bank: ChipPoint) => {
     const base = /^\d+$/.test(editAmount.current) ? Number(editAmount.current) : startAmount;
@@ -360,27 +365,17 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
       <div ref={bankRow} className="poker-wager-chips" role="group" aria-label="面额筹码">
         {[...chipValues].reverse().map(chip => <PokerChipButton key={`${scope}:${chip}`} amount={chip} disabled={fullControls ? !canWager || committed === max : !kind || min === max}
           onAdjust={adjust} onDrag={(amount, point) => {
-            if (!reducedMotion) setDrag(point ? { scope, amount, point } : null);
+            if (!reducedMotion) setMotion(current => ({ ...current, drag: point ? { amount, point } : null }));
           }}><ChipPiles amount={chip * 3} /></PokerChipButton>)}
       </div>
       {fullControls ? <div className="poker-wager-slider">
         <button type="button" aria-label="减少 1 筹码" disabled={!canWager || addition <= 0} onClick={() => adjustDraft(committed + addition - 1)}>−</button>
         <input type="range" aria-label="本次待投筹码" disabled={!canWager} min={0} max={max - committed} value={addition}
-          onPointerDown={() => { sliderStart.current = { scope, total: committed + addition }; }}
-          onPointerUp={(event) => {
-            const start = sliderStart.current;
-            sliderStart.current = undefined;
-            if (start?.scope !== scope) return;
-            const point = pointAt(event.currentTarget.getBoundingClientRect());
-            flyDraft(Number(editAmount.current) - start.total, point, point);
-          }}
-          onPointerCancel={() => { sliderStart.current = undefined; }} onBlur={() => { sliderStart.current = undefined; }}
           onChange={(event) => {
-            const next = committed + Number(event.target.value);
-            const previous = committed + addition;
+            const next = Number(event.currentTarget.value);
             const point = pointAt(event.currentTarget.getBoundingClientRect());
-            adjustDraft(next);
-            if (sliderStart.current?.scope !== scope) flyDraft(next - previous, point, point);
+            adjustDraft(committed + next);
+            flyDraft(next - addition, point, point);
           }} />
         <button type="button" aria-label="添加 1 枚筹码到待投" disabled={!canWager || addition >= max - committed} onClick={() => adjustDraft(committed + addition + 1)}>+</button>
       </div> : selection}
@@ -408,8 +403,8 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
         {action ? <>{action.type === 'allIn' ? '确认全下' : kind === 'bet' ? '下注' : '加注至'} <b>{numberFormat.format(amount)}</b></> : label}
       </button>
     </div>
-    {!reducedMotion && <WagerChipMotion drag={drag?.scope === scope ? drag : null} flight={flight?.scope === scope ? flight : null}
-      onLanded={id => setFlight(current => current?.id === id ? null : current)} />}
+    {!reducedMotion && <WagerChipMotion drag={motion.drag} flights={motion.flights}
+      onLanded={id => setMotion(current => ({ ...current, flights: current.flights.filter(flight => flight.id !== id) }))} />}
   </div>;
 }
 

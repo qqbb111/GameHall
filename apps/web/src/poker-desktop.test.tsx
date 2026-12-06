@@ -163,8 +163,61 @@ it('uses the same pot and seat controls with reduced motion, followed by one sec
   expect(screen.getByRole('button', { name: '添加 25 筹码' })).toHaveFocus();
   fireEvent.change(slider, { target: { value: '30' } });
   expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('40');
+  expect(document.querySelector('.poker-wager-motion')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '加注至 40' }));
   expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 40 });
+});
+
+it('animates slider changes before release, reverses the flight on decreases, and leaves submission to the confirm button', () => {
+  desktopMedia();
+  const current = snap(initial(), 1);
+  const onAction = vi.fn().mockResolvedValue(undefined);
+  const rendered = render(<TexasHoldemGame state={current.view} mySeat={0} snapshotVersion={1} active onAction={onAction} />);
+  const slider = screen.getByRole('slider', { name: '本次待投筹码' });
+  const pile = rendered.container.querySelector('[data-pending-wager]')!;
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 180, 100, 20));
+  vi.spyOn(pile, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 120, 20, 20));
+  const flying = () => [...document.querySelectorAll<HTMLElement>('.poker-wager-flight')];
+  // Without AnimationEvent, React selects the WebKit-prefixed event in jsdom.
+  const finish = (element: HTMLElement) => fireEvent(element, new Event(
+    'AnimationEvent' in window ? 'animationend' : 'webkitAnimationEnd', { bubbles: true },
+  ));
+
+  fireEvent.pointerDown(slider, { pointerId: 1 });
+  fireEvent.change(slider, { target: { value: '30' } });
+  const firstFlight = flying()[0]!;
+  expect(firstFlight.style.left).toBe('150px');
+  expect(firstFlight.style.getPropertyValue('--flight-x')).toBe('-120px');
+  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('40');
+  fireEvent.change(slider, { target: { value: '0' } });
+  const returnFlight = flying()[1]!;
+  expect(flying()[0]).toBe(firstFlight);
+  expect(returnFlight.style.left).toBe('30px');
+  expect(returnFlight.style.getPropertyValue('--flight-x')).toBe('120px');
+
+  fireEvent.pointerUp(slider, { pointerId: 1 });
+  expect(flying()).toEqual([firstFlight, returnFlight]);
+  expect(onAction).not.toHaveBeenCalled();
+  finish(firstFlight);
+  expect(flying()).toEqual([returnFlight]);
+  finish(returnFlight);
+  expect(flying()).toHaveLength(0);
+});
+
+it('bounds overlapping slider flights and clears them when the wager scope changes', () => {
+  desktopMedia();
+  const current = snap(initial(), 1);
+  const onAction = vi.fn().mockResolvedValue(undefined);
+  const table = (snapshotVersion: number) => <TexasHoldemGame state={current.view} mySeat={0} snapshotVersion={snapshotVersion} active onAction={onAction} />;
+  const rendered = render(table(1));
+  const slider = screen.getByRole('slider', { name: '本次待投筹码' });
+  for (let amount = 1; amount <= 20; amount += 1) fireEvent.change(slider, { target: { value: String(amount) } });
+  expect(document.querySelectorAll('.poker-wager-flight')).toHaveLength(6);
+  rendered.rerender(table(2));
+  expect(document.querySelector('.poker-wager-motion')).toBeNull();
+  rendered.rerender(table(1));
+  expect(document.querySelector('.poker-wager-motion')).toBeNull();
+  expect(onAction).not.toHaveBeenCalled();
 });
 
 it('holds and rolls a seat’s final award in a fixed amount slot before announcing its receipt', () => {
