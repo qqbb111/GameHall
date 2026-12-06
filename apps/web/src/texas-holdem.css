@@ -450,11 +450,32 @@
   position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: clip;
   --chip-unit: 25px; --chip-rise: 2px;
 }
-.poker-wager-motion > span { position: absolute; display: flex; transform: translate(-50%, -50%); }
+.poker-wager-motion > :is(.poker-wager-ghost, .poker-wager-flight) {
+  position: absolute; display: flex; transform: translate(-50%, -50%);
+}
 .poker-wager-flight { animation: poker-wager-flight 180ms ease-out both; }
 @keyframes poker-wager-flight {
   70% { opacity: 1; }
   to { transform: translate(calc(-50% + var(--flight-x)), calc(-50% + var(--flight-y))) scale(.65); opacity: 0; }
+}
+.poker-slider-toss {
+  --chip-rise: min(2.6px, var(--chip-unit) * .15);
+  --poker-number: 'Noto Serif SC', Georgia, serif;
+}
+.poker-slider-toss-pile {
+  position: absolute; top: 0; left: 0; width: var(--chip-unit);
+  height: calc(var(--chip-unit) * .83 + var(--chip-rise) * 2);
+  opacity: 0; line-height: 0; filter: drop-shadow(0 1px 1px #091b12a8);
+}
+.poker-slider-toss .poker-chip-sprite {
+  font: 800 max(6px, calc(var(--chip-unit) * .24))/1 var(--poker-number);
+  text-shadow: 0 1px 2px #0005;
+}
+.poker-slider-toss .poker-chip-sprite:first-child { filter: drop-shadow(0 1.5px 1px #06170ec7); }
+.poker-slider-toss .chip-1 .poker-chip-sprite { text-shadow: 0 1px 1px #fff7; }
+.poker-slider-toss .poker-chip-multiplier {
+  right: -1px; bottom: -1px; background: #0c2a1f;
+  font: 750 max(7px, calc(var(--chip-unit) * .26))/1 var(--poker-number);
 }
 .poker-wager-target, .poker-wager-selected {
   display: flex; min-width: 0; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px;

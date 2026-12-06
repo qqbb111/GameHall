@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { applyTexasHoldemAction, createPokerDeck, createTexasHoldemState, texasHoldemDefinition, type PokerHandValue, type PokerSeat, type TexasHoldemAction, type TexasHoldemHandResult, type TexasHoldemState } from '@gamehall/game-core';
 import { PokerSeatBalance } from './PokerSeatBalance';
 import { TexasHoldemGame } from './TexasHoldemGame';
@@ -168,57 +168,114 @@ it('uses the same pot and seat controls with reduced motion, followed by one sec
   expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 40 });
 });
 
-it('animates slider changes before release, reverses the flight on decreases, and leaves submission to the confirm button', () => {
+function watchSliderAnimations() {
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+  const calls: { frames: Keyframe[]; timing: KeyframeAnimationOptions; onfinish: (() => void) | null; cancel: ReturnType<typeof vi.fn> }[] = [];
+  Object.defineProperty(HTMLElement.prototype, 'animate', {
+    configurable: true,
+    value(this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+      const animation = { frames, timing, onfinish: null, cancel: vi.fn() };
+      if (this.classList.contains('poker-slider-toss-pile')) calls.push(animation);
+      return animation;
+    },
+  });
+  onTestFinished(() => {
+    if (original) Object.defineProperty(HTMLElement.prototype, 'animate', original);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+  return calls;
+}
+
+it('coalesces slider input for a fixed 125 ms, then follows the bank-to-pile path in staggered 340 ms flights', () => {
+  vi.useFakeTimers();
   desktopMedia();
+  const animations = watchSliderAnimations();
   const current = snap(initial(), 1);
   const onAction = vi.fn().mockResolvedValue(undefined);
   const rendered = render(<TexasHoldemGame state={current.view} mySeat={0} snapshotVersion={1} active onAction={onAction} />);
   const slider = screen.getByRole('slider', { name: '本次待投筹码' });
+  const bank = screen.getByRole('group', { name: '面额筹码' });
   const pile = rendered.container.querySelector('[data-pending-wager]')!;
-  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 180, 100, 20));
+  const chips = pile.querySelector<HTMLElement>('.poker-chip-piles')!;
+  chips.style.setProperty('--chip-unit', '28px');
+  vi.spyOn(bank, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 180, 100, 20));
   vi.spyOn(pile, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 120, 20, 20));
-  const flying = () => [...document.querySelectorAll<HTMLElement>('.poker-wager-flight')];
-  // Without AnimationEvent, React selects the WebKit-prefixed event in jsdom.
-  const finish = (element: HTMLElement) => fireEvent(element, new Event(
-    'AnimationEvent' in window ? 'animationend' : 'webkitAnimationEnd', { bubbles: true },
-  ));
+  const tosses = () => [...document.querySelectorAll('.poker-slider-toss')];
 
   fireEvent.pointerDown(slider, { pointerId: 1 });
   fireEvent.change(slider, { target: { value: '30' } });
-  const firstFlight = flying()[0]!;
-  expect(firstFlight.style.left).toBe('150px');
-  expect(firstFlight.style.getPropertyValue('--flight-x')).toBe('-120px');
-  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('40');
-  fireEvent.change(slider, { target: { value: '0' } });
-  const returnFlight = flying()[1]!;
-  expect(flying()[0]).toBe(firstFlight);
-  expect(returnFlight.style.left).toBe('30px');
-  expect(returnFlight.style.getPropertyValue('--flight-x')).toBe('120px');
+  act(() => vi.advanceTimersByTime(60));
+  fireEvent.change(slider, { target: { value: '126' } });
+  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('136');
+  act(() => vi.advanceTimersByTime(64));
+  expect(tosses()).toHaveLength(0);
+  expect(animations).toHaveLength(0);
+  act(() => vi.advanceTimersByTime(1));
 
+  expect(tosses()).toHaveLength(1);
+  expect([...tosses()[0]!.children].map(element => element.getAttribute('data-pile-value'))).toEqual(['100', '25', '1']);
+  expect(animations.map(animation => animation.timing)).toEqual([0, 30, 60].map(delay => ({
+    duration: 340 - delay, delay, easing: 'cubic-bezier(.24,.62,.32,1)', fill: 'both',
+  })));
+  expect(animations[0]!.frames[0]).toEqual({ offset: 0, opacity: 1, transform: 'translate(128.72px, 190px) translate(-50%, -50%) scale(1)' });
+  const landing = animations[0]!.frames.at(-1);
+  const landingX = /translate\(([-.\d]+)px, 130px\)/.exec(String(landing?.transform))?.[1];
+  expect(Number(landingX)).toBeCloseTo(8.72);
+
+  fireEvent.change(slider, { target: { value: '101' } });
+  act(() => vi.advanceTimersByTime(125));
+  expect(tosses()).toHaveLength(2);
+  expect(tosses()[1]!.firstElementChild).toHaveAttribute('data-pile-value', '25');
+  expect(animations[3]!.frames[0]?.transform).toBe('translate(30px, 130px) translate(-50%, -50%) scale(1)');
+  expect(animations[3]!.frames.at(-1)?.transform).toBe('translate(150px, 190px) translate(-50%, -50%) scale(1)');
   fireEvent.pointerUp(slider, { pointerId: 1 });
-  expect(flying()).toEqual([firstFlight, returnFlight]);
+  act(() => vi.advanceTimersByTime(125));
+  expect(animations).toHaveLength(4);
   expect(onAction).not.toHaveBeenCalled();
-  finish(firstFlight);
-  expect(flying()).toEqual([returnFlight]);
-  finish(returnFlight);
-  expect(flying()).toHaveLength(0);
+  act(() => animations[2]!.onfinish?.());
+  expect(tosses()).toHaveLength(1);
+  act(() => animations[3]!.onfinish?.());
+  expect(tosses()).toHaveLength(0);
 });
 
-it('bounds overlapping slider flights and clears them when the wager scope changes', () => {
+it('skips zero-net batches, caps overlap and cancels queued batches when the edit or wager scope changes', () => {
+  vi.useFakeTimers();
   desktopMedia();
+  const animations = watchSliderAnimations();
   const current = snap(initial(), 1);
   const onAction = vi.fn().mockResolvedValue(undefined);
   const table = (snapshotVersion: number) => <TexasHoldemGame state={current.view} mySeat={0} snapshotVersion={snapshotVersion} active onAction={onAction} />;
   const rendered = render(table(1));
   const slider = screen.getByRole('slider', { name: '本次待投筹码' });
-  for (let amount = 1; amount <= 20; amount += 1) fireEvent.change(slider, { target: { value: String(amount) } });
-  expect(document.querySelectorAll('.poker-wager-flight')).toHaveLength(6);
+  const update = (amount: number) => fireEvent.change(slider, { target: { value: String(amount) } });
+  update(20);
+  update(0);
+  act(() => vi.advanceTimersByTime(125));
+  expect(animations).toHaveLength(0);
+
+  update(20);
+  fireEvent.click(screen.getByRole('button', { name: '半池' }));
+  act(() => vi.advanceTimersByTime(125));
+  expect(animations).toHaveLength(0);
+
+  for (const amount of [25, 30, 35, 40, 45]) {
+    update(amount);
+    act(() => vi.advanceTimersByTime(125));
+  }
+  expect(document.querySelectorAll('.poker-slider-toss')).toHaveLength(4);
+  expect(animations[0]!.cancel).toHaveBeenCalled();
+  update(100);
+  const before = animations.length;
   rendered.rerender(table(2));
   expect(document.querySelector('.poker-wager-motion')).toBeNull();
+  act(() => vi.advanceTimersByTime(125));
+  expect(animations).toHaveLength(before);
+  expect(animations.every(animation => animation.cancel.mock.calls.length > 0)).toBe(true);
   rendered.rerender(table(1));
   expect(document.querySelector('.poker-wager-motion')).toBeNull();
   expect(onAction).not.toHaveBeenCalled();
 });
+
 
 it('holds and rolls a seat’s final award in a fixed amount slot before announcing its receipt', () => {
   vi.useFakeTimers();

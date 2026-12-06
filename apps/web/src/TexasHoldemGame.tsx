@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { pokerSeatDistance, texasHoldemBlinds, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
@@ -237,24 +237,68 @@ function pokerStreetLabel(street: 'flop' | 'turn' | 'river' | null): string {
 
 type DraggedChip = { amount: number; point: ChipPoint };
 type FlyingChip = DraggedChip & { target: ChipPoint; id: number };
-type WagerMotion = { scope: string; reducedMotion: boolean; drag: DraggedChip | null; flights: FlyingChip[] };
-const maxWagerFlights = 6;
+type SliderToss = FlyingChip & { size: number };
+type PendingSliderToss = { start: number; next: number; bank: ChipPoint; pile: ChipPoint; size: number; timer: number };
+type WagerMotion = {
+  scope: string; reducedMotion: boolean; sliderEnabled: boolean;
+  drag: DraggedChip | null; flight: FlyingChip | null; sliderTosses: SliderToss[];
+};
 
-function WagerChipMotion({ drag, flights, onLanded }: {
-  drag: DraggedChip | null; flights: readonly FlyingChip[]; onLanded: (id: number) => void;
+function SliderWagerToss({ toss, table, onLanded }: {
+  toss: SliderToss; table: RefObject<HTMLDivElement | null>; onLanded: (id: number) => void;
 }) {
-  if (!drag && flights.length === 0) return null;
+  const layer = useRef<HTMLSpanElement>(null);
+  const piles = useMemo(() => pokerChipPiles(toss.amount), [toss.amount]);
+  useLayoutEffect(() => {
+    const nodes = layer.current?.children;
+    if (!nodes) return;
+    const step = toss.size * .76;
+    const groupWidth = toss.size + (piles.length - 1) * step;
+    const clearance = Math.max(groupWidth * .5, toss.size * .6) + 8;
+    const cards = table.current?.querySelector('.poker-community')?.getBoundingClientRect();
+    const path = chipPath(toss.point, toss.target, cards, clearance);
+    const animations = Array.from(nodes).flatMap((node, index) => {
+      const shift = (index - (piles.length - 1) / 2) * step;
+      const delay = index * 30;
+      return typeof node.animate === 'function' ? [node.animate(chipKeyframes(path, 1, shift, shift), {
+        duration: 340 - delay, delay, easing: 'cubic-bezier(.24,.62,.32,1)', fill: 'both',
+      })] : [];
+    });
+    const last = animations.at(-1);
+    if (last) last.onfinish = () => onLanded(toss.id);
+    else {
+      const timer = window.setTimeout(() => onLanded(toss.id), 340);
+      return () => window.clearTimeout(timer);
+    }
+    return () => animations.forEach(animation => animation.cancel());
+  }, [onLanded, piles, table, toss]);
+
+  return <span className="poker-slider-toss" ref={layer} style={{ '--chip-unit': `${toss.size}px` } as CSSProperties}>
+    {piles.map(pile => <span className="poker-slider-toss-pile" key={pile.value}
+      data-pile-value={pile.value} data-pile-count={pile.count}>
+      <ChipPiles amount={pile.value * pile.count} piles={[pile]} />
+    </span>)}
+  </span>;
+}
+
+function WagerChipMotion({ drag, flight, sliderTosses, table, onLanded, onSliderLanded }: {
+  drag: DraggedChip | null; flight: FlyingChip | null; sliderTosses: SliderToss[]; table: RefObject<HTMLDivElement | null>;
+  onLanded: (id: number) => void; onSliderLanded: (id: number) => void;
+}) {
+  if (!drag && !flight && sliderTosses.length === 0) return null;
   return createPortal(<div className="poker-wager-motion" aria-hidden="true">
     {drag && <span className="poker-wager-ghost" style={{ left: drag.point.x, top: drag.point.y }}><ChipPiles amount={drag.amount} /></span>}
-    {flights.map(flight => <span className="poker-wager-flight" key={flight.id} style={{
+    {flight && <span className="poker-wager-flight" key={flight.id} style={{
       left: flight.point.x, top: flight.point.y,
       '--flight-x': `${flight.target.x - flight.point.x}px`, '--flight-y': `${flight.target.y - flight.point.y}px`,
-    } as CSSProperties} onAnimationEnd={() => onLanded(flight.id)}><ChipPiles amount={flight.amount} /></span>)}
+    } as CSSProperties} onAnimationEnd={() => onLanded(flight.id)}><ChipPiles amount={flight.amount} /></span>}
+    {sliderTosses.map(toss => <SliderWagerToss key={toss.id} toss={toss} table={table} onLanded={onSliderLanded} />)}
   </div>, document.body);
 }
 
-function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stageLabel, onAction, onWager, settlementTools }: {
+function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table, stageLabel, onAction, onWager, settlementTools }: {
   player: PokerPlayerView | undefined; pot: number; scope: string; canAct: boolean; desktop: boolean; fullControls: boolean; stageLabel: string;
+  table: RefObject<HTMLDivElement | null>;
   onAction: ActionHandler; onWager: (action: GameActionCommand['action'], point: DOMRect | undefined) => void;
   settlementTools?: ReactNode;
 }) {
@@ -262,34 +306,77 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
   const touchEditor = !desktop && fullControls;
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [draft, setDraft] = useState<{ scope: string; text: string } | null>(null);
-  const [motion, setMotion] = useState<WagerMotion>(() => ({ scope, reducedMotion, drag: null, flights: [] }));
-  if (motion.scope !== scope || motion.reducedMotion !== reducedMotion) {
-    setMotion({ scope, reducedMotion, drag: null, flights: [] });
-  }
   const pending = useRef<HTMLSpanElement>(null);
   const bankRow = useRef<HTMLDivElement>(null);
   const actionsPanel = useRef<HTMLDivElement>(null);
   const wagerInput = useRef<HTMLInputElement>(null);
   const flightId = useRef(0);
+  const pendingSliderToss = useRef<PendingSliderToss | null>(null);
   const actions = player?.availableActions ?? [];
   const canCall = actions.includes('call');
   const limits = wagerLimits(player, canAct);
   const { min, max, committed, canWager, allowAllIn, kind } = limits;
+  const sliderEnabled = fullControls && canWager && !reducedMotion;
+  const [motion, setMotion] = useState<WagerMotion>(() => ({
+    scope, reducedMotion, sliderEnabled, drag: null, flight: null, sliderTosses: [],
+  }));
+  if (motion.scope !== scope || motion.reducedMotion !== reducedMotion || motion.sliderEnabled !== sliderEnabled) {
+    setMotion({ scope, reducedMotion, sliderEnabled, drag: null, flight: null, sliderTosses: [] });
+  }
+  const cancelPendingSliderToss = useCallback(() => {
+    if (pendingSliderToss.current) window.clearTimeout(pendingSliderToss.current.timer);
+    pendingSliderToss.current = null;
+  }, []);
+  useLayoutEffect(() => cancelPendingSliderToss, [scope, sliderEnabled, cancelPendingSliderToss]);
+  const finishSliderToss = useCallback((id: number) => {
+    setMotion(current => ({ ...current, sliderTosses: current.sliderTosses.filter(toss => toss.id !== id) }));
+  }, [setMotion]);
   const label = kind === 'bet' ? '下注' : '加注';
   const startAmount = fullControls ? committed : min;
   const value = draft?.scope === scope ? draft.text : String(startAmount);
   const action = wagerAction(limits, value);
   const amount = action ? Number(value) : 0;
-  const addition = fullControls && /^\d+$/.test(value) ? Math.max(0, Math.min(max, Number(value)) - committed) : action ? amount - committed : 0;
+  const pendingAddition = (text: string) => /^\d+$/.test(text) ? Math.max(0, Math.min(max, Number(text)) - committed) : 0;
+  const addition = fullControls ? pendingAddition(value) : action ? amount - committed : 0;
   const toCall = player?.toCall ?? 0;
   const editAmount = useRef(value);
   useLayoutEffect(() => { editAmount.current = value; }, [scope, value]);
-  const choose = (target: number) => setDraft({ scope, text: String(adjustWager(limits, target, 0)) });
+  const choose = (target: number) => {
+    cancelPendingSliderToss();
+    setDraft({ scope, text: String(adjustWager(limits, target, 0)) });
+  };
   const adjustDraft = (target: number) => {
     editAmount.current = String(Math.max(committed, Math.min(max, target)));
     setDraft({ scope, text: editAmount.current });
   };
   const pointAt = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  const scheduleSliderToss = (start: number, next: number) => {
+    const bankElement = bankRow.current;
+    const pileElement = pending.current;
+    const chips = pileElement?.querySelector('.poker-chip-piles');
+    if (!sliderEnabled || start === next || !bankElement || !pileElement || !chips) return;
+    const bank = pointAt(bankElement.getBoundingClientRect());
+    const pile = pointAt(pileElement.getBoundingClientRect());
+    const size = Number.parseFloat(getComputedStyle(chips).getPropertyValue('--chip-unit')) || 22;
+    const queued = pendingSliderToss.current;
+    if (queued) {
+      Object.assign(queued, { next, bank, pile, size });
+      return;
+    }
+    // Keep the first input's deadline so a sustained drag animates while held.
+    const timer = window.setTimeout(() => {
+      const change = pendingSliderToss.current;
+      pendingSliderToss.current = null;
+      if (!change || change.start === change.next || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const rising = change.next > change.start;
+      const toss = {
+        id: ++flightId.current, amount: Math.abs(change.next - change.start),
+        point: rising ? change.bank : change.pile, target: rising ? change.pile : change.bank, size: change.size,
+      };
+      setMotion(current => ({ ...current, sliderTosses: [...current.sliderTosses.slice(-3), toss] }));
+    }, 125);
+    pendingSliderToss.current = { start, next, bank, pile, size, timer };
+  };
   const flyDraft = (delta: number, point: ChipPoint, bank: ChipPoint) => {
     if (reducedMotion || delta === 0) return;
     const rect = pending.current?.getBoundingClientRect();
@@ -297,9 +384,10 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
     const pile = pointAt(rect);
     const pointIsBank = point.x === bank.x && point.y === bank.y;
     const flight = { id: ++flightId.current, amount: Math.abs(delta), point: delta < 0 && pointIsBank ? pile : point, target: delta > 0 ? pile : bank };
-    setMotion(current => ({ ...current, flights: [...current.flights.slice(1 - maxWagerFlights), flight] }));
+    setMotion(current => ({ ...current, flight }));
   };
   const adjust = (delta: number, point: ChipPoint, bank: ChipPoint) => {
+    cancelPendingSliderToss();
     const base = /^\d+$/.test(editAmount.current) ? Number(editAmount.current) : startAmount;
     const next = adjustWager(fullControls ? { ...limits, min: committed } : limits, base, delta);
     editAmount.current = String(next);
@@ -369,15 +457,21 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
           }}><ChipPiles amount={chip * 3} /></PokerChipButton>)}
       </div>
       {fullControls ? <div className="poker-wager-slider">
-        <button type="button" aria-label="减少 1 筹码" disabled={!canWager || addition <= 0} onClick={() => adjustDraft(committed + addition - 1)}>−</button>
+        <button type="button" aria-label="减少 1 筹码" disabled={!canWager || addition <= 0} onClick={() => {
+          cancelPendingSliderToss();
+          adjustDraft(committed + addition - 1);
+        }}>−</button>
         <input type="range" aria-label="本次待投筹码" disabled={!canWager} min={0} max={max - committed} value={addition}
           onChange={(event) => {
-            const next = Number(event.currentTarget.value);
-            const point = pointAt(event.currentTarget.getBoundingClientRect());
+            const previous = pendingAddition(editAmount.current);
+            const next = event.currentTarget.valueAsNumber;
             adjustDraft(committed + next);
-            flyDraft(next - addition, point, point);
+            scheduleSliderToss(previous, next);
           }} />
-        <button type="button" aria-label="添加 1 枚筹码到待投" disabled={!canWager || addition >= max - committed} onClick={() => adjustDraft(committed + addition + 1)}>+</button>
+        <button type="button" aria-label="添加 1 枚筹码到待投" disabled={!canWager || addition >= max - committed} onClick={() => {
+          cancelPendingSliderToss();
+          adjustDraft(committed + addition + 1);
+        }}>+</button>
       </div> : selection}
       <label className="poker-wager-target" htmlFor={`${id}-amount`}>
         {kind === 'bet' ? '下注' : '加注至'}
@@ -386,7 +480,10 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
             if (touchEditor && event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
           }}
           disabled={!canWager} value={canWager ? value : '—'} aria-invalid={canWager && value !== String(committed) && !action}
-          title={canWager ? `可选 ${min} 至 ${max}` : undefined} onChange={event => setDraft({ scope, text: event.target.value })} />
+          title={canWager ? `可选 ${min} 至 ${max}` : undefined} onChange={event => {
+            cancelPendingSliderToss();
+            setDraft({ scope, text: event.target.value });
+          }} />
       </label>
       <div className="poker-wager-inline-presets">
         <button type="button" className="ui-button is-quiet" disabled={!kind} onClick={() => choose(committed + toCall + Math.floor((pot + toCall) / 2))}>半池</button>
@@ -399,12 +496,18 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, stage
       <button type="button" className="ui-button" disabled={!canAct || (!canCall && !actions.includes('check'))}
         onClick={() => void onAction({ type: canCall ? 'call' : 'check' })}>{canCall ? <>跟注 <b>{numberFormat.format(toCall)}</b></> : '过牌'}</button>
       <button type="button" className="ui-button is-primary" disabled={!action}
-        onClick={() => { if (action) onWager(action, pending.current?.getBoundingClientRect()); }}>
+        onClick={() => {
+          if (!action) return;
+          cancelPendingSliderToss();
+          setMotion(current => ({ ...current, sliderTosses: [] }));
+          onWager(action, pending.current?.getBoundingClientRect());
+        }}>
         {action ? <>{action.type === 'allIn' ? '确认全下' : kind === 'bet' ? '下注' : '加注至'} <b>{numberFormat.format(amount)}</b></> : label}
       </button>
     </div>
-    {!reducedMotion && <WagerChipMotion drag={motion.drag} flights={motion.flights}
-      onLanded={id => setMotion(current => ({ ...current, flights: current.flights.filter(flight => flight.id !== id) }))} />}
+    {!reducedMotion && <WagerChipMotion drag={motion.drag} flight={motion.flight} sliderTosses={motion.sliderTosses} table={table}
+      onSliderLanded={finishSliderToss}
+      onLanded={id => setMotion(current => current.flight?.id === id ? { ...current, flight: null } : current)} />}
   </div>;
 }
 
@@ -803,7 +906,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
             transfers={sequencePresentation.transfers} wagerOrigin={outgoing} landingPiles={details?.landingPiles} />
           : !hasSequence && chipMotion?.version === snapshotVersion && !availability && !reducedMotion && <PokerChipMotion key={snapshotVersion} transfers={chipMotion.transfers} />}
       </div>
-      <PokerActions player={me} pot={state.pot} scope={`${layout}:${mySeat}:${state.handNumber}:${state.phase}:${snapshotVersion}`} canAct={canAct} desktop={desktop} fullControls={detailed} stageLabel={stageLabel}
+      <PokerActions player={me} pot={state.pot} scope={`${layout}:${mySeat}:${state.handNumber}:${state.phase}:${snapshotVersion}`} canAct={canAct} desktop={desktop} fullControls={detailed} table={table} stageLabel={stageLabel}
         onAction={onAction} onWager={(action, point) => {
           setWagerOrigin(point ? { point, layout, seat: mySeat, revision: snapshotVersion + 1 } : undefined);
           void onAction(action);
