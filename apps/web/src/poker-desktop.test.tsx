@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition, type PokerHandValue, type PokerSeat, type TexasHoldemAction, type TexasHoldemHandResult, type TexasHoldemState } from '@gamehall/game-core';
+import { applyTexasHoldemAction, createPokerDeck, createTexasHoldemState, texasHoldemDefinition, type PokerHandValue, type PokerSeat, type TexasHoldemAction, type TexasHoldemHandResult, type TexasHoldemState } from '@gamehall/game-core';
 import { PokerSeatBalance } from './PokerSeatBalance';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pathAroundCardSlots } from './poker-chip-path';
@@ -442,4 +442,40 @@ it.each([
   const settlement = container.querySelector('.poker-settlement');
   expect(settlement?.querySelectorAll('.poker-result-cards .poker-compact-face')).toHaveLength(4);
   expect(settlement?.querySelector('.poker-result-cards img')).toBeNull();
+});
+
+
+it('draws the original mobile rank and one vector suit without adding an accessibility name', () => {
+  const ranks = [
+    { rank: 10, suit: 'S', label: '10♠', text: '10' },
+    { rank: 11, suit: 'H', label: 'J♥', text: 'J' },
+    { rank: 12, suit: 'D', label: 'Q♦', text: 'Q' },
+    { rank: 13, suit: 'C', label: 'K♣', text: 'K' },
+    { rank: 14, suit: 'S', label: 'A♠', text: 'A' },
+  ];
+  const deck = createPokerDeck();
+  const communityCards = ranks.map(({ rank, suit }) => deck.find((card) => card.rank === rank && card.suit === suit)!);
+  const view = { ...snap(initial(), 1).view, communityCards };
+  render(<TexasHoldemGame state={view} mySeat={0} active onAction={vi.fn()} sequencePresentation={{ id: '1' }} />);
+  const board = screen.getByLabelText('公共牌，共 5 张');
+  const suitPaths = ranks.map(({ label, text, suit }) => {
+    const face = within(board).getByRole('img', { name: label });
+    const artwork = face.querySelector('svg');
+    expect(artwork).toHaveAttribute('viewBox', '0 0 100 140');
+    expect(artwork).toHaveAttribute('aria-hidden', 'true');
+    expect(artwork).toHaveAttribute('focusable', 'false');
+    const rank = artwork?.querySelector('text');
+    expect(rank).toHaveTextContent(text);
+    expect(rank).toHaveAttribute('x', '50');
+    expect(rank).toHaveAttribute('y', '62');
+    expect(rank).toHaveAttribute('text-anchor', 'middle');
+    expect(face.hasAttribute('data-red')).toBe(suit === 'H' || suit === 'D');
+    const paths = artwork?.querySelectorAll('path');
+    expect(paths).toHaveLength(1);
+    expect(paths?.[0]).toHaveAttribute('d', expect.stringMatching(/^M50/));
+    return paths?.[0]?.getAttribute('d');
+  });
+  expect(new Set(suitPaths).size).toBe(4);
+  expect(suitPaths[0]).toBe(suitPaths[4]);
+  expect(within(board).getAllByRole('img')).toHaveLength(5);
 });

@@ -19,6 +19,12 @@ type ActionHandler = (action: GameActionCommand['action']) => Promise<unknown>;
 
 const pokerRankLabels: Record<number, string> = { 14: 'A', 13: 'K', 12: 'Q', 11: 'J' };
 const pokerSuitSymbols: Record<PokerCard['suit'], string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const compactSuitPaths: Record<PokerCard['suit'], string> = {
+  S: 'M50 77C44 89 26 99 26 109C26 120 43 123 48 112C47 119 44 123 40 126H60C56 123 53 119 52 112C57 123 74 120 74 109C74 99 56 89 50 77Z',
+  H: 'M50 125C43 113 25 101 25 90C25 76 44 75 50 89C56 75 75 76 75 90C75 101 57 113 50 125Z',
+  D: 'M50 76C56 85 64 94 72 101C64 108 56 117 50 126C44 117 36 108 28 101C36 94 44 85 50 76Z',
+  C: 'M50 78C61 78 66 88 59 96C69 93 76 99 76 107C76 119 60 122 52 112C53 118 56 123 60 126H40C44 123 47 118 48 112C40 122 24 119 24 107C24 99 31 93 41 96C34 88 39 78 50 78Z',
+};
 const cardImages = import.meta.glob<string>('./assets/holdem/cards/*.webp', { eager: true, import: 'default', query: '?url' });
 const cardBack = cardImages['./assets/holdem/cards/BACK.webp'];
 type PokerPlayerView = TexasHoldemView['players'][number];
@@ -45,7 +51,10 @@ function PokerCardView({ card, compact = false, hidden = false, placeholder = fa
   const label = `${pokerCardLabel(card)}${highlighted ? '，最佳五张牌' : ''}`;
   return <span className={`poker-card ${highlighted ? 'is-highlighted' : dimmed ? 'is-dimmed' : ''} ${dealing ? 'is-dealing' : ''}`}>
     {compact ? <span className="poker-compact-face" role="img" aria-label={label} data-red={card.suit === 'H' || card.suit === 'D' || undefined}>
-      <b aria-hidden="true">{rank}</b><span aria-hidden="true">{pokerSuitSymbols[card.suit]}</span>
+      <svg viewBox="0 0 100 140" aria-hidden="true" focusable="false">
+        <text x="50" y="62" textAnchor="middle">{rank}</text>
+        <path d={compactSuitPaths[card.suit]} />
+      </svg>
     </span> : <img src={source} alt={label} draggable={false} />}
     {dealing && <img className="poker-dealing-back" src={cardBack} alt="" draggable={false} />}
   </span>;
