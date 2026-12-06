@@ -92,6 +92,21 @@ it('reserves a versioned computer seat, rejects unauthorized changes, and frees 
   expect(await continueLocal(5)).toMatchObject({ ok: true });
 });
 
+it('requires readiness again after changing a board computer seat', async () => {
+  const running = await start();
+  const host = await peer(running);
+  const created = await createRoom(host, '房主', 'connect-four');
+  if (!created.ok || !created.roomId) throw new Error('room creation failed');
+  const roomId = created.roomId;
+  expect(await setReady(host, roomId)).toMatchObject({ ok: true, version: 1 });
+  expect(host.room?.members[0]?.ready).toBe(true);
+  expect(await setBot(host, { commandId: randomUUID(), roomId, expectedVersion: 1, seat: 1, level: 'easy' }))
+    .toMatchObject({ ok: true, version: 2 });
+  expect(host.room).toMatchObject({ status: 'waiting', members: [{ ready: false }] });
+  expect(await setReady(host, roomId)).toMatchObject({ ok: true, version: 3 });
+  expect(host.room?.status).toBe('active');
+});
+
 it.each([
   { gameId: 'gomoku', level: 'hell' },
   { gameId: 'connect-four', level: 'thoughtful' },

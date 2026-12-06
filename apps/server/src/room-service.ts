@@ -684,6 +684,7 @@ export class RoomService {
       if (command.level === null) this.database.raw.prepare('DELETE FROM board_bot_seats WHERE room_id=? AND seat=?').run(room.id, command.seat);
       else this.database.raw.prepare(`INSERT INTO board_bot_seats(room_id, seat, level) VALUES (?, ?, ?)
         ON CONFLICT(room_id, seat) DO UPDATE SET level=excluded.level`).run(room.id, command.seat, command.level);
+      this.database.raw.prepare('UPDATE room_members SET ready=0 WHERE room_id=?').run(room.id);
       return true;
     });
   }
@@ -991,6 +992,8 @@ export class RoomService {
         if (action) this.commitBoardBot(room.id, job, action);
         else this.syncBoardBot(room, state, bots, 2_000);
       } catch (error) {
+        const current = this.boardBots.get(room.id);
+        if (controller.signal.aborted || (current && current !== job)) return;
         this.boardBots.delete(room.id);
         console.error(JSON.stringify({ level: 'error', event: 'board_bot_action', message: error instanceof Error ? error.message : 'unknown error' }));
         this.syncBoardBot(room, state, bots, 2_000);

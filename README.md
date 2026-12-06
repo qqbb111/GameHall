@@ -259,6 +259,8 @@ Express / Socket.IO 服务
 
 五子棋、四子连线、黑白棋和点格棋房主使用 `room:bot:set` 调整等待房的电脑座位。传入 `commandId`、`expectedVersion`、座位和难度，移除时难度为 `null`。难度有「轻松」和「认真」，五子棋还有「地狱」。SQLite 第 10 号迁移创建 `board_bot_seats`，新快照的 `boardBotSeats` 字段包含这些座位。服务端 Worker 复用练习 AI，地狱难度由服务端 Rapfi 搜索 1.2 秒。电脑接受五子棋悔棋请求，支持点格棋连续行动和复赛。房间暂停时取消当前计算，恢复后按最新房间版本重新判断电脑行动。离房命令带 `waitingVersion` 时仅允许退出仍处于该版本且只有一位真人的等待房。
 
+电脑入席、移除或更改难度后，房主需要按当前座位配置重新准备。重复提交相同设置保留准备状态。
+
 <details>
 <summary>电脑搜索与棋局存档校验</summary>
 
