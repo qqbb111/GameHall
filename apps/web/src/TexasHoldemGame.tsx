@@ -4,6 +4,7 @@ import { pokerSeatDistance, texasHoldemBlinds, type PokerCard, type TexasHoldemV
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
 import { useMediaQuery } from './useMediaQuery';
+import { usePokerMobileViewport } from './usePokerMobileViewport';
 import { pokerDesktopQuery, pokerPortraitQuery, pokerShortLandscapeQuery, type ChipTransfer, type TablePresentation } from './poker-presentation';
 import { adjustWager, wagerAction, wagerLimits } from './poker-wager';
 import { createPortal } from 'react-dom';
@@ -34,15 +35,18 @@ function pokerCardLabel(card: PokerCard): string {
   return `${pokerRankLabels[card.rank] ?? card.rank}${pokerSuitSymbols[card.suit]}`;
 }
 
-function PokerCardView({ card, hidden = false, placeholder = false, highlighted = false, dimmed = false, dealing = false }: {
-  card: PokerCard | null; hidden?: boolean; placeholder?: boolean; highlighted?: boolean; dimmed?: boolean; dealing?: boolean;
+function PokerCardView({ card, compact = false, hidden = false, placeholder = false, highlighted = false, dimmed = false, dealing = false }: {
+  card: PokerCard | null; compact?: boolean; hidden?: boolean; placeholder?: boolean; highlighted?: boolean; dimmed?: boolean; dealing?: boolean;
 }) {
   if (placeholder) return <span className="poker-card is-placeholder" aria-hidden="true" />;
   if (hidden || !card) return <img className={`poker-card is-hidden ${dealing ? 'is-dealing' : ''}`} src={cardBack} alt="盖牌" draggable={false} />;
   const rank = pokerRankLabels[card.rank] ?? card.rank;
   const source = cardImages[`./assets/holdem/cards/${rank}${card.suit}.webp`];
+  const label = `${pokerCardLabel(card)}${highlighted ? '，最佳五张牌' : ''}`;
   return <span className={`poker-card ${highlighted ? 'is-highlighted' : dimmed ? 'is-dimmed' : ''} ${dealing ? 'is-dealing' : ''}`}>
-    <img src={source} alt={`${pokerCardLabel(card)}${highlighted ? '，最佳五张牌' : ''}`} draggable={false} />
+    {compact ? <span className="poker-compact-face" role="img" aria-label={label} data-red={card.suit === 'H' || card.suit === 'D' || undefined}>
+      <b aria-hidden="true">{rank}</b><span aria-hidden="true">{pokerSuitSymbols[card.suit]}</span>
+    </span> : <img src={source} alt={label} draggable={false} />}
     {dealing && <img className="poker-dealing-back" src={cardBack} alt="" draggable={false} />}
   </span>;
 }
@@ -415,6 +419,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const payoutRail = useRef<HTMLDivElement>(null);
   const [selectedPayout, setSelectedPayout] = useState<{ hand: number; index: number }>();
   const desktop = useMediaQuery(pokerDesktopQuery);
+  usePokerMobileViewport(!desktop);
   const portrait = useMediaQuery(pokerPortraitQuery);
   const shortLandscape = useMediaQuery(pokerShortLandscapeQuery);
   const layout = desktop ? 'desktop' : portrait ? 'portrait' : shortLandscape ? 'short-landscape' : 'landscape';
@@ -556,6 +561,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const communityShown = hasSequence ? state.communityCards.length : displayedCommunityCount;
   const showingPayout = hasSequence ? sequencePresentation.stage === 'payout' : payoutActive;
   const detailed = hasSequence || desktop;
+  const compactCards = hasSequence && !desktop;
   const details = sequencePresentation?.details;
   const groups = detailed && settlement ? tablePayouts(state) : [];
   const focused = details?.awaitingPayout ? details.focus
@@ -600,8 +606,18 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
     ['south-west', 'west', 'north-west', 'north-east', 'east', 'south-east'],
     ['south-west', 'west', 'north-west', 'north', 'north-east', 'east', 'south-east'],
   ][opponents.length]!;
-  const seats = opponents.map((player, index) => ({ player, position: positions[index]! }));
-  if (me) seats.push({ player: me, position: 'south' });
+  const mobilePositions = [
+    [],
+    ['far-center'],
+    ['left', 'right'],
+    ['left', 'far-center', 'right'],
+    ['near-left', 'far-left', 'far-right', 'near-right'],
+    ['near-left', 'far-left', 'far-center', 'far-right', 'near-right'],
+    ['near-left', 'left', 'far-left', 'far-right', 'right', 'near-right'],
+    ['near-left', 'left', 'far-left', 'far-center', 'far-right', 'right', 'near-right'],
+  ][opponents.length]!;
+  const seats = opponents.map((player, index) => ({ player, position: positions[index]!, mobilePosition: mobilePositions[index]! }));
+  if (me) seats.push({ player: me, position: 'south', mobilePosition: 'hero' });
   const clockwiseOrder = state.players.map(({ seat }) => seat).join(',');
   const previousDealer = details?.previousDealer;
   useLayoutEffect(() => {
@@ -649,7 +665,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
                 const winner = settlement.winners.includes(hand.seat);
                 return <article className={winner ? 'is-winner' : ''} key={hand.seat}>
                   <div><strong>{pokerSeatName(hand.seat, mySeat, members)}</strong><span>{hand.value.label}</span><small>比较值 {hand.value.tiebreakers.map((rank) => pokerRankLabels[rank] ?? rank).join(' · ')}</small></div>
-                  <div className="poker-result-cards">{player?.holeCards?.map((card) => <PokerCardView key={card.id} card={card} highlighted={hand.value.bestFive.some((winning) => winning.id === card.id)} />)}</div>
+                  <div className="poker-result-cards">{player?.holeCards?.map((card) => <PokerCardView key={card.id} card={card} compact={compactCards} highlighted={hand.value.bestFive.some((winning) => winning.id === card.id)} />)}</div>
                 </article>;
               })}
             </div>
@@ -676,7 +692,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           <div className="poker-community" aria-label={`公共牌，共 ${communityShown} 张`}>
             <span className="poker-deck" aria-hidden="true" />
             {burning && <img className="poker-burn-card" src={cardBack} alt="" />}
-            {state.communityCards.slice(0, communityShown).map((card) => <PokerCardView key={card.id} card={card} dealing={sequencePresentation?.dealingCard === card.id || animatedCommunityCardIds.has(card.id)} highlighted={winningCardIds.has(card.id)} dimmed={detailed && winningCardIds.size > 0} />)}
+            {state.communityCards.slice(0, communityShown).map((card) => <PokerCardView key={card.id} card={card} compact={compactCards} dealing={sequencePresentation?.dealingCard === card.id || animatedCommunityCardIds.has(card.id)} highlighted={winningCardIds.has(card.id)} dimmed={detailed && winningCardIds.size > 0} />)}
             {Array.from({ length: 5 - communityShown }, (_, index) => <PokerCardView key={`empty-${index}`} card={null} placeholder />)}
           </div>
           {detailed && revealShowdown && group && settlement && <section className="poker-board-result" aria-label="当前派彩牌组">
@@ -711,7 +727,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </section>}
         </div>
 
-        {seats.map(({ player, position }) => {
+        {seats.map(({ player, position, mobilePosition }) => {
           const isMine = position === 'south';
           const isTurn = player.seat === state.turn;
           const member = members.find((item) => item.seat === player.seat);
@@ -740,7 +756,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           const cards = (
             <div className="poker-hole-cards" aria-label={isMine ? '你的手牌' : '对手手牌'}>
               {player.holeCards && reveal ? player.holeCards.slice(0, cardCount).map((card, index) =>
-                <PokerCardView key={card.id} card={card} dealing={dealing && index === cardCount - 1} highlighted={winningCardIds.has(card.id)} dimmed={detailed && winningCardIds.size > 0} />)
+                <PokerCardView key={card.id} card={card} compact={compactCards} dealing={dealing && index === cardCount - 1} highlighted={winningCardIds.has(card.id)} dimmed={detailed && winningCardIds.size > 0} />)
                 : Array.from({ length: cardCount }, (_, index) => <PokerCardView key={index} card={null} dealing={dealing && index === cardCount - 1} hidden />)}
               {detailed && player.folded && !player.eliminated && <span className="poker-fold-label">弃牌</span>}
             </div>
@@ -751,16 +767,16 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           </div>;
           return (
             <article className={`poker-seat seat-${position} ${isTurn ? 'is-turn' : ''} ${player.folded ? 'is-folded' : ''} ${eliminated ? 'is-eliminated' : ''} ${showingPayout && settlement?.winners.includes(player.seat) ? 'is-payout-target' : ''}`}
-              key={player.seat} aria-label={isMine ? '你的座位' : name} data-seat={player.seat} data-folding={details?.foldedSeat === player.seat || undefined}>
+              key={player.seat} aria-label={isMine ? '你的座位' : name} data-seat={player.seat} data-mobile-seat={mobilePosition} data-folding={details?.foldedSeat === player.seat || undefined}>
               {detailed && <span className="poker-dealer-anchor" data-dealer-anchor={player.seat}>
                 {state.dealerSeat === player.seat && <span className="poker-dealer-button" role="img" aria-label="庄家">庄</span>}
               </span>}
               {isMine ? <div className="poker-hero-holdings">{avatar}{cards}</div> : avatar}
-              <div className="poker-seat-heading" data-chip-origin={player.seat}>
+              <div className="poker-seat-heading" data-chip-origin={desktop ? player.seat : undefined}>
                 <div className="poker-seat-text"><strong title={name}>{name}</strong>
                   {detailed ? <PokerSeatBalance name={name} stack={stack} award={award} finalAward={finalAward} staged={Boolean(details?.awaitingPayout)}
-                    handKey={state.handNumber} refund={details?.refunds?.[player.seat]} />
-                    : <b aria-label={`筹码 ${stack}`}>{numberFormat.format(stack)}</b>}
+                    handKey={state.handNumber} refund={details?.refunds?.[player.seat]} chipOrigin={!desktop ? player.seat : undefined} />
+                    : <b data-chip-origin={!desktop ? player.seat : undefined} aria-label={`筹码 ${stack}`}>{numberFormat.format(stack)}</b>}
                 </div>
                 <div className="poker-seat-meta" title={[positionLabel, status].filter(Boolean).join(' · ')}>
                   {detailed ? blind && <span className="poker-blind" role="img" aria-label={blind}>{blind}</span> : <span>{positionLabel}</span>}

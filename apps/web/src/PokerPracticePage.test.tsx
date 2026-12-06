@@ -88,8 +88,10 @@ describe('poker practice', () => {
     expect(first.container.querySelectorAll('.poker-seat')).toHaveLength(3);
     expect(screen.getByLabelText('你的手牌').querySelectorAll('.poker-card')).toHaveLength(2);
     expect(screen.getByLabelText('你的座位').querySelector('[aria-label="筹码 980"]')).toBeInTheDocument();
-    const heroCards = () => Array.from(screen.getByLabelText('你的手牌').querySelectorAll('img'), (card) => card.alt);
+    const heroCards = () => within(screen.getByLabelText('你的手牌')).getAllByRole('img').map((card) => card.getAttribute('aria-label'));
     const prior = heroCards();
+    expect(prior).toHaveLength(2);
+    expect(prior.every(Boolean)).toBe(true);
     first.unmount();
     const reloaded = render(<PokerPracticePage recoveredRoom onExit={vi.fn()} />);
     expect(heroCards()).toEqual(prior);

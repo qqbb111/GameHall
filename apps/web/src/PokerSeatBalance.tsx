@@ -31,8 +31,8 @@ function BalanceDigits({ value, prior, award }: { value: number; prior?: number 
   </span>;
 }
 
-export function PokerSeatBalance({ name, stack, award, finalAward, staged, handKey, refund }: {
-  name: string; stack: number; award: number; finalAward: number; staged: boolean; handKey: number; refund?: PokerRefund | undefined;
+export function PokerSeatBalance({ name, stack, award, finalAward, staged, handKey, refund, chipOrigin }: {
+  name: string; stack: number; award: number; finalAward: number; staged: boolean; handKey: number; refund?: PokerRefund | undefined; chipOrigin?: number | undefined;
 }) {
   const [phase, setPhase] = useState<{ handKey: number; value: CountPhase }>({ handKey, value: 'holding' });
   const donePaying = staged && award > 0 && award === finalAward;
@@ -65,7 +65,7 @@ export function PokerSeatBalance({ name, stack, award, finalAward, staged, handK
   const outgoing = fading ? award : showAward ? entry.outgoing : null;
   const rolling = refund !== undefined || counting;
   return <>
-    <span className="poker-balance" role="group"
+    <span className="poker-balance" role="group" data-chip-origin={chipOrigin}
       aria-label={showAward || counting ? `本手已收 ${format.format(award)} 筹码` : `筹码 ${stack}`}
       data-stack={stack} data-balance-phase={refund ? 'refund' : showAward ? 'award' : counting ? 'count' : 'balance'}
       data-moving={rolling || outgoing !== null || undefined}>

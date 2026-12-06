@@ -388,3 +388,35 @@ it('reveals the initially selected and keyboard-focused mobile payout buttons in
     measure.mockRestore();
   }
 });
+
+
+it.each([
+  [2, ['far-center']],
+  [3, ['left', 'right']],
+  [4, ['left', 'far-center', 'right']],
+  [5, ['near-left', 'far-left', 'far-right', 'near-right']],
+  [6, ['near-left', 'far-left', 'far-center', 'far-right', 'near-right']],
+  [7, ['near-left', 'left', 'far-left', 'far-right', 'right', 'near-right']],
+  [8, ['near-left', 'left', 'far-left', 'far-center', 'far-right', 'right', 'near-right']],
+] as const)('gives the actual %i-player mobile table unique symmetrical positions', (count, positions) => {
+  const seats = ([0, 1, 2, 3, 4, 5, 6, 7] as const).slice(0, count);
+  const state = createTexasHoldemState({ seats, dealerSeat: 0, rng: () => .23 });
+  const { container } = render(<TexasHoldemGame state={snap(state, 1).view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '1' }} />);
+  expect([...container.querySelectorAll('[data-mobile-seat]')].map((seat) => seat.getAttribute('data-mobile-seat')))
+    .toEqual([...positions, 'hero']);
+  const hero = screen.getByLabelText('你的手牌');
+  expect(within(hero).getAllByRole('img')).toHaveLength(2);
+  expect(hero.querySelectorAll('.poker-compact-face')).toHaveLength(2);
+  expect(hero.querySelector('img')).toBeNull();
+  expect(screen.getAllByAltText('盖牌')).toHaveLength((count - 1) * 2);
+});
+
+it('keeps the original illustrated cards on desktop', () => {
+  desktopMedia(true);
+  const { container } = render(<TexasHoldemGame state={snap(initial(), 1).view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '1' }} />);
+  expect(container.querySelector('[data-desktop-table]')).toBeInTheDocument();
+  expect(screen.getByLabelText('你的手牌').querySelectorAll('img')).toHaveLength(2);
+  expect(container.querySelector('.poker-compact-face')).toBeNull();
+});

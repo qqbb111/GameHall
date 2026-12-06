@@ -405,7 +405,6 @@
   min-height: 0;
   margin: 0;
   gap: 6px;
-  border-block-end: 1px solid var(--poker-line);
 }
 [data-desktop-table] .poker-action-status { grid-area: status; }
 [data-desktop-table] .poker-action-tools { grid-area: tools; height: 36px; }
