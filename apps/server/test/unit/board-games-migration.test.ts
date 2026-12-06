@@ -85,7 +85,7 @@ describe('SQLite v5 → v6 board game upgrade', () => {
         }
         expect(db.raw.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
         expect(db.raw.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
-        expect(db.raw.prepare('SELECT MAX(version) AS version,COUNT(*) AS count FROM schema_migrations').get()).toEqual({ version: 9, count: 9 });
+        expect(db.raw.prepare('SELECT MAX(version) AS version,COUNT(*) AS count FROM schema_migrations').get()).toEqual({ version: 10, count: 10 });
         db.raw.prepare("INSERT OR IGNORE INTO rooms(id,code,game_id,status,created_at_ms,last_activity_ms,cleanup_at_ms) VALUES('new-game','ZZZZZZ','dots-and-boxes','waiting',1,1,9)").run();
         expect(db.raw.prepare("SELECT game_id FROM rooms WHERE id='new-game'").get()).toEqual({ game_id: 'dots-and-boxes' });
         db.raw.prepare("DELETE FROM rooms WHERE id='new-game'").run();
@@ -107,7 +107,7 @@ describe('SQLite v5 → v6 board game upgrade', () => {
       rolledBack.exec('DROP TRIGGER reject_v6');
     } finally { rolledBack.close(); }
     const repaired = new GameHallDatabase(file);
-    expect(repaired.raw.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({ version: 9 });
+    expect(repaired.raw.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({ version: 10 });
     repaired.close();
   });
 });

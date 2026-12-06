@@ -43,8 +43,12 @@ import {
   type TwentyFourState,
   type TexasHoldemResult,
   type TexasHoldemState,
+  type SoloAction,
+  type SoloState,
 } from '@gamehall/game-core';
+import { supportsBoardBots } from '@gamehall/protocol';
 import type {
+  BoardBotSeat,
   ClientToServerEvents,
   CommandAck,
   CommandError,
@@ -59,6 +63,7 @@ import type {
   PokerAdviceCommand,
   SetPokerAdviceCommand,
   SetPokerBotCommand,
+  SetBoardBotCommand,
   ReopenRoomCommand,
   RematchCommand,
   RoomMessage,
@@ -70,6 +75,7 @@ import type {
   SyncRoomCommand,
 } from '@gamehall/protocol';
 import type { GameHallDatabase } from './database';
+import { BoardBotEvaluator } from './board-bot-evaluator';
 import { PokerEvaluator } from './poker-evaluator';
 import type { StoredVoice, VoiceType } from './room-voice';
 import { normalizeNickname, normalizeRoomMessage, requestHash } from './security';
@@ -118,6 +124,7 @@ type MemberRow = {
 type GameState = GomokuState | ConnectFourState | ReversiState | DotsAndBoxesState | QuoridorState | TwentyFourState | SplendorState | TexasHoldemState;
 type BotSeat = { seat: PokerSeat; level: PokerLevel };
 type PokerBotJob = { version: number; seat: PokerSeat; timer: NodeJS.Timeout };
+type BoardBotJob = { version: number; seat: Player; timer: NodeJS.Timeout; controller: AbortController };
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WAITING_TTL_MS = 2 * 60 * 60_000;
@@ -140,6 +147,16 @@ function createRoomCode(): string {
   let result = '';
   for (let index = 0; index < 6; index += 1) result += ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)];
   return result;
+}
+
+function isBoardBotState(state: GameState | null): state is SoloState {
+  return state !== null && supportsBoardBots(state.kind);
+}
+
+function nextBoardBot(state: SoloState, bots: BoardBotSeat[]): BoardBotSeat | undefined {
+  if (state.phase !== 'playing') return undefined;
+  const actor = state.kind === 'gomoku' && state.undoRequest ? otherPlayer(state.undoRequest.requestedBy) : state.turn;
+  return bots.find(({ seat }) => seat === actor);
 }
 
 function parseGameState(room: RoomRow): GameState | null {
@@ -318,20 +335,26 @@ export class RoomService {
   private readonly connections = new Map<string, Set<string>>();
   private readonly pokerEvaluator = new PokerEvaluator();
   private readonly pokerBots = new Map<string, PokerBotJob>();
+  private readonly boardEvaluator: BoardBotEvaluator;
+  private readonly boardBots = new Map<string, BoardBotJob>();
   private readonly pendingAdvice = new Map<string, { hash: string; promise: Promise<CommandAck> }>();
   private closed = false;
 
-  constructor(private readonly database: GameHallDatabase, private readonly io: GameHallIo) {}
+  constructor(private readonly database: GameHallDatabase, private readonly io: GameHallIo, rapfiDirectory: string) {
+    this.boardEvaluator = new BoardBotEvaluator(rapfiDirectory);
+  }
 
   async close(): Promise<void> {
     this.closed = true;
     for (const roomId of this.pokerBots.keys()) this.cancelPokerBot(roomId);
-    await this.pokerEvaluator.close();
+    for (const roomId of this.boardBots.keys()) this.cancelBoardBot(roomId);
+    await Promise.all([this.pokerEvaluator.close(), this.boardEvaluator.close()]);
     await Promise.allSettled([...this.pendingAdvice.values()].map(({ promise }) => promise));
   }
 
   recoverAfterRestart(nowMs = Date.now(), lastKnownRunningAtMs = nowMs): void {
     for (const roomId of this.pokerBots.keys()) this.cancelPokerBot(roomId);
+    for (const roomId of this.boardBots.keys()) this.cancelBoardBot(roomId);
     this.database.transaction(() => {
       const rooms = this.database.raw.prepare("SELECT * FROM rooms WHERE status IN ('active', 'paused')").all() as RoomRow[];
       for (const room of rooms) {
@@ -538,7 +561,7 @@ export class RoomService {
       const current = this.getRoom(room.id);
       if (!current || current.status !== 'waiting') return errorAck('room:join', command.commandId, 'ROOM_NOT_JOINABLE', '这个房间已经开局或结束');
       const members = this.getMembers(room.id);
-      const bots = current.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : [];
+      const bots = current.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : this.getBoardBots(current);
       const capacity = roomCapacity(current.game_id);
       const occupiedSeats = new Set([...members, ...bots].map(({ seat }) => Number(seat)));
       const seat = Array.from({ length: capacity }, (_, index) => index).find((index) => !occupiedSeats.has(index));
@@ -573,7 +596,8 @@ export class RoomService {
       this.database.raw.prepare('UPDATE room_members SET ready=? WHERE room_id=? AND session_id=?')
         .run(command.ready ? 1 : 0, room.id, sessionId);
       const members = this.getMembers(room.id);
-      if (room.game_id !== 'splendor' && room.game_id !== 'texas-holdem' && members.length === 2 && members.every((item) => item.ready === 1 && this.isOnline(item.session_id))) {
+      const occupiedSeats = members.length + this.getBoardBots(room).length;
+      if (room.game_id !== 'splendor' && room.game_id !== 'texas-holdem' && occupiedSeats === 2 && members.every((item) => item.ready === 1 && this.isOnline(item.session_id))) {
         const state = createInitialGame(room.game_id, nowMs);
         this.database.raw.prepare(`
           UPDATE rooms SET status='active', version=?, round_no=1, state_json=?, state_schema_version=?, pause_reason=NULL,
@@ -637,7 +661,7 @@ export class RoomService {
 
   setPokerBot(sessionId: string, command: SetPokerBotCommand): CommandAck {
     const event = 'poker:bot:set';
-    return this.editPokerRoom(event, sessionId, command, (room) => {
+    return this.editHostRoom(event, sessionId, command, (gameId) => gameId === 'texas-holdem', (room) => {
       if (room.status !== 'waiting') return errorAck(event, command.commandId, 'ROOM_ALREADY_STARTED', '开局后不能调整电脑座位');
       if (this.getMembers(room.id).some(({ seat }) => seat === command.seat)) return errorAck(event, command.commandId, 'SEAT_OCCUPIED', '这是真人座位');
       const current = this.getPokerBots(room.id).find(({ seat }) => seat === command.seat);
@@ -649,9 +673,24 @@ export class RoomService {
     });
   }
 
+  setBoardBot(sessionId: string, command: SetBoardBotCommand): CommandAck {
+    const event = 'room:bot:set';
+    return this.editHostRoom(event, sessionId, command, supportsBoardBots, (room) => {
+      if (room.status !== 'waiting') return errorAck(event, command.commandId, 'ROOM_ALREADY_STARTED', '开局后不能调整电脑座位');
+      if (command.level === 'hell' && room.game_id !== 'gomoku') return errorAck(event, command.commandId, 'INVALID_BOT_LEVEL', '只有五子棋支持地狱难度');
+      if (this.getMembers(room.id).some(({ seat }) => seat === command.seat)) return errorAck(event, command.commandId, 'SEAT_OCCUPIED', '这是真人座位');
+      const current = this.getBoardBots(room).find(({ seat }) => seat === command.seat);
+      if ((current?.level ?? null) === command.level) return null;
+      if (command.level === null) this.database.raw.prepare('DELETE FROM board_bot_seats WHERE room_id=? AND seat=?').run(room.id, command.seat);
+      else this.database.raw.prepare(`INSERT INTO board_bot_seats(room_id, seat, level) VALUES (?, ?, ?)
+        ON CONFLICT(room_id, seat) DO UPDATE SET level=excluded.level`).run(room.id, command.seat, command.level);
+      return true;
+    });
+  }
+
   setPokerAdvice(sessionId: string, command: SetPokerAdviceCommand): CommandAck {
     const event = 'poker:advice:set';
-    return this.editPokerRoom(event, sessionId, command, (room) => {
+    return this.editHostRoom(event, sessionId, command, (gameId) => gameId === 'texas-holdem', (room) => {
       if (room.status !== 'waiting') return errorAck(event, command.commandId, 'ROOM_ALREADY_STARTED', '开局后不能调整行动建议');
       if (Boolean(room.poker_advice_enabled) === command.enabled) return null;
       this.database.raw.prepare('UPDATE rooms SET poker_advice_enabled=? WHERE id=?').run(Number(command.enabled), room.id);
@@ -659,12 +698,12 @@ export class RoomService {
     });
   }
 
-  private editPokerRoom(event: string, sessionId: string, command: StartRoomCommand, change: (room: RoomRow) => true | null | CommandAck): CommandAck {
+  private editHostRoom(event: string, sessionId: string, command: StartRoomCommand, supported: (gameId: GameId) => boolean, change: (room: RoomRow) => true | null | CommandAck): CommandAck {
     const ack = this.executeRoomCommand(event, sessionId, command, () => {
       const room = this.getRoom(command.roomId);
       const member = room && this.getMember(room.id, sessionId);
       if (!room || !member) return errorAck(event, command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
-      if (room.game_id !== 'texas-holdem' || room.host_seat !== member.seat) return errorAck(event, command.commandId, 'HOST_ONLY', '仅德州扑克房主可以操作');
+      if (!supported(room.game_id) || room.host_seat !== member.seat) return errorAck(event, command.commandId, 'HOST_ONLY', '仅支持此设置的房间房主可以操作');
       if (room.version !== command.expectedVersion) return errorAck(event, command.commandId, 'VERSION_CONFLICT', '房间已更新，请重试', true, room.version);
       const result = change(room);
       if (result === null) return { ok: true, roomId: room.id, version: room.version };
@@ -739,6 +778,12 @@ export class RoomService {
     if (!room) return errorAck('room:leave', command.commandId, 'ROOM_NOT_FOUND', '房间不存在');
     const member = this.getMember(room.id, sessionId);
     if (!member) return errorAck('room:leave', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
+    if (command.waitingVersion !== undefined && (
+      room.status !== 'waiting' || room.version !== command.waitingVersion || this.getMembers(room.id).length !== 1
+    )) {
+      this.emitSnapshotsToSession(room.id, sessionId);
+      return errorAck('room:leave', command.commandId, 'WAITING_ROOM_CHANGED', '等待房已更新，请确认座位后重试', true, room.version);
+    }
     const nowMs = Date.now();
     if (room.game_id === 'splendor' || room.game_id === 'texas-holdem') {
       this.database.transaction(() => {
@@ -756,6 +801,11 @@ export class RoomService {
       this.leaveSessionSockets(sessionId, room.id);
       if (this.getMembers(room.id).length === 0) this.closeRoom(room.id, 'room_closed');
       else this.emitSnapshots(room.id);
+      return { ok: true, roomId: room.id, version: room.version + 1 };
+    }
+    if (this.getBoardBots(room).length) {
+      this.leaveSessionSockets(sessionId, room.id);
+      this.closeRoom(room.id, 'room_closed');
       return { ok: true, roomId: room.id, version: room.version + 1 };
     }
     if (room.status === 'active' || room.status === 'paused') {
@@ -789,7 +839,7 @@ export class RoomService {
     if (!room) return errorAck('game:rematch', command.commandId, 'ROOM_NOT_FOUND', '房间不存在');
     const member = this.getMember(room.id, sessionId);
     if (!member) return errorAck('game:rematch', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
-    if (room.game_id === 'splendor' || room.game_id === 'texas-holdem' || room.status !== 'finished' || this.getMembers(room.id).length !== 2) {
+    if (room.game_id === 'splendor' || room.game_id === 'texas-holdem' || room.status !== 'finished' || this.getMembers(room.id).length + this.getBoardBots(room).length !== 2) {
       return errorAck('game:rematch', command.commandId, 'REMATCH_UNAVAILABLE', '当前不能发起复赛');
     }
     const nowMs = Date.now();
@@ -905,6 +955,67 @@ export class RoomService {
 
   private getPokerBots(roomId: string): BotSeat[] {
     return this.database.raw.prepare('SELECT seat, level FROM poker_bot_seats WHERE room_id=? ORDER BY seat').all(roomId) as BotSeat[];
+  }
+
+  private getBoardBots(room: RoomRow): BoardBotSeat[] {
+    if (!supportsBoardBots(room.game_id)) return [];
+    return this.database.raw.prepare('SELECT seat, level FROM board_bot_seats WHERE room_id=? ORDER BY seat').all(room.id) as BoardBotSeat[];
+  }
+
+  private cancelBoardBot(roomId: string): void {
+    const job = this.boardBots.get(roomId);
+    if (!job) return;
+    this.boardBots.delete(roomId);
+    clearTimeout(job.timer);
+    job.controller.abort();
+  }
+
+  private syncBoardBot(room: RoomRow, state: SoloState, bots: BoardBotSeat[], delay = 250): void {
+    const bot = room.status === 'active' && !this.closed ? nextBoardBot(state, bots) : undefined;
+    const existing = this.boardBots.get(room.id);
+    if (bot && existing?.version === room.version && existing.seat === bot.seat) return;
+    this.cancelBoardBot(room.id);
+    if (!bot) return;
+    const controller = new AbortController();
+    const job: BoardBotJob = {
+      version: room.version, seat: bot.seat, controller,
+      timer: setTimeout(() => void run(), delay).unref(),
+    };
+    const run = async () => {
+      try {
+        const action = state.kind === 'gomoku' && state.undoRequest
+          ? { type: 'respondUndo', accept: true } as const
+          : await this.boardEvaluator.evaluate({ state, level: bot.level }, controller.signal);
+        if (this.boardBots.get(room.id) !== job) return;
+        this.boardBots.delete(room.id);
+        if (action) this.commitBoardBot(room.id, job, action);
+        else this.syncBoardBot(room, state, bots, 2_000);
+      } catch (error) {
+        this.boardBots.delete(room.id);
+        console.error(JSON.stringify({ level: 'error', event: 'board_bot_action', message: error instanceof Error ? error.message : 'unknown error' }));
+        this.syncBoardBot(room, state, bots, 2_000);
+      }
+    };
+    this.boardBots.set(room.id, job);
+  }
+
+  private commitBoardBot(roomId: string, job: BoardBotJob, action: SoloAction): void {
+    const committed = this.database.transaction(() => {
+      const room = this.getRoom(roomId);
+      if (this.closed || !room || room.status !== 'active' || room.version !== job.version) return false;
+      const members = this.getMembers(roomId);
+      if (!members.length || !members.every(({ session_id }) => this.isOnline(session_id))) return false;
+      const state = parseGameState(room);
+      if (!isBoardBotState(state) || nextBoardBot(state, this.getBoardBots(room))?.seat !== job.seat) return false;
+      const nowMs = Date.now();
+      if (this.finishExpiredGomoku(room, state, nowMs)) return true;
+      const next = validateAndAdvance(state, job.seat, action, nowMs);
+      if (!next.ok) throw new Error(`invalid board bot action: ${next.message}`);
+      if (!next.result.ok) throw new Error(`invalid board bot action: ${next.result.error.code}`);
+      this.persistGameAdvance(room, next.result.state, nowMs);
+      return true;
+    });
+    if (committed) this.emitSnapshots(roomId);
   }
 
   private nextPokerBot(state: TexasHoldemState, bots: BotSeat[]): BotSeat | undefined {
@@ -1115,10 +1226,13 @@ export class RoomService {
     const nowMs = Date.now();
     const state = parseGameState(room);
     const bots = room.game_id === 'texas-holdem' ? this.getPokerBots(roomId) : undefined;
+    const boardBots = this.getBoardBots(room);
     if (state?.kind === 'texas-holdem' && bots) this.syncPokerBot(room, state, bots);
     else if (this.pokerBots.has(roomId)) this.cancelPokerBot(roomId);
+    if (isBoardBotState(state)) this.syncBoardBot(room, state, boardBots);
+    else this.cancelBoardBot(roomId);
     for (const member of members) {
-      const roomSnapshot = this.roomSnapshot(room, members, member.seat, nowMs, bots);
+      const roomSnapshot = this.roomSnapshot(room, members, member.seat, nowMs, bots, boardBots);
       const gameSnapshot: GameSnapshot | null = state ? {
         roomId: room.id,
         gameId: room.game_id,
@@ -1136,7 +1250,7 @@ export class RoomService {
     }
   }
 
-  private roomSnapshot(room: RoomRow, members: MemberRow[], mySeat: PlayerSeat, nowMs: number, bots?: BotSeat[]): RoomSnapshot {
+  private roomSnapshot(room: RoomRow, members: MemberRow[], mySeat: PlayerSeat, nowMs: number, bots?: BotSeat[], boardBots?: BoardBotSeat[]): RoomSnapshot {
     return {
       roomId: room.id,
       code: room.code,
@@ -1155,6 +1269,7 @@ export class RoomService {
         disconnectDeadlineMs: member.disconnect_deadline_ms,
       })),
       ...(room.game_id === 'texas-holdem' ? { botSeats: bots ?? this.getPokerBots(room.id), pokerAdviceEnabled: Boolean(room.poker_advice_enabled) } : {}),
+      ...(supportsBoardBots(room.game_id) ? { boardBotSeats: boardBots ?? this.getBoardBots(room) } : {}),
       pauseReason: room.pause_reason,
       restartDeadlineMs: room.restart_deadline_ms,
       serverTimeMs: nowMs,
@@ -1326,6 +1441,7 @@ export class RoomService {
 
   private closeRoom(roomId: string, code: string): void {
     this.cancelPokerBot(roomId);
+    this.cancelBoardBot(roomId);
     this.io.to(roomId).emit('command:error', {
       commandId: null,
       event: 'room:closed',

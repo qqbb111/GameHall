@@ -23,6 +23,7 @@ import {
   reopenRoomSchema,
   rematchSchema,
   setPokerBotSchema,
+  setBoardBotSchema,
   setPokerAdviceSchema,
   pokerAdviceSchema,
   type ClientToServerEvents,
@@ -85,10 +86,11 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
       credentials: true,
     },
   });
-  const roomService = new RoomService(database, io);
-  const gomokuOdds = new GomokuOdds(config.isProduction
+  const rapfiDirectory = config.isProduction
     ? path.resolve(config.webDistPath, 'engines/rapfi')
-    : fileURLToPath(new URL('../../web/public/engines/rapfi', import.meta.url)));
+    : fileURLToPath(new URL('../../web/public/engines/rapfi', import.meta.url));
+  const roomService = new RoomService(database, io, rapfiDirectory);
+  const gomokuOdds = new GomokuOdds(rapfiDirectory);
   const limiter = new SlidingWindowLimiter();
   let closing = false;
 
@@ -474,6 +476,16 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
         const parsed = setPokerBotSchema.safeParse(payload);
         return parsed.success ? roomService.setPokerBot(socket.data.sessionId, parsed.data)
           : { ok: false, error: commandError('poker:bot:set', null, 'INVALID_PAYLOAD', '电脑座位参数不合法') };
+      });
+    });
+
+    socket.on('room:bot:set', (payload, callback) => {
+      dispatchSocketCommand(socket, 'room:bot:set', callback, () => {
+        const limited = rateLimitAck(socket, 'room:bot:set', 30, 60_000, '电脑座位调整太频繁');
+        if (limited) return limited;
+        const parsed = setBoardBotSchema.safeParse(payload);
+        return parsed.success ? roomService.setBoardBot(socket.data.sessionId, parsed.data)
+          : { ok: false, error: commandError('room:bot:set', null, 'INVALID_PAYLOAD', '电脑座位参数不合法') };
       });
     });
 

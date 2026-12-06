@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema, reopenRoomSchema, syncRoomSchema, setPokerBotSchema, setPokerAdviceSchema, pokerAdviceSchema } from '../src';
+import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema, reopenRoomSchema, syncRoomSchema, setBoardBotSchema, setPokerBotSchema, setPokerAdviceSchema, pokerAdviceSchema } from '../src';
 
 describe('shared realtime protocol', () => {
   it('strictly bounds versioned poker settings and excludes caller-provided advice seats', () => {
@@ -10,6 +10,13 @@ describe('shared realtime protocol', () => {
     expect(setPokerAdviceSchema.safeParse({ ...base, enabled: true }).success).toBe(true);
     expect(setPokerAdviceSchema.safeParse({ ...base, expectedVersion: -1, enabled: true }).success).toBe(false);
     expect(pokerAdviceSchema.safeParse({ ...base, seat: 1 }).success).toBe(false);
+  });
+  it('accepts only versioned board computer settings on the two board seats', () => {
+    const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
+    for (const level of ['easy', 'thoughtful', 'hell', null]) expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level }).success).toBe(true);
+    expect(setBoardBotSchema.safeParse({ ...base, seat: 2, level: 'easy' }).success).toBe(false);
+    expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level: 'normal' }).success).toBe(false);
+    expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level: 'easy', turn: 1 }).success).toBe(false);
   });
   it('璀璨宝石命令必须有版本与 UUID，支付和牌来源严格有界', () => {
     const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };

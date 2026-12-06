@@ -21,6 +21,7 @@ describe('GameHallDatabase', () => {
         { version: 7, name: 'room_voice_messages' },
         { version: 8, name: 'texas_holdem_bot_seats' },
         { version: 9, name: 'texas_holdem_eight_seats' },
+        { version: 10, name: 'board_bot_seats' },
       ]);
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='server_runtime'").get()).toEqual({ name: 'server_runtime' });
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='room_messages'").get()).toEqual({ name: 'room_messages' });
@@ -88,6 +89,7 @@ describe('GameHallDatabase', () => {
     try {
       const old = new GameHallDatabase(databasePath);
       old.raw.exec(`
+        DROP TABLE board_bot_seats;
         DROP TABLE poker_bot_seats;
         ALTER TABLE rooms DROP COLUMN poker_advice_enabled;
         DROP TABLE room_voice_messages;

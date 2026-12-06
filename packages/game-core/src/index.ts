@@ -10,3 +10,5 @@ export * from './texas-holdem';
 export * from './poker-ai';
 export * from './sokoban';
 export * from './lights-out';
+export * from './solo-ai';
+export * from './dots-solo';

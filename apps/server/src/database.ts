@@ -512,6 +512,18 @@ const migrations = [
       DROP TABLE rooms_v9;
     `,
   },
+  {
+    version: 10,
+    name: 'board_bot_seats',
+    sql: `
+      CREATE TABLE board_bot_seats (
+        room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+        seat INTEGER NOT NULL CHECK (seat IN (0, 1)),
+        level TEXT NOT NULL CHECK (level IN ('easy', 'thoughtful', 'hell')),
+        PRIMARY KEY (room_id, seat)
+      ) STRICT;
+    `,
+  },
 ] as const;
 
 export class GameHallDatabase {
