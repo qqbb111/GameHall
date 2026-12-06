@@ -6,9 +6,6 @@
   --lobby-panel-low: #faf4e8;
   --lobby-line: #d0c6ae;
   --lobby-field: #fffaf0;
-  --lobby-action: #e3eadd;
-  --lobby-action-hover: #d2e0d1;
-  --lobby-action-line: #b7c8ae;
   --lobby-art-line: #d3c8a9;
   --lobby-art-light: #f9ebbf;
   --lobby-art-base: #e0d7bb;
@@ -26,9 +23,6 @@
   --lobby-panel-low: #192c24;
   --lobby-line: #3a4f41;
   --lobby-field: #142720;
-  --lobby-action: #284437;
-  --lobby-action-hover: #355644;
-  --lobby-action-line: #456353;
   --lobby-art-line: #364a3c;
   --lobby-art-light: #636542;
   --lobby-art-base: #2f4839;
@@ -130,17 +124,19 @@
 .catalog { padding-top: 19px; border-top: 1px solid var(--lobby-line); }
 .game-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: 20px; }
 .lobby-card {
+  position: relative;
+  isolation: isolate;
   display: grid;
   min-width: 0;
-  grid-template-rows: 146px minmax(min-content, 1fr) 44px;
-  padding-bottom: 12px;
+  grid-template-rows: 146px minmax(min-content, 1fr);
+  padding-bottom: 7px;
   border: 1px solid var(--lobby-line);
   border-radius: 13px;
   background: linear-gradient(145deg, var(--lobby-panel), var(--lobby-panel-low) 90%);
   box-shadow: var(--lobby-shadow);
   transition: border-color var(--motion-fast) ease;
 }
-.lobby-card:hover, .lobby-card:focus-within { border-color: var(--line-strong); }
+.lobby-card:has(.card-entry:hover:not(:disabled)), .lobby-card:focus-within { border-color: var(--line-strong); }
 .game-artwork { display: grid; min-width: 0; place-items: center; }
 .game-artwork img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .lobby-card .game-artwork {
@@ -202,6 +198,8 @@
 }
 .card-title p { margin: 5px 0 0; color: var(--muted); font-size: .81rem; line-height: 1.5; overflow-wrap: anywhere; }
 .site-shell .card-rules {
+  position: relative;
+  z-index: 2;
   align-self: flex-start;
   margin-inline: 7px;
   gap: 5px;
@@ -209,19 +207,40 @@
   font-size: .76rem;
   font-weight: 550;
 }
-.site-shell .card-main {
-  width: auto;
-  margin-inline: 12px;
-  padding-inline: 4px;
-  border-color: var(--lobby-action-line);
-  border-radius: 8px;
-  background: var(--lobby-action);
-  font-size: .83rem;
+.card-entry {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.card-main svg { color: var(--accent); }
-.site-shell .card-main:active:not(:disabled) { border-color: var(--line-strong); background: var(--lobby-action-hover); }
-@media (hover: hover) {
-  .site-shell .card-main:hover:not(:disabled) { border-color: var(--line-strong); background: var(--lobby-action-hover); }
+.card-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-entry[aria-disabled='true'] { cursor: progress; }
+.card-entry:disabled { cursor: default; }
+.card-entry-status {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 8px auto auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: .8rem;
+  pointer-events: none;
+}
+.card-error {
+  position: relative;
+  z-index: 2;
+  grid-column: 1 / -1;
+  margin: 4px 12px 2px;
+  overflow-wrap: anywhere;
 }
 
 .coming-details { margin-top: 29px; border-block: 1px solid var(--lobby-line); }
@@ -241,7 +260,6 @@
 .lobby-dialog p { overflow-wrap: anywhere; }
 .lobby-dialog :is(button, summary) { user-select: none; }
 .lobby-backdrop { background: #11241ab0; }
-.lobby-setup-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rules-meta { color: var(--muted); font-size: .85rem; }
 .rules-meta .code-input { margin-left: 5px; color: var(--accent); }
 
@@ -267,7 +285,7 @@
   .catalog { padding-top: 15px; }
   .game-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .lobby-card {
-    grid-template-rows: auto 44px;
+    grid-template-rows: auto;
     grid-template-columns: clamp(98px, 32%, 132px) minmax(0, 1fr);
     align-items: start;
     gap: 8px 10px;
@@ -288,6 +306,5 @@
   .card-title h2 { font-size: 1.16rem; }
   .card-title p { font-size: .76rem; }
   .site-shell .card-rules { margin: 0 0 -3px -7px; }
-  .site-shell .card-main { grid-column: 1 / -1; grid-row: 2; height: 44px; margin: 0; }
   .coming-details { margin-top: 21px; }
 }

@@ -63,7 +63,6 @@ export function App() {
       const gameId = fromView.startsWith('practice:') ? fromView.slice('practice:'.length) : null;
       const practice = gameId === homePracticeEntry.current?.gameId ? homePracticeEntry.current : null;
       const friend = fromView.startsWith('room:') ? homeFriendEntry.current : null;
-      if (friend) homeFriendEntry.current = null;
       const findEntry = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
         .find((element) => !element.matches(':disabled') && !element.closest('[hidden]'));
       const exactEntry = practice?.origin ? findEntry(`button[data-practice-origin="${practice.origin}"]`)
@@ -84,8 +83,8 @@ export function App() {
     }
   }, [view, practiceRoute]);
 
-  function enterPractice(gameId: PracticeGameId, origin?: string) {
-    homePracticeEntry.current = { gameId, origin, top: window.scrollY };
+  function enterPractice(gameId: PracticeGameId, origin?: string, top = window.scrollY) {
+    homePracticeEntry.current = { gameId, origin, top };
     homeFriendEntry.current = null;
     pushPracticeAddress(gameId);
     setPracticeRoute((current) => ({ gameId, source: 'push', revision: current.revision + 1 }));
@@ -101,5 +100,6 @@ export function App() {
   if (practiceGame === 'texas-holdem') return <PokerPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame) return <SoloPracticePage key={practiceGame} gameId={practiceGame} recoveredRoom={!!client.room} onExit={exitPractice}
     session={client.session} sessionLoading={client.loading} refreshSession={() => client.reconnect('session')} />;
-  return client.room ? <RoomPage client={client} /> : <HomePage client={client} onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
+  return client.room ? <RoomPage client={client} onPractice={(gameId) => enterPractice(gameId, `card:${gameId}`, homeFriendEntry.current?.top ?? 0)} />
+    : <HomePage client={client} onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
 }

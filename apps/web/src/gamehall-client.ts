@@ -11,6 +11,7 @@ import type {
   RoomSnapshot,
   ServerToClientEvents,
   SessionResponse,
+  SetBoardBotCommand,
 } from '@gamehall/protocol';
 import { secureUuid } from './secure-id';
 import type { PokerSnapshot } from './poker-presentation';
@@ -395,12 +396,14 @@ export function useGameHallClient() {
     return emitWithAck('room:ready', { commandId, roomId: room.roomId, ready }, commandId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
 
-  const leaveRoom = useCallback(async (): Promise<CommandAck> => {
+  const leaveRoom = useCallback(async (waitingVersion?: number): Promise<CommandAck> => {
     if (!room) return { ok: true };
     const identity = commandIdentity('room:leave');
     if ('failure' in identity) return identity.failure;
     const commandId = identity.id;
-    const result = await emitWithAck('room:leave', { commandId, roomId: room.roomId }, commandId);
+    const result = await emitWithAck('room:leave', {
+      commandId, roomId: room.roomId, ...(waitingVersion === undefined ? {} : { waitingVersion }),
+    }, commandId);
     if (result.ok && latestRoomRef.current?.roomId === room.roomId) {
       abandonedRoomsRef.current.add(room.roomId);
       admissionGenerationRef.current++;
@@ -487,6 +490,16 @@ export function useGameHallClient() {
       () => !quiet || latestRoomRef.current?.version === current.version, quiet);
   }, [commandIdentity, emitWithAck]);
 
+  const setBoardBot = useCallback(async (seat: SetBoardBotCommand['seat'], level: SetBoardBotCommand['level']): Promise<CommandAck> => {
+    const event = 'room:bot:set';
+    const current = latestRoomRef.current;
+    if (!current) return failCommand(event, null, 'NO_ROOM', '当前不在房间中');
+    const identity = commandIdentity(event);
+    if ('failure' in identity) return identity.failure;
+    const command: SetBoardBotCommand = { commandId: identity.id, roomId: current.roomId, expectedVersion: current.version, seat, level };
+    return emitWithAck(event, command, command.commandId, () => latestRoomRef.current?.roomId === current.roomId);
+  }, [commandIdentity, emitWithAck, failCommand]);
+
   const sendMessage = useCallback(async (content: string): Promise<CommandAck> => {
     if (!room) return failCommand('room:message:send', null, 'NO_ROOM', '当前不在房间中');
     const identity = commandIdentity('room:message:send');
@@ -552,6 +565,7 @@ export function useGameHallClient() {
     startRoom,
     reopenRoom,
     pokerCommand,
+    setBoardBot,
     sendMessage,
   };
 }

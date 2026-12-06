@@ -1,4 +1,4 @@
-import { BookOpen, LogIn, Play, X } from 'lucide-react';
+import { BookOpen, LoaderCircle, LogIn, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameId } from '@gamehall/protocol';
@@ -43,7 +43,7 @@ const upcoming = games.filter((game) => game.status === 'soon');
 const nicknameSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
 
 type RoomAction = { kind: 'create'; gameId: GameId; nickname: string } | { kind: 'join'; roomCode: string; nickname: string };
-type HomeDialog = { kind: 'rules' | 'setup'; card: LobbyCard } | { kind: 'request'; action: RoomAction; name?: string };
+type HomeDialog = { kind: 'rules'; card: LobbyCard } | { kind: 'request'; action: Extract<RoomAction, { kind: 'join' }> };
 
 function isLocalPuzzle(id: LobbyCard['id']): id is LocalPuzzleId {
   return id === 'sokoban' || id === 'lights-out';
@@ -75,6 +75,8 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
   const [joinError, setJoinError] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [roomPending, setRoomPending] = useState(false);
+  const [pendingCard, setPendingCard] = useState<GameId | null>(null);
+  const [cardError, setCardError] = useState<{ gameId: GameId; message: string } | null>(null);
   const [dialog, setDialog] = useState<HomeDialog | null>(null);
   const lobby = useRef<HTMLDivElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
@@ -82,7 +84,6 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
   const joinButton = useRef<HTMLButtonElement>(null);
   const modal = useRef<HTMLDivElement>(null);
   const modalTrigger = useRef<HTMLElement | null>(null);
-  const returnToNickname = useRef(false);
   const pendingRequest = useRef(false);
   const composing = useRef(false);
   const canUseRooms = !roomPending && client.connection === 'online';
@@ -93,7 +94,6 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     if (!dialogOpen) return;
     const previousOverflow = document.body.style.overflow;
     const background = lobby.current;
-    const nicknameField = nicknameInput.current;
     document.body.style.overflow = 'hidden';
     background?.setAttribute('inert', '');
     function onKeyDown(event: KeyboardEvent) {
@@ -115,10 +115,7 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
       background?.removeAttribute('inert');
-      if (returnToNickname.current) {
-        returnToNickname.current = false;
-        nicknameField?.focus();
-      } else if (modalTrigger.current?.isConnected) {
+      if (modalTrigger.current?.isConnected) {
         modalTrigger.current.focus({ preventScroll: true });
       }
     };
@@ -149,10 +146,7 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     const length = [...nicknameSegmenter.segment(value)].length;
     if (length >= 1 && length <= 16) return value;
     setNicknameError(true);
-    if (dialogOpen) {
-      returnToNickname.current = true;
-      setDialog(null);
-    } else nicknameInput.current?.focus();
+    nicknameInput.current?.focus();
     return null;
   }
 
@@ -161,14 +155,13 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     onPractice?.(gameId, `card:${gameId}`);
   }
 
-  function enterCard(card: LobbyCard, origin: HTMLElement) {
+  function enterCard(card: LobbyCard) {
+    if (pendingRequest.current) return;
     if (isLocalPuzzle(card.id)) {
       enterPractice(card.id);
-    } else if (card.practice) {
-      openDialog({ kind: 'setup', card }, origin);
     } else if (canUseRooms && !composing.current) {
       const value = validatedNickname();
-      if (value) openDialog({ kind: 'request', name: card.name, action: { kind: 'create', gameId: card.id, nickname: value } }, origin);
+      if (value) void submitRoom({ kind: 'create', gameId: card.id, nickname: value });
     }
   }
 
@@ -190,6 +183,12 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     pendingRequest.current = true;
     setRoomPending(true);
     setRoomError(null);
+    setCardError(null);
+    if (action.kind === 'create') setPendingCard(action.gameId);
+    const reportError = (message: string) => {
+      if (action.kind === 'create') setCardError({ gameId: action.gameId, message });
+      else setRoomError(message);
+    };
     try {
       const result = await (action.kind === 'join'
         ? client.joinRoom(action.nickname, action.roomCode)
@@ -197,19 +196,14 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
       if (result.ok) {
         removeRoomQueryFromAddress();
         setDialog(null);
-      } else setRoomError(result.error.message);
+      } else reportError(result.error.message);
     } catch {
-      setRoomError('连接异常，请重试');
+      reportError('连接异常，请重试');
     } finally {
       pendingRequest.current = false;
       setRoomPending(false);
+      setPendingCard(null);
     }
-  }
-
-  function createFromSetup(card: LobbyCard) {
-    if (!canUseRooms || composing.current || isLocalPuzzle(card.id)) return;
-    const value = validatedNickname();
-    if (value) void submitRoom({ kind: 'create', gameId: card.id, nickname: value });
   }
 
   return <>
@@ -264,7 +258,17 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
           <div className="game-grid">
             {cards.map((card) => {
               const label = entryLabel(card);
+              const local = isLocalPuzzle(card.id);
+              const loading = pendingCard === card.id;
+              const feedback = cardError?.gameId === card.id ? cardError.message : null;
+              const feedbackId = `card-error-${card.id}`;
               return <article className="lobby-card" aria-labelledby={`title-${card.id}`} key={card.id}>
+                <button className="card-entry" type="button" aria-label={`${label}：${card.name}`}
+                  aria-describedby={feedback ? feedbackId : undefined} aria-disabled={roomPending || undefined} aria-busy={loading || undefined}
+                  disabled={!local && client.connection !== 'online'}
+                  data-practice-game={card.practice} data-practice-origin={card.practice ? `card:${card.id}` : undefined}
+                  data-friend-origin={!local ? `create:${card.id}` : undefined} onClick={() => enterCard(card)} />
+                {loading && <span className="card-entry-status" role="status"><LoaderCircle className="spin" size={16} aria-hidden="true" />正在入房</span>}
                 <GameArtwork kind={card.id} />
                 <div className="card-body">
                   <div className="card-title"><h2 id={`title-${card.id}`}>{card.name}</h2><p>{card.meta}</p></div>
@@ -273,12 +277,7 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
                     <BookOpen size={13} aria-hidden="true" />玩法规则
                   </button>
                 </div>
-                <button className="ui-button card-main" type="button" aria-label={`${label}：${card.name}`}
-                  data-practice-game={card.practice} data-practice-origin={card.practice ? `card:${card.id}` : undefined}
-                  data-friend-origin={!isLocalPuzzle(card.id) ? `create:${card.id}` : undefined}
-                  disabled={!card.practice && !canUseRooms} onClick={(event) => enterCard(card, event.currentTarget)}>
-                  <Play size={15} aria-hidden="true" />{label}
-                </button>
+                {feedback && <p className="lobby-error card-error" id={feedbackId} role="alert">{feedback}</p>}
               </article>;
             })}
           </div>
@@ -296,7 +295,7 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     }}>
       <div ref={modal} className="ui-dialog lobby-dialog" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="home-dialog-title">
         <button type="button" className="ui-button is-quiet ui-dialog-close" disabled={roomPending}
-          onClick={() => setDialog(null)} aria-label={dialog.kind === 'rules' ? '关闭玩法规则' : '关闭开局面板'}>
+          onClick={() => setDialog(null)} aria-label={dialog.kind === 'rules' ? '关闭玩法规则' : '关闭入房确认'}>
           <X size={18} aria-hidden="true" />
         </button>
         {dialog.kind === 'rules' && <>
@@ -304,29 +303,16 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
           <p>{dialog.card.rules}</p>
           <p className="rules-meta">{dialog.card.meta}</p>
         </>}
-        {dialog.kind === 'setup' && <>
-          <h2 id="home-dialog-title">{dialog.card.name}</h2>
-          {client.connection !== 'online' && <p className="rules-meta" role="status">实时服务尚未连接</p>}
-          {roomError && <p className="lobby-error" role="alert">{roomError}</p>}
-          <div className="ui-dialog-actions lobby-setup-actions">
-            <button type="button" className="ui-button" disabled={roomPending} onClick={() => enterPractice(dialog.card.practice!)}>
-              {dialog.card.id === 'twenty-four' ? '单人练习' : '电脑练习'}
-            </button>
-            <button data-dialog-primary type="button" className="ui-button is-primary" disabled={!canUseRooms} onClick={() => createFromSetup(dialog.card)}>
-              {roomPending ? '正在创建' : dialog.card.id === 'twenty-four' ? '好友抢答' : '创建等待房'}
-            </button>
-          </div>
-        </>}
         {dialog.kind === 'request' && <>
-          <h2 id="home-dialog-title">{dialog.action.kind === 'join' ? '加入房间' : `${dialog.name} · 创建等待房`}</h2>
+          <h2 id="home-dialog-title">加入房间</h2>
           <p>玩家昵称 <strong>{dialog.action.nickname}</strong></p>
-          {dialog.action.kind === 'join' && <p className="rules-meta">房间邀请码 <strong className="code-input">{dialog.action.roomCode}</strong></p>}
+          <p className="rules-meta">房间邀请码 <strong className="code-input">{dialog.action.roomCode}</strong></p>
           {roomError && <p className="lobby-error" role="alert">{roomError}</p>}
           {client.connection !== 'online' && <p className="lobby-error" role="status">实时服务连接中断</p>}
           <div className="ui-dialog-actions">
             <button className="ui-button" type="button" disabled={roomPending} onClick={() => setDialog(null)}>取消</button>
             <button data-dialog-primary className="ui-button is-primary" type="button" disabled={!canUseRooms} onClick={() => void submitRoom(dialog.action)}>
-              {dialog.action.kind === 'join' ? roomPending ? '正在入席' : '确认加入' : roomPending ? '正在创建' : '创建等待房'}
+              {roomPending ? '正在入席' : '确认加入'}
             </button>
           </div>
         </>}

@@ -1,7 +1,8 @@
 import { ArrowDown, Check, RotateCcw, Smile, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { GOMOKU_TURN_MS, type GomokuAction, type GomokuState } from '@gamehall/game-core';
-import type { RoomMemberView } from '@gamehall/protocol';
+import type { BoardBotLevel, RoomMemberView } from '@gamehall/protocol';
+import { difficultyNames } from './practice-difficulty';
 
 const turnSeconds = GOMOKU_TURN_MS / 1000;
 const urgentSeconds = 10;
@@ -14,25 +15,28 @@ export function GomokuClock({ seconds, running }: { seconds: number; running: bo
   </span>;
 }
 
-export function GomokuPlayer({ state, member, seat, mine, mobile, running, remainingSeconds, reviewControl }: {
+export function GomokuPlayer({ state, member, botLevel, seat, mine, mobile, running, remainingSeconds, reviewControl }: {
   state: GomokuState; member: RoomMemberView | undefined; seat: number; mine: boolean;
+  botLevel?: BoardBotLevel | undefined;
   mobile: boolean; running: boolean; remainingSeconds: number | null; reviewControl?: ReactNode;
 }) {
   const black = seat === state.blackPlayer;
   const current = state.phase === 'playing' && state.turn === seat;
   const active = current && running;
   const last = state.lastMove;
+  const online = Boolean(botLevel || member?.online);
+  const nickname = botLevel ? '电脑玩家' : member?.nickname;
   return <div className="gomoku-player" data-active={active || undefined}>
-    <span className="gomoku-player-stone" role="img" aria-label={`${black ? '黑方' : '白方'}，${member?.online ? '在线' : '离线'}${active ? '，正在行棋' : ''}`}>
+    <span className="gomoku-player-stone" role="img" aria-label={`${black ? '黑方' : '白方'}，${botLevel ? '电脑' : online ? '在线' : '离线'}${active ? '，正在行棋' : ''}`}>
       {active && <svg className="gomoku-turn-ring" viewBox="0 0 40 40" aria-hidden="true"
         data-urgent={remainingSeconds !== null && remainingSeconds <= urgentSeconds || undefined}>
         <circle className="gomoku-ring-track" cx="20" cy="20" r="18" />
         <circle className="gomoku-ring-remaining" cx="20" cy="20" r="18" pathLength={turnSeconds}
           strokeDasharray={`${Math.min(remainingSeconds ?? turnSeconds, turnSeconds)} ${turnSeconds}`} transform="rotate(-90 20 20)" />
       </svg>}
-      <i className={`turn-stone ${black ? 'black' : 'white'}`} /><i className="gomoku-online" data-offline={!member?.online || undefined} />
+      <i className={`turn-stone ${black ? 'black' : 'white'}`} /><i className="gomoku-online" data-offline={!online || undefined} />
     </span>
-    <span className="gomoku-player-name"><strong title={member?.nickname}>{member?.nickname ?? '好友已离开'}</strong>
+    <span className="gomoku-player-name"><strong title={botLevel ? `电脑玩家 · ${difficultyNames[botLevel]}` : nickname}>{nickname ?? '好友已离开'}</strong>
       {mobile ? <small>{black ? '黑方' : '白方'}{mine && ' · 你'}
         {state.undoRequest?.requestedBy === seat && (mine ? ' · 等待同意' : ' · 请求悔棋')}</small> : mine && <small>你</small>}
     </span>

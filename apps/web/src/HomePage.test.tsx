@@ -23,9 +23,9 @@ function clientStub(overrides: Partial<GameHallClient> = {}): GameHallClient {
 }
 
 const titles = ['五子棋', '德州扑克', '四子连线', '璀璨宝石', '黑白棋', '点格棋', '24 点', '路墙棋', '推箱子', '连灯解谜'];
-const entries = ['gomoku', 'texas-holdem', 'connect-four', 'reversi', 'dots-and-boxes'];
+const entries = ['gomoku', 'texas-holdem', 'connect-four', 'splendor', 'reversi', 'dots-and-boxes', 'twenty-four', 'quoridor'];
 const card = (name: string) => screen.getByRole('article', { name });
-const entry = (name: string) => within(card(name)).getByRole('button', { name: /^(进入游戏|开始游戏|继续游戏)/ });
+const entry = (name: string, label = '进入游戏') => within(card(name)).getByRole('button', { name: `${label}：${name}` });
 const nickname = () => screen.getByRole('textbox', { name: '玩家昵称' });
 const code = () => screen.getByRole('textbox', { name: '房间邀请码' });
 const dialog = () => screen.getByRole('dialog');
@@ -49,33 +49,28 @@ describe('HomePage', () => {
       expect(card(name).querySelector('.game-artwork img')).toHaveAttribute('src', expect.stringMatching(/\.webp$/));
     }
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByText('进入游戏')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /收藏|随机|残局/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/已通关|本标签第|步数/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('更多玩法正在准备 · 5 款'));
     for (const name of ['围棋', '关牌', '炸金花', '罗松', '牛牛']) expect(screen.getByText(name)).toBeVisible();
   });
 
-  it('离线时五种电脑练习、24 点和两种解谜均可从统一卡片进入', () => {
+  it('离线时两个本地解谜仍能打开，八个等候房入口暂停', () => {
     const onPractice = vi.fn();
     const client = clientStub({ connection: 'offline' });
     render(<HomePage client={client} onPractice={onPractice} />);
     expect(nickname()).toBeEnabled();
     expect(code()).toBeEnabled();
-    expect(entry('璀璨宝石')).toBeDisabled();
-    expect(entry('路墙棋')).toBeDisabled();
-    for (const name of ['五子棋', '德州扑克', '四子连线', '黑白棋', '点格棋']) {
+    for (const name of titles.slice(0, 8)) {
+      expect(entry(name)).toBeDisabled();
       fireEvent.click(entry(name));
-      expect(within(dialog()).getByRole('button', { name: '创建等待房' })).toBeDisabled();
-      fireEvent.click(within(dialog()).getByRole('button', { name: '电脑练习' }));
-      expect(entry(name)).toHaveFocus();
     }
-    fireEvent.click(entry('24 点'));
-    expect(within(dialog()).getByRole('button', { name: '好友抢答' })).toBeDisabled();
-    fireEvent.click(within(dialog()).getByRole('button', { name: '单人练习' }));
-    fireEvent.click(entry('推箱子'));
-    fireEvent.click(entry('连灯解谜'));
-    expect(onPractice.mock.calls).toEqual([...entries, 'twenty-four', 'sokoban', 'lights-out'].map((id) => [id, `card:${id}`]));
+    fireEvent.click(entry('推箱子', '开始游戏'));
+    fireEvent.click(entry('连灯解谜', '开始游戏'));
+    expect(onPractice.mock.calls).toEqual(['sokoban', 'lights-out'].map((id) => [id, `card:${id}`]));
     expect(client.createRoom).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
     expect(client.reconnect).toHaveBeenCalledTimes(1);
@@ -86,9 +81,9 @@ describe('HomePage', () => {
     const stored = window.sessionStorage.getItem(SOKOBAN_ATTEMPT_KEY);
     const onPractice = vi.fn();
     render(<HomePage client={clientStub()} onPractice={onPractice} />);
-    expect(entry('推箱子')).toHaveTextContent('继续游戏');
+    expect(entry('推箱子', '继续游戏')).toBeEnabled();
     expect(screen.queryByText(/第 3 关|已通关|推箱次数/)).not.toBeInTheDocument();
-    fireEvent.click(entry('推箱子'));
+    fireEvent.click(entry('推箱子', '继续游戏'));
     expect(onPractice).toHaveBeenCalledWith('sokoban', 'card:sokoban');
     expect(window.sessionStorage.getItem(SOKOBAN_ATTEMPT_KEY)).toBe(stored);
   });
@@ -108,40 +103,32 @@ describe('HomePage', () => {
     expect(document.querySelector('.site-shell')).not.toHaveAttribute('inert');
   });
 
-  it('使用顶部昵称打开开局面板，并在取消或浏览规则后保留编辑草稿', () => {
+  it('浏览规则后保留顶栏未提交的昵称草稿', () => {
     window.localStorage.setItem(NICKNAME_STORAGE_KEY, '松影');
     render(<HomePage client={clientStub()} />);
     expect(nickname()).toHaveValue('松影');
     fireEvent.change(nickname(), { target: { value: '  山野  ' } });
-    fireEvent.click(entry('璀璨宝石'));
-    expect(dialog()).toHaveTextContent('山野');
-    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
-    fireEvent.click(within(dialog()).getByRole('button', { name: '取消' }));
-    expect(entry('璀璨宝石')).toHaveFocus();
-    expect(nickname()).toHaveValue('  山野  ');
     fireEvent.click(within(card('路墙棋')).getByRole('button', { name: '查看路墙棋玩法规则' }));
     closeDialog();
     expect(nickname()).toHaveValue('  山野  ');
     expect(window.localStorage.getItem(NICKNAME_STORAGE_KEY)).toBe('松影');
   });
 
-  it('24 点好友抢答缺昵称时先关闭面板，再聚焦顶部错误字段', async () => {
+  it('24 点没有昵称时聚焦顶部错误字段，填写后点击卡片直接入房', async () => {
     const client = clientStub();
     render(<HomePage client={client} />);
     fireEvent.click(entry('24 点'));
-    fireEvent.click(within(dialog()).getByRole('button', { name: '好友抢答' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(nickname()).toHaveFocus();
     expect(nickname()).toHaveAccessibleDescription('昵称请填写 1–16 个可显示字符');
     expect(client.createRoom).not.toHaveBeenCalled();
     fireEvent.change(nickname(), { target: { value: '小算' } });
     fireEvent.click(entry('24 点'));
-    fireEvent.click(within(dialog()).getByRole('button', { name: '好友抢答' }));
     await waitFor(() => expect(client.createRoom).toHaveBeenCalledWith('小算', 'twenty-four'));
-    await waitFor(() => expect(entry('24 点')).toHaveFocus());
+    await waitFor(() => expect(screen.queryByText('正在入房')).not.toBeInTheDocument());
   });
 
-  it('创建等待房防止重复请求，失败保留同一开局面板并可重试', async () => {
+  it('点击卡片防止重复请求，失败就地反馈，原卡片可重试', async () => {
     window.localStorage.setItem(NICKNAME_STORAGE_KEY, '旧昵称');
     let resolve: (result: Awaited<ReturnType<GameHallClient['createRoom']>>) => void = () => {};
     const createRoom = vi.fn<GameHallClient['createRoom']>()
@@ -150,37 +137,39 @@ describe('HomePage', () => {
     const onFriendEntry = vi.fn();
     render(<HomePage client={clientStub({ createRoom })} onFriendEntry={onFriendEntry} />);
     fireEvent.change(nickname(), { target: { value: '  👨‍👩‍👧‍👦棋手  ' } });
-    fireEvent.click(entry('五子棋'));
-    const create = within(dialog()).getByRole('button', { name: '创建等待房' });
+    const create = entry('五子棋');
+    create.focus();
     fireEvent.click(create);
     fireEvent.click(create);
-    closeDialog();
-    expect(dialog()).toBeInTheDocument();
+    fireEvent.click(entry('四子连线'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(create).toHaveAttribute('aria-busy', 'true');
     expect(createRoom).toHaveBeenCalledExactlyOnceWith('👨‍👩‍👧‍👦棋手', 'gomoku');
     expect(onFriendEntry).toHaveBeenCalledWith('create:gomoku');
     await act(async () => resolve({ ok: false, error: {
       event: 'room:create', commandId: null, code: 'room_closed', message: '请稍后重试', retryable: true,
     } }));
-    expect(within(dialog()).getByRole('alert')).toHaveTextContent('请稍后重试');
+    expect(within(card('五子棋')).getByRole('alert')).toHaveTextContent('请稍后重试');
     expect(window.localStorage.getItem(NICKNAME_STORAGE_KEY)).toBe('旧昵称');
     expect(create).toHaveFocus();
     fireEvent.click(create);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(create).not.toHaveAttribute('aria-busy'));
     expect(createRoom).toHaveBeenCalledTimes(2);
     expect(entry('五子棋')).toHaveFocus();
   });
 
-  it('通过顶部昵称为直接开局的游戏进入真实房间命令', async () => {
+  it('八款在线卡片均用同一主入口直接创建真实等待房', async () => {
     const client = clientStub();
     render(<HomePage client={client} />);
     fireEvent.click(entry('路墙棋'));
     expect(nickname()).toHaveFocus();
     expect(client.createRoom).not.toHaveBeenCalled();
     fireEvent.change(nickname(), { target: { value: '山行' } });
-    fireEvent.click(entry('路墙棋'));
-    fireEvent.click(within(dialog()).getByRole('button', { name: '创建等待房' }));
-    await waitFor(() => expect(client.createRoom).toHaveBeenCalledExactlyOnceWith('山行', 'quoridor'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    for (const name of titles.slice(0, 8)) {
+      await act(async () => fireEvent.click(entry(name)));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+    expect(vi.mocked(client.createRoom).mock.calls).toEqual(entries.map((id) => ['山行', id]));
   });
 
   it('允许 16 个可显示字符，拦截空白和超长昵称', async () => {
@@ -197,9 +186,8 @@ describe('HomePage', () => {
     expect(client.createRoom).not.toHaveBeenCalled();
     fireEvent.change(nickname(), { target: { value: '  ' + valid + '  ' } });
     fireEvent.click(entry('璀璨宝石'));
-    fireEvent.click(within(dialog()).getByRole('button', { name: '创建等待房' }));
     await waitFor(() => expect(client.createRoom).toHaveBeenCalledExactlyOnceWith(valid, 'splendor'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('正在入房')).not.toBeInTheDocument());
   });
 
   it('连接提示延迟，房间关闭通知可在在线状态确认', async () => {
@@ -226,9 +214,11 @@ describe('HomePage', () => {
     expect(code()).toHaveValue('GFK827');
     fireEvent.compositionStart(nickname());
     fireEvent.change(nickname(), { target: { value: '棋手' } });
+    fireEvent.click(entry('五子棋'));
     fireEvent.submit(screen.getByRole('form', { name: '加入好友房' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(client.joinRoom).not.toHaveBeenCalled();
+    expect(client.createRoom).not.toHaveBeenCalled();
     fireEvent.compositionEnd(nickname());
     fireEvent.compositionStart(code());
     fireEvent.change(code(), { target: { value: 'gFk827' } });

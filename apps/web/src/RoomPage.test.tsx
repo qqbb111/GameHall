@@ -6,6 +6,7 @@ import type { GameHallClient } from './gamehall-client';
 import { RoomPage } from './RoomPage';
 import { resultMessage } from './room-result';
 import { onlineGameHeading } from './online-game-heading';
+import { soloDraftKey, writeSoloDraft } from './solo-progress';
 
 const state = createTwentyFourState([
   { id: 0, suit: 'S', rank: 1 },
@@ -58,7 +59,7 @@ function finishedClient(gameId: keyof typeof finishedViews, rematchReady: [boole
   return {
     loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
     room, game, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-    createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+    createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
     submitGameAction: vi.fn(), requestRematch, sendMessage: vi.fn(),
   } as GameHallClient;
 }
@@ -474,7 +475,7 @@ describe('RoomPage result copy', () => {
       client.room = { ...client.room!, status: 'waiting', members: [{ ...host!, ready: false }] };
       client.game = null;
       const { rerender, container } = render(<RoomPage client={client} />);
-      const waiting = screen.getByRole('region', { name: '等待好友加入' });
+      const waiting = screen.getByRole('region', { name: '等待开局' });
       const open = screen.getByRole('button', { name: '房间消息' });
       expect(open).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('log', { name: '房间消息记录' })).not.toBeInTheDocument();
@@ -1014,6 +1015,80 @@ describe('RoomPage result copy', () => {
     expect(client.startRoom).toHaveBeenCalledOnce();
   });
 
+  it.each(['gomoku', 'connect-four', 'reversi', 'dots-and-boxes'] as const)('%s 等待房可选电脑并由真人开始和复赛', async (gameId) => {
+    const client = playableClient(gameId);
+    client.room = { ...client.room!, gameId, status: 'waiting', members: client.room!.members.slice(0, 1), boardBotSeats: [] };
+    client.game = null;
+    client.setBoardBot = vi.fn().mockResolvedValue({ ok: true });
+    client.setReady = vi.fn().mockResolvedValue({ ok: true });
+    const { rerender } = render(<RoomPage client={client} />);
+    const seat = screen.getByRole('combobox', { name: '座位 2 玩家与难度' });
+    expect(seat).toHaveValue('');
+    expect(within(seat).getByRole('option', { name: '电脑 · 轻松' })).toBeInTheDocument();
+    expect(Boolean(within(seat).queryByRole('option', { name: '电脑 · 地狱' }))).toBe(gameId === 'gomoku');
+    await act(async () => fireEvent.change(seat, { target: { value: 'thoughtful' } }));
+    expect(client.setBoardBot).toHaveBeenCalledExactlyOnceWith(1, 'thoughtful');
+    client.room = { ...client.room, boardBotSeats: [{ seat: 1, level: 'thoughtful' }] };
+    rerender(<RoomPage client={client} />);
+    expect(seat).toHaveValue('thoughtful');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始游戏' })));
+    expect(client.setReady).toHaveBeenCalledExactlyOnceWith(true);
+    client.room = { ...client.room, status: 'finished' };
+    client.game = finishedClient(gameId).game;
+    rerender(<RoomPage client={client} />);
+    expect(screen.getByText('电脑玩家')).toBeVisible();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '再来一局' })));
+    expect(client.requestRematch).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('等待房只在独自等待时提供继续本机棋局，离房成功才切换', async () => {
+    const played = createConnectFourState(0);
+    const client = playableClient('connect-four');
+    const [host, friend] = client.room!.members;
+    client.room = { ...client.room!, status: 'waiting', version: 14, members: [host!] };
+    client.game = null;
+    client.leaveRoom = vi.fn().mockResolvedValueOnce({ ok: false, error: { event: 'room:leave', code: 'WAITING_ROOM_CHANGED' } })
+      .mockResolvedValue({ ok: true });
+    const onPractice = vi.fn();
+    try {
+      expect(writeSoloDraft({ progress: { gameId: 'connect-four', starter: 'human', difficulty: 'easy', state: played, history: [] }, baseToken: null })).toBe(true);
+      const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
+      const resume = await screen.findByRole('button', { name: '继续本机对局' });
+      await act(async () => fireEvent.click(resume));
+      expect(client.leaveRoom).toHaveBeenCalledExactlyOnceWith(14);
+      expect(onPractice).not.toHaveBeenCalled();
+      client.room = { ...client.room, version: 15, members: [host!, friend!] };
+      rerender(<RoomPage client={client} onPractice={onPractice} />);
+      expect(screen.queryByRole('button', { name: '继续本机对局' })).not.toBeInTheDocument();
+      client.room = { ...client.room, version: 16, members: [host!] };
+      rerender(<RoomPage client={client} onPractice={onPractice} />);
+      const reopened = await screen.findByRole('button', { name: '继续本机对局' });
+      await act(async () => fireEvent.click(reopened));
+      expect(client.leaveRoom).toHaveBeenLastCalledWith(16);
+      expect(onPractice).toHaveBeenCalledExactlyOnceWith('connect-four');
+    } finally {
+      sessionStorage.removeItem(soloDraftKey('connect-four'));
+    }
+  });
+
+  it('24 点独处时可进入单人练习，有好友入席时恢复双人准备', async () => {
+    const client = playableClient('twenty-four');
+    const [host, friend] = client.room!.members.map((member) => ({ ...member, ready: false }));
+    client.room = { ...client.room!, status: 'waiting', version: 4, members: [host!] };
+    client.game = null;
+    client.leaveRoom = vi.fn().mockResolvedValue({ ok: true });
+    const onPractice = vi.fn();
+    const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '单人练习' })));
+    expect(client.leaveRoom).toHaveBeenCalledExactlyOnceWith(4);
+    expect(onPractice).toHaveBeenCalledExactlyOnceWith('twenty-four');
+    client.room = { ...client.room, version: 5, members: [host!, friend!] };
+    rerender(<RoomPage client={client} onPractice={onPractice} />);
+    expect(screen.queryByRole('button', { name: '单人练习' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '准备' })).toBeEnabled();
+  });
+
   it('复赛按钮常驻显示双方同意人数，并支持本端同意与撤回', async () => {
     const requestRematch = vi.fn().mockResolvedValue({ ok: true });
     let acknowledge!: () => void;
@@ -1065,7 +1140,7 @@ describe('RoomPage result copy', () => {
     const client = (connection: GameHallClient['connection'], roomValue: RoomSnapshot, gameValue: GameSnapshot): GameHallClient => ({
       loading: false, connection, session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room: roomValue, game: gameValue, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     }) as GameHallClient;
 
@@ -1097,12 +1172,12 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     } as GameHallClient;
 
     render(<RoomPage client={client} />);
-    const waitingCard = within(screen.getByRole('region', { name: '等待好友加入' }));
+    const waitingCard = within(screen.getByRole('region', { name: '等待开局' }));
     const invite = waitingCard.getByRole('button', { name: '复制邀请链接' });
     const inviteLabel = invite.querySelector('.room-action-label');
     expect(inviteLabel).toHaveAttribute('data-alternate', '链接已复制');
@@ -1128,7 +1203,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom,
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom,
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     } as GameHallClient;
 
@@ -1191,7 +1266,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction, requestRematch: vi.fn(), sendMessage,
     } as GameHallClient;
 
