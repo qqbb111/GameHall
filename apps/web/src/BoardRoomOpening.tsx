@@ -21,7 +21,8 @@ export function BoardRoomOpening({ gameId, initialLevel, busy, online, headingRe
     }}>
     <h1 id="board-room-opening-title" tabIndex={-1} ref={headingRef}>开局设置</h1>
     <fieldset className="board-room-opening-fields" disabled={busy}>
-      <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={level} onStarter={setStarter} onDifficulty={setLevel} />
+      <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={level}
+        onStarter={setStarter} onDifficulty={setLevel} modelSource="server" />
     </fieldset>
     <div className="board-room-opening-actions">
       <button className="ui-button" type="button" disabled={busy} onClick={onBack}>返回等待房</button>

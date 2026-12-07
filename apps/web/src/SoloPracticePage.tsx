@@ -987,7 +987,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
     </div>}
   </>;
   const settingsFields = <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={difficulty}
-    onStarter={setStarter} onDifficulty={setDifficulty} localModel />;
+    onStarter={setStarter} onDifficulty={setDifficulty} modelSource="browser" />;
   if (gameId === 'gomoku') {
     const board = state?.kind === 'gomoku' ? state : null;
     const placement = hint?.action.type === 'place' ? hint.action : null;

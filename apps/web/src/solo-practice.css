@@ -107,7 +107,6 @@
   text-align: center;
   font: 700 clamp(22px, 4vh, 29px)/1.25 var(--font-heading);
 }
-.board-room-opening .practice-difficulty-options { grid-template-rows: auto; }
 .board-room-opening .board-room-opening-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .board-room-opening-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: clamp(8px, 2vh, 18px); }
 .board-room-opening-actions .ui-button { width: 100%; min-width: 0; min-height: 44px; padding-inline: 5px; }

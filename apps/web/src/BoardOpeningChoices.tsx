@@ -9,10 +9,10 @@ type OpeningChoiceProps = {
   difficulty: PracticeDifficulty;
   onStarter: (value: SoloStarter) => void;
   onDifficulty: (value: PracticeDifficulty) => void;
-  localModel?: boolean;
+  modelSource: 'browser' | 'server';
 };
 
-function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty, localModel }: OpeningChoiceProps) {
+function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty, modelSource }: OpeningChoiceProps) {
   const modelNote = useId();
   return <>
     <fieldset className="practice-color-choices">
@@ -30,10 +30,12 @@ function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty, lo
       <div className="practice-difficulty-options">
         {(['easy', 'thoughtful', 'hell'] as const).map(level => <label key={level}>
           <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)}
-            aria-describedby={localModel && level === 'hell' && difficulty === 'hell' ? modelNote : undefined} />
+            aria-describedby={level === 'hell' && difficulty === 'hell' ? modelNote : undefined} />
           <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{difficultyNames[level]}</span>
         </label>)}
-        {localModel && difficulty === 'hell' && <small id={modelNote} className="practice-model-note">首次加载<br /> 约 10 MB</small>}
+        {difficulty === 'hell' && <small id={modelNote} className="practice-model-note">
+          {modelSource === 'browser' ? <>首次加载<br /> 约 10 MB</> : <>首次开局<br /> 需加载模型</>}
+        </small>}
       </div>
     </fieldset>
   </>;

@@ -1036,10 +1036,21 @@ describe('RoomPage result copy', () => {
     expect(client.setReady).not.toHaveBeenCalled();
     expect(client.startRoom).not.toHaveBeenCalled();
     expect(screen.getByRole('radio', { name: '轻松' })).toBeChecked();
-    expect(Boolean(screen.queryByRole('radio', { name: '地狱' }))).toBe(gameId === 'gomoku');
+    const hell = screen.queryByRole('radio', { name: '地狱' });
+    expect(Boolean(hell)).toBe(gameId === 'gomoku');
+    expect(screen.queryByText('首次开局 需加载模型')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: gameId === 'gomoku' ? /执白/ : '电脑先手' }));
+    if (hell) {
+      expect(hell).not.toHaveAccessibleDescription();
+      fireEvent.click(hell);
+      expect(screen.getByText('首次开局 需加载模型')).toBeVisible();
+      expect(hell).toHaveAccessibleDescription('首次开局 需加载模型');
+      fireEvent.click(screen.getByRole('radio', { name: '认真' }));
+      expect(screen.queryByText('首次开局 需加载模型')).not.toBeInTheDocument();
+      expect(hell).not.toHaveAccessibleDescription();
+    }
     fireEvent.click(screen.getByRole('radio', { name: gameId === 'gomoku' ? '地狱' : '认真' }));
-    expect(screen.queryByText('约 10 MB')).not.toBeInTheDocument();
+    expect(screen.queryByText(/10 MB/)).not.toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始对局' })));
     const level = gameId === 'gomoku' ? 'hell' : 'thoughtful';
     expect(client.startRoom).toHaveBeenCalledExactlyOnceWith({ starter: 'computer', level });
