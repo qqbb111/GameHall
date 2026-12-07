@@ -492,6 +492,7 @@
   display: flex; min-width: 0; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px;
 }
 .poker-wager-selected { grid-area: pending; justify-self: start; flex-direction: column; gap: 2px; }
+.poker-wager-selected[data-empty-wager] { visibility: hidden; }
 .poker-wager-target { grid-area: target; justify-content: space-between; }
 .poker-wager-pile { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 26px; }
 .poker-wager-pile .poker-chip-piles { --chip-unit: 20px; --chip-rise: 2px; }

@@ -441,7 +441,9 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
       if (group?.count === 1) bank.focus({ preventScroll: true });
     } : undefined} />
   </span>;
-  const selection = <span className="poker-wager-selected">{pile}<span>待投 <b>{(fullControls ? canWager : action) ? numberFormat.format(addition) : '—'}</b></span></span>;
+  const selection = <span className="poker-wager-selected" data-empty-wager={!canWager || addition === 0 || undefined}>
+    {pile}<span>待投 <b>{numberFormat.format(addition)}</b></span>
+  </span>;
   const actionSummary = settlementActions ? settlementProgress : selection;
 
   return <div ref={actionsPanel} className="poker-actions" aria-label="德州扑克操作">
@@ -483,7 +485,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
           onKeyDown={(event) => {
             if (touchEditor && event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
           }}
-          disabled={!canWager} value={canWager ? value : '—'} aria-invalid={canWager && value !== String(committed) && !action}
+          disabled={!canWager} value={canWager ? value : ''} aria-invalid={canWager && value !== String(committed) && !action}
           title={canWager ? `可选 ${min} 至 ${max}` : undefined} onChange={event => {
             cancelPendingSliderToss();
             setDraft({ scope, text: event.target.value });
@@ -855,7 +857,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
             player.seat === state.bigBlindSeat && '大盲',
           ].filter(Boolean).join(' · ');
           const hand = settlement?.hands.find((item) => item.seat === player.seat);
-          const eliminated = player.eliminated && !concealShowdownOutcome;
+          const eliminated = player.eliminated && !(concealShowdownOutcome && hand);
           const reveal = isMine || !settled || (revealShowdown && Boolean(hand));
           const finalAward = settlement?.payouts.find(({ seat }) => seat === player.seat)?.amount ?? 0;
           const award = details?.paidAwards?.[player.seat] ?? 0;
@@ -864,7 +866,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           const payout = showingPayout ? settlement?.payouts.find(item => item.seat === player.seat)?.amount : undefined;
           const mobileOpponent = !desktop && !isMine;
           const showEliminatedStamp = detailed && eliminated;
-          const status = mobileOpponent && showEliminatedStamp ? ''
+          const status = !desktop && showEliminatedStamp ? ''
             : payout && !detailed ? `+${payout}` : member?.online === false ? '已离线' : eliminated ? detailed ? '' : '已淘汰' : player.folded ? !detailed || mobileOpponent ? '已弃牌' : ''
             : actionLabel ?? (isTurn ? isMine ? desktop ? '' : '轮到你' : '思考中' : (detailed ? settled : showSettlement) && hand ? hand.value.label
               : player.allIn && (!settled || concealShowdownOutcome) ? '全下' : '');

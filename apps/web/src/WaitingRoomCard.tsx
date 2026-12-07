@@ -62,21 +62,19 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
             </div>
             <span className="waiting-member-state">{pokerBot && pokerControls ? '电脑玩家' : label}</span>
           </div>
-          {pokerControls && !member && <div className="waiting-bot-controls">
-            {pokerBot ? <>
+          {(pokerControls || boardControls) && <div className="waiting-bot-controls">
+            {pokerControls && !member && (pokerBot ? <>
               <select className="ui-input" value={pokerBot.level} aria-label={`座位 ${seat + 1} 难度`} disabled={pokerControls.disabled}
                 onChange={(event) => pokerControls.setBot(seat, event.target.value as PokerLevel)}>
                 {pokerLevels.map((level) => <option key={level} value={level}>{pokerDifficultyNames[level]}</option>)}
               </select>
               <button type="button" className="ui-button is-quiet" aria-label={`移除座位 ${seat + 1} 的电脑`} disabled={pokerControls.disabled} onClick={() => pokerControls.setBot(seat, null)}>移除</button>
-            </> : <button type="button" className="ui-button is-quiet" aria-label={`座位 ${seat + 1} 添加电脑`} disabled={pokerControls.disabled} onClick={() => pokerControls.setBot(seat, 'normal')}>添加电脑</button>}
-          </div>}
-          {boardControls && !member && (seat === 0 || seat === 1) && <div className="waiting-bot-controls">
-            <button type="button" className="ui-button is-quiet" disabled={boardControls.disabled}
+            </> : <button type="button" className="ui-button is-quiet" aria-label={`座位 ${seat + 1} 添加电脑`} disabled={pokerControls.disabled} onClick={() => pokerControls.setBot(seat, 'normal')}>添加电脑</button>)}
+            {boardControls && !member && (seat === 0 || seat === 1) && <button type="button" className="ui-button is-quiet" disabled={boardControls.disabled}
               aria-label={boardBot ? `移除座位 ${seat + 1} 的电脑` : `座位 ${seat + 1} 添加电脑`}
               onClick={() => boardControls.setBot(seat, !boardBot)}>
               {boardBot ? '移除' : '添加电脑'}
-            </button>
+            </button>}
           </div>}
         </div>;
       })}

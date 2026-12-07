@@ -163,7 +163,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 72px;
+  block-size: 72px;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -176,12 +176,38 @@
 .waiting-seat[data-state='bot'] { border-color: color-mix(in srgb, var(--waiting-ready) 30%, var(--line)); }
 .waiting-panel[data-poker] .waiting-seat { gap: 6px; padding-inline: 7px; }
 .waiting-panel[data-poker] .waiting-avatar { width: 32px; height: 32px; }
-.waiting-bot-controls { grid-column: 3; grid-row: 1; justify-self: end; display: flex; gap: 3px; }
-.waiting-bot-controls :is(.ui-input, .ui-button) { min-width: 0; min-height: 32px; padding: 3px 5px; font-size: 12px; white-space: nowrap; }
+.waiting-bot-controls {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  width: min(110px, 100%);
+  min-height: 30px;
+}
+.waiting-bot-controls > button { grid-column: 2; }
+.waiting-seat:has(.waiting-bot-controls) {
+  grid-template-columns: auto minmax(0, 1fr) min(110px, 58%);
+  row-gap: 2px;
+  padding-block: 3px;
+}
+.waiting-bot-controls :is(.ui-input, .ui-button) {
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  min-width: 0;
+  padding: 0 2px;
+  font-size: 11px;
+  white-space: nowrap;
+}
 .waiting-seat:not(:has(.waiting-bot-controls)) .waiting-seat-copy { grid-column: 2 / -1; }
 @container waiting-seat (width < 190px) {
   .waiting-seat .waiting-seat-copy { grid-column: 2 / -1; }
   .waiting-seat .waiting-bot-controls { grid-column: 1 / -1; grid-row: 2; }
+  .waiting-seat:has(.waiting-bot-controls) .waiting-avatar { width: 24px; height: 24px; font-size: 13px; }
+  .waiting-seat:has(.waiting-bot-controls) .waiting-seat-copy { gap: 1px; line-height: 1.15; }
+  .waiting-seat:has(.waiting-bot-controls) .waiting-member-state { line-height: 1.15; }
 }
 .waiting-advice-setting { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 .waiting-advice-setting input { accent-color: var(--primary); }
@@ -401,9 +427,6 @@
   }
   .waiting-panel[data-poker] .waiting-avatar { width: 24px; height: 24px; font-size: 13px; }
   .waiting-panel[data-poker] .waiting-avatar svg { width: 14px; height: 14px; }
-  .waiting-panel[data-poker] .waiting-seat[data-state='bot']:has(.waiting-bot-controls) .waiting-member-state { display: none; }
-  .waiting-panel[data-poker] .waiting-bot-controls :is(.ui-input, .ui-button) { min-height: 27px; height: 27px; padding-block: 0; }
-  .waiting-panel[data-poker] .waiting-bot-controls .ui-input { min-width: 57px; }
   .waiting-panel[data-poker] .waiting-name { font-size: 13px; }
 }
 @media (max-width: 580px) and (max-height: 850px) and (orientation: portrait) {
@@ -421,4 +444,9 @@
 }
 @media (max-width: 580px) and (max-height: 660px) and (orientation: portrait) {
   .waiting-panel[data-poker] .waiting-art { display: none; }
+}
+@media (max-height: 410px) and (orientation: landscape) {
+  .waiting-seat { block-size: 65px; }
+  .waiting-bot-controls { min-height: 26px; }
+  .waiting-bot-controls :is(.ui-input, .ui-button) { height: 26px; min-height: 26px; }
 }

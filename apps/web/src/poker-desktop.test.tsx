@@ -314,6 +314,9 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   expect(within(actions).getByRole('button', { name: '结算明细' })).toBeEnabled();
   expect(screen.queryByRole('group', { name: '下注操作' })).toBeNull();
   expect(screen.getByRole('slider', { name: '本次待投筹码' })).toBeDisabled();
+  const amount = screen.getByRole('textbox', { name: '加注至' });
+  expect(amount).toBeDisabled();
+  expect(amount).toHaveValue('');
   expect(screen.getByLabelText('底池筹码已结算')).toHaveTextContent('底池0');
 });
 
@@ -358,6 +361,7 @@ it('renders mobile chip flights and counts a refund in the same balance slot', (
   const { container, rerender } = render(display(frames[1]!));
   const hero = screen.getByRole('article', { name: '你的座位' });
   const slot = within(hero).getByRole('group', { name: '筹码 0' });
+  expect(within(hero).queryByText('已出局')).toBeNull();
   expect(container.querySelector('[data-mobile-table] [data-flight-kind="refund"][data-flight-seat="0"]')).toBeInTheDocument();
   rerender(display(frames[2]!));
   expect(within(hero).getByRole('group', { name: '筹码 980' })).toBe(slot);
@@ -402,6 +406,27 @@ it('shows the mobile opponent’s elimination status without the overlapping off
   const opponent = within(screen.getByRole('article', { name: '小林' }));
   expect(opponent.getByText('已出局')).toBeVisible();
   expect(opponent.queryByText('已离线')).toBeNull();
+});
+
+it('keeps earlier eliminations visible during later showdown and payout frames', () => {
+  const first = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .4 });
+  const shove = step(first, 0, { type: 'allIn' });
+  const settled = step(shove, 1, { type: 'call' });
+  const frames = pokerPresentationFrames(snap(shove, 2), snap(settled, 3))!;
+  const table = (frame: TableFrame) => {
+    const earlier = { ...snap(settled, 3).view.players[1]!, seat: 2 as const, folded: true, holeCards: null, holeCardCount: 0 };
+    const view = { ...frame.view, players: [...frame.view.players, earlier] };
+    return <TexasHoldemGame state={view} mySeat={0} active onAction={vi.fn()}
+      botSeats={[{ seat: 1 }, { seat: 2 }]} sequencePresentation={frame} />;
+  };
+  const showdown = frames.find((frame) => frame.stage === 'showdown')!;
+  const rendered = render(table(showdown));
+  const earlier = within(screen.getByRole('article', { name: '电脑 3' }));
+  expect(earlier.getByText('已出局')).toBeVisible();
+  expect(earlier.queryByText('已弃牌')).toBeNull();
+  expect(within(screen.getByRole('article', { name: '电脑 2' })).queryByText('已出局')).toBeNull();
+  rendered.rerender(table(frames.at(-1)!));
+  expect(earlier.getByText('已出局')).toBeVisible();
 });
 
 function handValue(category: PokerHandValue['category'], ...tiebreakers: number[]): PokerHandValue {
