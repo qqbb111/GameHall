@@ -157,7 +157,10 @@ h1, h2, h3, h4 { font-family: var(--font-heading); }
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 .ui-button.is-primary { border-color: var(--primary); color: var(--on-primary); background: var(--primary); }
-.ui-button.is-quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.ui-button.is-quiet {
+  border-color: transparent; background: transparent; color: var(--muted);
+  -webkit-tap-highlight-color: transparent;
+}
 .ui-button.is-danger { border-color: var(--danger); color: var(--on-danger); background: var(--danger); }
 @media (hover: hover) {
   .ui-button:hover:not(:disabled) { border-color: var(--primary); background: var(--surface-green); }

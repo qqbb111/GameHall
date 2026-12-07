@@ -48,15 +48,9 @@ body:has(.gomoku-room) { min-height: 0; }
 .gomoku-room .room-topbar-left { justify-content: start; gap: 16px; padding-inline: var(--zone-inset); }
 .gomoku-room .connection-badge { margin-inline-start: auto; }
 .gomoku-room .room-utilities { min-width: 0; padding-inline: var(--zone-inset); }
-.gomoku-room .room-utilities .room-leave { margin-inline-end: auto; padding-inline: 0 6px; border: 0; }
 .gomoku-room .invite-code { display: flex; align-items: center; gap: 8px; }
 .gomoku-room .room-topbar .invite-code { border-inline-start: 1px solid var(--line); padding-inline-start: 16px; }
 .gomoku-room .invite-code strong { color: var(--ink); font-size: .93rem; }
-.gomoku-room .invite-actions { gap: 0; }
-.gomoku-room .invite-actions button, .gomoku-room .room-leave {
-  border-color: transparent; background: transparent; color: var(--muted); box-shadow: none;
-}
-.gomoku-room .invite-actions button:hover, .gomoku-room .room-leave:hover { background: var(--surface-green); color: var(--ink); }
 .gomoku-room .room-layout {
   position: relative; width: 100%; height: 100%; margin: 0; padding: 0; gap: 0;
   min-height: 0; align-items: stretch;
@@ -299,8 +293,6 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-room .room-brand-button strong { font-size: 24px; }
   .gomoku-room .room-utilities { justify-content: flex-end; gap: 6px; padding-inline: 0 var(--rail-pad); }
   .gomoku-room .room-utilities .connection-badge { margin: 0 auto 0 0; white-space: nowrap; }
-  .gomoku-room .room-utilities .room-leave { margin: 0; padding-inline: 12px 0; border-inline-start: 1px solid var(--line); border-radius: 0; font-size: 14px; }
-  .gomoku-room .room-utilities .ui-button { min-width: 32px; }
   .gomoku-room .room-main { padding: 14px clamp(24px, 3vw, 58px) 30px;
     background: radial-gradient(ellipse at 52% 45%, var(--table-light), transparent 73%),
       repeating-linear-gradient(0deg,var(--table-thread) 0 1px, transparent 1px 3px),

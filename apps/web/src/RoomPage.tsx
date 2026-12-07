@@ -551,10 +551,10 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     <div className="invite-code" aria-label={`房间邀请码 ${room.code}`}>
       <small>房间邀请码</small><strong>{room.code}</strong>
       <div className="invite-actions" aria-live="polite">
-        <button className={`ui-button copy-button is-icon ${copiedTarget === 'link' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('link')} title="复制邀请链接" aria-label="复制邀请链接">
+        <button className="ui-button is-quiet copy-button" type="button" onClick={() => void copyInvite('link')} title="复制邀请链接" aria-label="复制邀请链接">
           {copiedTarget === 'link' ? <Check size={17} /> : <Link2 size={17} />}
         </button>
-        <button className={`ui-button copy-button is-icon ${copiedTarget === 'code' ? 'is-copied' : ''}`} type="button" onClick={() => void copyInvite('code')} title="复制六位房间码" aria-label="复制六位房间码">
+        <button className="ui-button is-quiet copy-button" type="button" onClick={() => void copyInvite('code')} title="复制六位房间码" aria-label="复制六位房间码">
           {copiedTarget === 'code' ? <Check size={15} /> : <Clipboard size={15} />}
         </button>
         <span className="sr-only">{copiedTarget === 'code' ? '房间码已复制' : copiedTarget === 'link' ? '链接已复制' : ''}</span>
@@ -607,7 +607,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
       <Flag size={18} /><span>认输</span>
     </button>
   );
-  const leave = <button className="ui-button room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间" title="离开房间">
+  const leave = <button className="ui-button is-quiet room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间" title="离开房间">
     <DoorOpen size={18} aria-hidden="true" /><span>离开房间</span>
   </button>;
   const connectionBadge = <div className={`connection-badge is-${client.connection}`} aria-live="polite">
@@ -673,7 +673,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             <button type="button" className="ui-button is-quiet room-reconnect" aria-label="重新连接" title="重新连接" onClick={reconnectRoom}>
               <RotateCcw size={16} aria-hidden="true" />
             </button>}
-          <button ref={chatButton} className={compactChat ? 'room-compact-chat-toggle' : 'ui-button is-quiet room-chat-toggle'} type="button"
+          <button ref={chatButton} className={`ui-button is-quiet ${compactChat ? 'room-compact-chat-toggle' : 'room-chat-toggle'}`} type="button"
             aria-label={chatLabel} title={chatCloseHint ?? chatLabel} aria-controls="room-chat" aria-expanded={messagesVisible}
             aria-disabled={Boolean(chatCloseHint) || undefined}
             aria-description={chatCloseHint ?? (!messagesVisible && chatUnread ? '有未读消息' : undefined)} onClick={toggleChat}>

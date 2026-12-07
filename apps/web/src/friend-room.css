@@ -49,15 +49,9 @@
 .room-shell.friend-room .room-topbar-left { justify-content: start; gap: 16px; padding-inline: var(--zone-inset); }
 .room-shell.friend-room .connection-badge { margin-inline-start: auto; }
 .room-shell.friend-room .room-utilities { min-width: 0; padding-inline: var(--zone-inset); }
-.room-shell.friend-room .room-utilities .room-leave { margin-inline-end: auto; padding-inline: 0 6px; border: 0; }
 .room-shell.friend-room .invite-code { display: flex; align-items: center; gap: 8px; }
 .room-shell.friend-room .room-topbar .invite-code { border-inline-start: 1px solid var(--line); padding-inline-start: 16px; }
 .room-shell.friend-room .invite-code strong { color: var(--ink); font-size: .93rem; }
-.room-shell.friend-room .invite-actions { gap: 0; }
-.room-shell.friend-room .invite-actions button, .room-shell.friend-room .room-leave {
-  border-color: transparent; background: transparent; color: var(--muted); box-shadow: none;
-}
-.room-shell.friend-room .invite-actions button:hover, .room-shell.friend-room .room-leave:hover { background: var(--surface-green); color: var(--ink); }
 
 .room-shell.friend-room {
   --room-top-height: 66px;
@@ -106,11 +100,18 @@
   font: 650 24px/1 var(--font-heading);
 }
 .room-shell.friend-room > .friend-room-topbar .room-leave {
-  margin: 0;
-  padding-inline: 12px 0;
-  border-inline-start: 1px solid var(--line);
-  border-radius: 0;
-  font-size: 14px;
+  position: relative;
+  flex: none;
+  padding-inline: 10px;
+}
+.room-shell.friend-room > .friend-room-topbar .room-leave::before {
+  content: '';
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: -4px;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
 }
 .room-shell.friend-room > .friend-room-topbar .connection-badge {
   margin: 0;

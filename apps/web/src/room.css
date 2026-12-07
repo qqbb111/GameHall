@@ -21,6 +21,10 @@
 .room-top-action small { font-size: .76rem; font-variant-numeric: tabular-nums; }
 .room-top-action.is-ready { border-color: var(--line-selected); background: var(--surface-green); }
 .room-top-action.is-resign { color: var(--danger); }
+@media (hover: hover) {
+  .room-other-game .room-top-action.is-resign:hover:not(:disabled) { color: var(--danger); background: var(--danger-soft); }
+}
+.room-other-game .room-top-action.is-resign:active:not(:disabled) { color: var(--danger); background: var(--danger-soft); }
 .room-result-wait { white-space: nowrap; color: var(--muted); font-size: .78rem; }
 .connection-badge { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
 .connection-badge.is-online svg { color: var(--primary); }
@@ -50,10 +54,8 @@
 }
 .invite-code small { grid-column: 1; color: var(--muted); font-size: .72rem; }
 .invite-code strong { grid-column: 1; color: var(--accent); font: 700 1.14rem var(--font-mono); letter-spacing: .08em; }
-.invite-actions { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; gap: var(--space-1); }
-.copy-button { white-space: nowrap; }
-.invite-actions .is-icon { width: 44px; padding-inline: 0; }
-.invite-actions .is-copied { border-color: var(--primary); color: var(--primary); background: var(--surface-green); }
+.invite-actions { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; }
+.copy-button { width: 44px; padding-inline: 0; }
 
 .pause-banner {
   display: flex;
