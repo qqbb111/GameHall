@@ -111,6 +111,7 @@
 .sidebar-title { padding-block: 13px; font-weight: 700; font-size: .88rem; }
 .sidebar-title small { float: right; color: var(--muted); font-weight: 500; font-size: .7rem; }
 .message-list { display: grid; align-content: start; gap: var(--space-2); block-size: clamp(78px, 24dvh, 220px); padding: 3px 3px 3px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+:where(:root:not([data-pointer-input])) .message-list:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .message-empty { margin: 4px 0; color: var(--muted); font-size: .8rem; }
 .room-message { display: grid; justify-items: start; gap: 3px; min-width: 0; }
 .room-message.is-mine { justify-items: end; }
@@ -125,7 +126,7 @@
 .message-composer > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .message-composer > small { text-align: right; font-variant-numeric: tabular-nums; }
 .message-composer .ui-input { width: 100%; font-size: .85rem; }
-.message-composer .ui-input:focus { outline: none; border-color: var(--muted); }
+.message-composer .ui-input:focus { border-color: var(--muted); }
 .message-composer button { padding-inline: 10px; }
 
 .game-stage { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }

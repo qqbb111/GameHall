@@ -44,7 +44,6 @@
 .poker-room-brand, .poker-room-utilities { display: flex; align-items: center; min-width: 0; }
 .poker-room-brand { gap: 10px; }
 .poker-room-brand h1 { margin: 0; color: var(--ink); font: 750 20px/1.25 var(--poker-serif); white-space: nowrap; }
-.poker-room-brand h1:focus { outline: none; }
 .poker-room-mark {
   display: grid; flex: none; place-items: center; width: 29px; height: 29px; border: 1px solid var(--poker-line);
   border-radius: 5px; color: var(--poker-accent); background: var(--poker-paper); font: 24px/1 Georgia, serif;
@@ -322,8 +321,9 @@
   .poker-text-button:hover:not(:disabled) { background: color-mix(in srgb, var(--poker-accent) 12%, transparent); }
 }
 .poker-room button, .texas-holdem-surface button { user-select: none; touch-action: manipulation; }
-.poker-room button:focus:not(:focus-visible), .texas-holdem-surface button:focus:not(:focus-visible) { outline: none; }
-.poker-room button:focus-visible, .texas-holdem-surface button:focus-visible { outline: none; box-shadow: inset 0 -2px var(--poker-accent); }
+:where(:root:not([data-pointer-input])) :is(.poker-room, .texas-holdem-surface) button:focus-visible {
+  box-shadow: inset 0 -2px var(--poker-accent);
+}
 .poker-ready-hand, .poker-action-tools .room-top-action { min-height: 36px; gap: 3px; padding: 0 6px; font: 700 12px/1.2 var(--poker-serif); white-space: nowrap; }
 .poker-ready-hand { width: 111px; }
 .poker-action-tools .room-top-action svg { display: none; }

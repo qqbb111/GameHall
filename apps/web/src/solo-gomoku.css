@@ -7,7 +7,6 @@
 .practice-table-brand, .practice-table-header nav, .practice-table-header button { display: flex; align-items: center; }
 .practice-table-brand { gap: 12px; white-space: nowrap; }
 .practice-table-brand h1 { margin: 0; font: 650 clamp(21px, 2vw, 28px)/1.1 var(--font-heading); letter-spacing: .055em; }
-.practice-table-brand h1:focus, .practice-turn:focus, .solo-gomoku .gomoku-verdict:focus { outline: none; }
 .practice-kind { padding-inline-start: 12px; border-inline-start: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 .practice-table-header button { justify-content: center; min-width: 44px; min-height: 44px; gap: 6px; white-space: nowrap; }
 .practice-table-header svg { width: 17px; height: 17px; }
@@ -85,7 +84,9 @@
 .practice-preferences label { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; cursor: pointer; user-select: none; }
 .practice-preferences label:hover { background: var(--hover-wash); }
 .practice-preferences input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.practice-preferences label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+:where(:root:not([data-pointer-input])) .practice-preferences label:has(input:focus-visible) {
+  background: var(--surface-green);
+}
 .practice-color-pair { padding-block: 8px 14px; }
 .practice-color-pair label { padding: 4px; }
 .practice-stone-sample {

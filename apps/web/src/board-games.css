@@ -3,8 +3,7 @@
 .four-columns,.four-board { width: min(100%, clamp(300px, calc(100dvh - 220px - var(--room-board-reserve, 0px)), 550px)); margin-inline: auto; display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: clamp(3px,1vw,8px); }
 .four-columns { margin-top: 4px; margin-bottom: 8px; }
 .four-columns button { min-width: 0; min-height: 44px; padding: 9px 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-soft); color: var(--ink); font-weight: 800; cursor: pointer; transition: background var(--motion-fast); }
-.four-columns button:not(:disabled):focus-visible { background: var(--surface-green); outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (hover: hover) { .four-columns button:not(:disabled):hover { background: var(--surface-green); outline: 2px solid var(--accent); outline-offset: 2px; } }
+@media (hover: hover) { .four-columns button:not(:disabled):hover:not(.is-hint) { background: var(--surface-green); } }
 .four-columns button:disabled { opacity: .48; cursor: default; }
 .four-columns button span { display: inline-block; margin-left: 3px; }
 .four-board { padding: clamp(6px,1.5vw,13px); border: 3px solid #d8ba75; border-radius: var(--radius-panel); background: linear-gradient(145deg,#39756f,#194e4c); box-shadow: inset 0 4px 14px #072e2f,0 4px 8px #061f2240; }
@@ -26,8 +25,9 @@
 .reversi-board { display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:min(100%,clamp(280px,calc(100dvh - 245px - var(--room-board-reserve, 0px)),540px));aspect-ratio:1;margin:8px auto;padding:7px;border:7px solid #b78e55;border-radius:var(--radius-panel);background:#173f39;box-shadow:0 4px 8px #041a1a40; }
 .reversi-cell { position:relative;display:grid;place-items:center;min-width:0;min-height:0;padding:0;border:1px solid #b4c4a33b;background:#367665;cursor:default; }
 .reversi-cell:nth-child(16n + 1),.reversi-cell:nth-child(16n + 3),.reversi-cell:nth-child(16n + 5),.reversi-cell:nth-child(16n + 7),.reversi-cell:nth-child(16n + 10),.reversi-cell:nth-child(16n + 12),.reversi-cell:nth-child(16n + 14),.reversi-cell:nth-child(16n + 16) { background:#34705f; }
-.reversi-cell.is-legal { cursor:pointer; }.reversi-cell.is-legal:focus-visible { background:#4a9479;outline:2px solid #f2d290;outline-offset:-3px;z-index:1; }
-@media (hover: hover) { .reversi-cell.is-legal:hover { background:#4a9479;outline:2px solid #f2d290;outline-offset:-3px;z-index:1; } }
+.reversi-cell.is-legal { cursor:pointer; }
+@media (hover: hover) { .reversi-cell.is-legal:hover { background:#4a9479; } }
+:where(:root:not([data-pointer-input])) .reversi-cell:focus-visible { background:#66ad92; }
 .reversi-cell i:not(.legal-hint) { width:78%;height:78%;border-radius:50%;box-shadow:inset -4px -6px 7px #0005,inset 3px 3px 6px #fff4,0 3px 4px #001b1b99; }
 .reversi-cell i.black { background:radial-gradient(circle at 34% 27%,#6b7471,#101c1c 62%); }.reversi-cell i.white { background:radial-gradient(circle at 34% 27%,#fff,#d5d9cb 66%); }
 .reversi-cell i.legal-hint { width:22%;height:22%;border-radius:50%;background:#e9d39c;box-shadow:0 0 0 4px #f6e9bb30; }
@@ -44,8 +44,8 @@
 .dots-edge.vertical::before { left:-14px;right:-14px;clip-path:polygon(50% 0,100% 22px,100% calc(100% - 22px),50% 100%,0 calc(100% - 22px),0 22px); }
 .dots-edge i { display:block;border-radius:99px;background:#d7c89e32;transition:background .16s ease,transform .16s ease; }
 .dots-edge.horizontal i { width:100%;height:8px; }.dots-edge.vertical i { width:8px;height:100%; }
-.dots-edge.is-open:focus-visible { outline:2px solid #f3d38a;outline-offset:2px;border-radius:4px; }.dots-edge.is-open:focus-visible i { background:#ffe0a5; }
-@media (hover: hover) { .dots-edge.is-open:hover { outline:2px solid #f3d38a;outline-offset:2px;border-radius:4px; } .dots-edge.is-open:hover i { background:#ffe0a5; } }
+@media (hover: hover) { .dots-edge.is-open:hover i { background:#ffe0a5; } }
+:where(:root:not([data-pointer-input])) .dots-edge:focus-visible i { background:#fff6db; filter:drop-shadow(0 0 3px #ffe0a5); }
 .dots-edge.mine i { background:#f4c376; }.dots-edge.theirs i { background:#e88778; }.dots-edge:disabled { cursor:default; }
 .dots-edge.is-hint i { background:#fff6b9;box-shadow:0 0 0 3px #ffe28a77,0 0 18px 5px #f2cb5ca8;animation:dots-hint-pulse 1.5s ease-in-out infinite; }
 @keyframes dots-hint-pulse { 50% { filter:brightness(1.3); } }

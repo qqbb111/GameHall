@@ -506,7 +506,6 @@
   white-space: nowrap;
 }
 .poker-payout-groups > button[aria-pressed='true'] { background: #eed29b; color: #2c2e20; border-color: #f0cf8c; }
-.poker-payout-groups > button:focus-visible { outline-offset: -2px; }
 
 .poker-payout-stepper {
   display: grid;

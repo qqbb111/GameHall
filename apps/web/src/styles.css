@@ -98,7 +98,15 @@ body {
 button, input, select, textarea { font: inherit; }
 button, summary { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .58; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:where(:focus) { outline: none; }
+:where(:root:not([data-pointer-input])) :where(
+  button:not([role='gridcell'], .card-entry, .dots-edge, .wall-slot),
+  a[href], summary, select, textarea, input:not([type='radio'], [type='checkbox'])
+):focus-visible { box-shadow: inset 0 -2px currentColor; }
+:where(:root:not([data-pointer-input])) label:has(:where(input:is([type='radio'], [type='checkbox'])):focus-visible) {
+  text-decoration: underline 2px;
+  text-underline-offset: .23em;
+}
 @media (max-width: 700px), (any-pointer: coarse) {
   :where(button, summary, nav a, .brand, label, [role='tab'],
     :is(.site-shell, .room-shell, .practice-shell, .gomoku-room, .ui-dialog) :is(h1, h2, h3, h4),
@@ -110,13 +118,6 @@ button:disabled { cursor: not-allowed; opacity: .58; }
   :where(input:not([type='radio']):not([type='checkbox']), textarea, [contenteditable='true'],
     .invite-code strong, .room-message p, .game-guide-content p) {
     -webkit-user-select: text; user-select: text;
-  }
-  :root[data-pointer-input] :is(button, a, summary, input, textarea, select, dialog, [tabindex], [role='dialog'], [role='alertdialog']):focus,
-  :root[data-pointer-input] :is(.practice-preferences label):focus-within {
-    outline: none;
-  }
-  :root:not([data-pointer-input]) .ui-button.is-quiet:focus-visible {
-    outline: none; box-shadow: inset 0 -2px var(--accent);
   }
 }
 h1, h2, h3, h4 { font-family: var(--font-heading); }

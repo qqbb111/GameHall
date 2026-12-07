@@ -19,6 +19,7 @@
 .sokoban-player::before { content: ''; position: absolute; top: 18%; left: 19%; width: 61%; height: 12%; border-radius: 50%; background: #a57942; }
 .sokoban-player::after { content: ''; position: absolute; top: -6px; left: 50%; width: 10px; height: 8px; background: #f6c665; clip-path: polygon(50% 0,0 100%,100% 100%); transform: translateX(-50%); }
 .sokoban-piece[data-facing='R'] .sokoban-player { transform: rotate(90deg); }.sokoban-piece[data-facing='D'] .sokoban-player { transform: rotate(180deg); }.sokoban-piece[data-facing='L'] .sokoban-player { transform: rotate(270deg); }
+:where(:root:not([data-pointer-input])) .sokoban-board:focus-visible .sokoban-player { filter: drop-shadow(0 0 5px #fff1a0); }
 
 .sokoban-control-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .sokoban-pad { display: none; flex: none; grid-template: repeat(2, 44px) / repeat(3, 44px); gap: 4px; }
@@ -41,5 +42,5 @@
   .sokoban-pieces { inset: 3px; }
 }
 @media (prefers-reduced-motion: reduce) { .sokoban-piece { transition: none; will-change: auto; } }
-.sokoban-practice .practice-header h1, #sokoban-level-title { outline: none; user-select: none; }
+.sokoban-practice .practice-header h1, #sokoban-level-title { user-select: none; }
 .sokoban-practice button { user-select: none; }

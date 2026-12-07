@@ -136,7 +136,7 @@
   box-shadow: var(--lobby-shadow);
   transition: border-color var(--motion-fast) ease;
 }
-.lobby-card:has(.card-entry:hover:not(:disabled)), .lobby-card:focus-within { border-color: var(--line-strong); }
+.lobby-card:has(.card-entry:hover:not(:disabled)) { border-color: var(--line-strong); }
 .game-artwork { display: grid; min-width: 0; place-items: center; }
 .game-artwork img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .lobby-card .game-artwork {
@@ -218,7 +218,10 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.card-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(:root:not([data-pointer-input])) .card-entry:focus-visible ~ .card-body .card-title h2 {
+  text-decoration: underline 2px;
+  text-underline-offset: .24em;
+}
 .card-entry[aria-disabled='true'] { cursor: progress; }
 .card-entry:disabled { cursor: default; }
 .card-entry-status {

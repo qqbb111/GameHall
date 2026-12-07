@@ -41,6 +41,9 @@
 .splendor-surface .splendor-deck { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; background: var(--surface-green); border: 1px solid #b6c4b4; }
 .splendor-deck strong { color: var(--accent); font-size: 13px; }.splendor-deck small { font-size: 11px; }
 .splendor-surface .splendor-card { min-width: 0; display: flex; flex-direction: column; text-align: left; position: relative; overflow: hidden; border-color: var(--line); background: var(--surface); padding: 10px; box-shadow: var(--shadow-paper); transition: border-color var(--motion-fast), background var(--motion-fast); }
+:where(:root:not([data-pointer-input])) .splendor-surface .splendor-card:focus-visible {
+  box-shadow: var(--shadow-paper), inset 0 -2px currentColor;
+}
 .splendor-market-cards .splendor-card { justify-content: space-between; min-height: 64px; padding: 5px; }
 .splendor-market-cards .splendor-card-top { line-height: 1.2; }
 .splendor-market-cards :is(.splendor-card-scene, .splendor-card-label) { display: none; }
@@ -92,7 +95,10 @@
 .splendor-count-inputs label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
 .splendor-count-inputs input, .splendor-count-inputs select { width: 100%; min-height: 44px; }
 .splendor-count-inputs input { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 8px; }
-.splendor-surface :is(select,summary,section):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+:where(:root:not([data-pointer-input])) .splendor-surface :is(section:focus-visible > h3, section:focus-visible > .splendor-tool-heading h3) {
+  text-decoration: underline 2px;
+  text-underline-offset: .24em;
+}
 .splendor-surface .splendor-round { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-size: 11px; white-space: nowrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .splendor-surface .splendor-round.is-final { color: var(--warning); background: var(--warning-soft); border-color: var(--warning-line); }
 .splendor-standings { position: fixed; inset: 0; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: var(--space-4); overflow: auto; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-dialog); }
