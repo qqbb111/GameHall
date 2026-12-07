@@ -155,6 +155,9 @@ function storedPokerRestart(room: RoomRow): PokerRestartView | null {
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WAITING_TTL_MS = 2 * 60 * 60_000;
 const FINISHED_TTL_MS = 30 * 60_000;
+const FINISHED_POKER_RESTART_VOTE = `(r.game_id='texas-holdem' AND r.status='finished'
+  AND json_extract(r.poker_restart_json, '$.round') IS r.round_no
+  AND json_type(r.poker_restart_json, '$.proposal') IS 'object')`;
 const DISCONNECT_GRACE_MS = 60_000;
 const RESTART_GRACE_MS = 10 * 60_000;
 const REVEAL_MS = 4_000;
@@ -429,8 +432,8 @@ export class RoomService {
     const row = this.database.raw.prepare(`
       SELECT r.code
       FROM rooms r JOIN room_members m ON m.room_id=r.id
-      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused') OR r.cleanup_at_ms>?)
-      ORDER BY CASE WHEN r.status IN ('waiting', 'active', 'paused') OR json_type(r.poker_restart_json, '$.proposal')='object' THEN 0 ELSE 1 END,
+      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused') OR r.cleanup_at_ms>? OR ${FINISHED_POKER_RESTART_VOTE})
+      ORDER BY CASE WHEN r.status IN ('waiting', 'active', 'paused') OR ${FINISHED_POKER_RESTART_VOTE} THEN 0 ELSE 1 END,
         r.last_activity_ms DESC, r.id DESC LIMIT 1
     `).get(sessionId, nowMs) as { code: string } | undefined;
     return row?.code ?? null;
@@ -443,7 +446,7 @@ export class RoomService {
     const nowMs = Date.now();
     const memberships = this.database.raw.prepare(`
       SELECT r.id FROM rooms r JOIN room_members m ON m.room_id=r.id
-      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused') OR r.cleanup_at_ms>?)
+      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused') OR r.cleanup_at_ms>? OR ${FINISHED_POKER_RESTART_VOTE})
     `).all(sessionId, nowMs) as Array<{ id: string }>;
     // Resolve an expired grace period while the session is still considered
     // offline. Adding this socket first would let a late reconnect bypass the
@@ -459,8 +462,8 @@ export class RoomService {
 
     const selected = this.database.raw.prepare(`
       SELECT r.id FROM rooms r JOIN room_members m ON m.room_id=r.id
-      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused') OR r.cleanup_at_ms>?)
-      ORDER BY CASE WHEN r.status IN ('waiting', 'active', 'paused') OR json_type(r.poker_restart_json, '$.proposal')='object' THEN 0 ELSE 1 END,
+      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused') OR r.cleanup_at_ms>? OR ${FINISHED_POKER_RESTART_VOTE})
+      ORDER BY CASE WHEN r.status IN ('waiting', 'active', 'paused') OR ${FINISHED_POKER_RESTART_VOTE} THEN 0 ELSE 1 END,
         r.last_activity_ms DESC, r.id DESC LIMIT 1
     `).get(sessionId, nowMs) as { id: string } | undefined;
     if (!selected) return;
@@ -491,7 +494,7 @@ export class RoomService {
 
     const rooms = this.database.raw.prepare(`
       SELECT r.* FROM rooms r JOIN room_members m ON m.room_id=r.id
-      WHERE m.session_id=? AND (r.status IN ('active', 'paused') OR r.cleanup_at_ms>?)
+      WHERE m.session_id=? AND (r.status IN ('active', 'paused') OR r.cleanup_at_ms>? OR ${FINISHED_POKER_RESTART_VOTE})
     `).all(sessionId, nowMs) as RoomRow[];
     for (const room of rooms) {
       if (room.status === 'waiting' || room.status === 'finished') {
@@ -724,7 +727,7 @@ export class RoomService {
       const members = this.getMembers(room.id);
       const nowMs = Date.now();
       if ((room.status !== 'active' && room.status !== 'finished')
-        || (room.status === 'finished' && room.cleanup_at_ms <= nowMs)
+        || (room.status === 'finished' && room.cleanup_at_ms <= nowMs && !proposal)
         || !canRestartPoker(parseGameState(room), members)) {
         return fail('POKER_RESTART_UNAVAILABLE', '全部真人出局后才可提议重开');
       }
@@ -748,8 +751,9 @@ export class RoomService {
         if (members.every((item) => approvals.includes(item.seat))) return this.returnToWaiting(room);
         nextVote = { round, proposal: { id: proposal.id, approvals } };
       }
-      this.database.raw.prepare('UPDATE rooms SET poker_restart_json=?, version=version+1, last_activity_ms=? WHERE id=?')
-        .run(JSON.stringify(nextVote), nowMs, room.id);
+      const cleanupAt = room.status === 'finished' && !nextVote.proposal ? nowMs + FINISHED_TTL_MS : room.cleanup_at_ms;
+      this.database.raw.prepare('UPDATE rooms SET poker_restart_json=?, version=version+1, last_activity_ms=?, cleanup_at_ms=? WHERE id=?')
+        .run(JSON.stringify(nextVote), nowMs, cleanupAt, room.id);
       if (!nextVote.proposal) this.transferMultiplayerHost(room.id);
       return { ok: true, roomId: room.id, version: room.version + 1 };
     });
@@ -1323,7 +1327,9 @@ export class RoomService {
       this.emitSnapshots(room.id);
     }
 
-    const expiredRooms = this.database.raw.prepare("SELECT id FROM rooms WHERE status IN ('waiting', 'finished') AND cleanup_at_ms<=?").all(nowMs) as Array<{ id: string }>;
+    const expiredRooms = this.database.raw.prepare(`
+      SELECT id FROM rooms r WHERE r.status IN ('waiting', 'finished') AND r.cleanup_at_ms<=? AND NOT ${FINISHED_POKER_RESTART_VOTE}
+    `).all(nowMs) as Array<{ id: string }>;
     for (const room of expiredRooms) this.closeRoom(room.id, 'room_expired');
     this.database.raw.prepare(`
       DELETE FROM guest_sessions
@@ -1577,10 +1583,9 @@ export class RoomService {
     return this.database.raw.prepare(`
       SELECT r.id AS room_id, r.code FROM rooms r JOIN room_members m ON m.room_id=r.id
       WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused')
-        OR (r.status='finished' AND (r.game_id='splendor'
-          OR (r.cleanup_at_ms>? AND json_type(r.poker_restart_json, '$.proposal')='object'))))
+        OR (r.status='finished' AND r.game_id='splendor') OR ${FINISHED_POKER_RESTART_VOTE})
       LIMIT 1
-    `).get(sessionId, Date.now()) as { room_id: string; code: string } | undefined;
+    `).get(sessionId) as { room_id: string; code: string } | undefined;
   }
 
   private getRoom(roomId: string): RoomRow | undefined {

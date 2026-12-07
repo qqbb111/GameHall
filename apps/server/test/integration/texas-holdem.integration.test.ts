@@ -37,8 +37,8 @@ async function peer(running: RunningGameHallServer, cookie?: string) {
 }
 
 function read(running: RunningGameHallServer, roomId: string) {
-  const row = running.database.raw.prepare('SELECT version, round_no, state_json, state_schema_version, status, poker_restart_json FROM rooms WHERE id=?')
-    .get(roomId) as { version: number; round_no: number; state_json: string; state_schema_version: number; status: string; poker_restart_json: string | null };
+  const row = running.database.raw.prepare('SELECT version, round_no, state_json, state_schema_version, status, cleanup_at_ms, poker_restart_json FROM rooms WHERE id=?')
+    .get(roomId) as { version: number; round_no: number; state_json: string; state_schema_version: number; status: string; cleanup_at_ms: number; poker_restart_json: string | null };
   return { ...row, state: JSON.parse(row.state_json) as TexasHoldemState };
 }
 
@@ -535,7 +535,7 @@ describe('same-room Texas Hold’em restart vote', () => {
     }
   });
 
-  it('keeps the vote when computers finish and preserves a temporarily offline approver', async () => {
+  it('keeps an unfinished vote past normal finished-room cleanup and lets a reconnecting member approve', async () => {
     vi.spyOn(PokerEvaluator.prototype, 'evaluate').mockResolvedValue(undefined);
     const running = await server();
     const { host, players: [, guest], roomId, code } = await createRestartTable(running, 2);
@@ -547,16 +547,49 @@ describe('same-room Texas Hold’em restart vote', () => {
     expect(proposal.approvals).toEqual([0]);
     expect(await command(host, 'room:reopen', roomId, read(running, roomId).version))
       .toMatchObject({ ok: false, error: { code: 'POKER_RESTART_VOTE_REQUIRED' } });
+
+    const expiredAt = Date.now() - 1;
+    running.database.raw.prepare('UPDATE rooms SET cleanup_at_ms=? WHERE id=?').run(expiredAt, roomId);
+    running.roomService.sweep();
+    expect(read(running, roomId)).toMatchObject({ status: 'finished', cleanup_at_ms: expiredAt });
     expect(await createRoom(guest!, '好友', 'gomoku')).toMatchObject({ ok: false, error: { code: 'ALREADY_IN_ROOM' } });
     host.socket.disconnect();
     await waitFor(() => guest?.room?.members[0]?.online === false);
     expect(guest?.room).toMatchObject({ hostSeat: 0, pokerRestart: { proposal } });
-    expect(await vote(guest!, roomId, version, { action: 'approve', proposalId: proposal.id })).toMatchObject({ ok: true, code });
-    await waitFor(() => guest?.room?.status === 'waiting');
-    expect(guest?.room?.members).toMatchObject([{ seat: 0, ready: false, online: false }, { seat: 1, ready: false, online: true }]);
+    guest!.socket.disconnect();
+    const restoredGuest = await peer(running, guest!.cookie);
+    expect(restoredGuest.session.reconnectableRoomCode).toBe(code);
+    await waitFor(() => restoredGuest.room?.roomId === roomId);
+    expect(restoredGuest.room).toMatchObject({ status: 'finished', hostSeat: 0, pokerRestart: { proposal } });
+    expect(await vote(restoredGuest, roomId, version, { action: 'approve', proposalId: proposal.id })).toMatchObject({ ok: true, code });
+    await waitFor(() => restoredGuest.room?.status === 'waiting');
+    expect(restoredGuest.room?.members).toMatchObject([{ seat: 0, ready: false, online: false }, { seat: 1, ready: false, online: true }]);
     await reconnectPeer(host);
     await waitFor(() => host.room?.status === 'waiting' && host.room.members.every(({ online }) => online));
     expect(host.room?.code).toBe(code);
+  });
+
+  it.each(['reject', 'cancel'] as const)('restores finished-room cleanup and releases membership after %s', async (action) => {
+    vi.spyOn(PokerEvaluator.prototype, 'evaluate').mockResolvedValue(undefined);
+    const running = await server();
+    const { host, players: [, guest], roomId } = await createRestartTable(running, 2);
+    const { version, round } = seedComputerHand(running, roomId, true);
+    expect(await vote(host, roomId, version, { action: 'propose', round })).toMatchObject({ ok: true });
+    await waitFor(() => host.room?.status === 'finished');
+    const proposalId = host.room!.pokerRestart!.proposal!.id;
+    const expiredAt = Date.now() - 1;
+    running.database.raw.prepare('UPDATE rooms SET cleanup_at_ms=? WHERE id=?').run(expiredAt, roomId);
+
+    const voter = action === 'reject' ? guest! : host;
+    const before = Date.now();
+    expect(await vote(voter, roomId, version, { action, proposalId })).toMatchObject({ ok: true });
+    const finished = read(running, roomId);
+    expect(finished.cleanup_at_ms).toBeGreaterThanOrEqual(before + 30 * 60_000);
+    running.roomService.sweep();
+    expect(read(running, roomId).status).toBe('finished');
+    expect(await createRoom(voter, '新一局', 'gomoku')).toMatchObject({ ok: true });
+    running.roomService.sweep(finished.cleanup_at_ms + 1);
+    expect(running.database.raw.prepare('SELECT id FROM rooms WHERE id=?').get(roomId)).toBeUndefined();
   });
 
   it('clears a pending vote when the disconnect grace period ends', async () => {
