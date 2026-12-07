@@ -50,16 +50,9 @@
 }
 .poker-next-hand-action > span { justify-self: center; }
 .poker-next-hand-count {
-  justify-self: end;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: .28em;
-  width: 100%;
-  padding: 2px 4px;
-  border: 1px solid currentColor;
-  border-color: color-mix(in srgb, currentColor 40%, transparent);
-  border-radius: 4px;
   font: 700 .64em/1.15 var(--poker-number);
   white-space: nowrap;
 }
@@ -75,9 +68,6 @@
   padding: 2px;
 }
 [data-mobile-table] .poker-next-hand-action .poker-next-hand-count {
-  justify-self: center;
-  width: 4.4em;
-  padding: 0 3px;
   font-size: 9px;
 }
 @media (max-width: 975px) {
@@ -87,11 +77,6 @@
     justify-items: center;
     gap: 2px;
     padding-block: 2px;
-  }
-  [data-desktop-table] .poker-next-hand-action .poker-next-hand-count {
-    justify-self: center;
-    width: 4.4em;
-    padding-block: 0;
   }
 }
 @media (orientation: landscape) {
