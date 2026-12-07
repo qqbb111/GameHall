@@ -1,6 +1,6 @@
 # GameHall 分层验证与 Agent 协作
 
-本项目采用“单写入者、独立验证者”的串行协作方式。目标是在不降低交付门槛的前提下，减少开发过程中重复运行全量测试的时间和模型开销。
+本项目采用“单写入者、独立验证者”的串行协作方式，按改动范围和风险选择本地验证。
 
 每个逻辑完整改动使用独立 commit，并在同一 commit 中同步更新 `README.md` 里受影响的功能、接口、运行方式、验证命令或开发约定。
 
@@ -34,7 +34,7 @@
 | 改动范围 | 实现过程中 | commit 前 |
 | --- | --- | --- |
 | README 等纯 Markdown 文档 | 本地渲染，检查标题、表格、折叠区域和中英文间距 | 检查锚点、相对链接、代码块及 `<details>` 配对，并执行 `git diff --check` |
-| 文案、纯样式 | 相关页面测试或浏览器检查 | `pnpm --filter @gamehall/web build` |
+| 文案、纯样式 | 适用的页面测试和浏览器检查 | `pnpm --filter @gamehall/web build` |
 | Web 交互 | 对应 Vitest 文件 | `pnpm verify:web` |
 | game-core 规则 | 对应规则测试 | `pnpm verify:core` |
 | protocol 类型 | protocol 测试 | protocol lint/typecheck/test，并检查 server/web typecheck |
@@ -45,7 +45,7 @@
 
 公网链接的自动化冒烟用模拟的 `cloudflared` 验证地址发现、就绪检查、Origin 校验与停止清理。修改公网部署时，另用 `pnpm deploy:temp --skip-build` 检查实际 HTTPS 链接及好友房连接。
 
-一个 commit 只运行受影响范围的验证。一个交付批次全部完成后，再运行一次：
+每个 commit 运行受影响范围的验证。局部文案和样式以矩阵中的定向检查验收。改动范围较广、涉及核心规则、协议、服务端或数据库，或用户要求完整发布验证时，在交付批次全部完成后运行一次 `pnpm verify:full`。
 
 Web Vitest 以 `min(4, availableParallelism())` 限制并行 worker 数。若全量 Web 测试出现超时，先单跑失败文件，再用 `pnpm verify:web` 复核；不要降低断言或延长测试超时来掩盖资源竞争。
 验证首页主入口时，在所属游戏卡范围内查询可访问名称。分别检验本地入口、等待房请求、离线禁用和关闭后回焦。
@@ -69,7 +69,7 @@ CI 使用 Ubuntu/Windows 矩阵；两个系统固定 Node 24.15.0、pnpm 11.19.0
 4. 代码问题、测试问题或环境问题的判断；
 5. 最小复现方式。
 
-实现 Agent 修复并补充回归测试、创建新 commit 后，验证 Agent 先重跑失败项和受影响检查。只有这些检查稳定通过后，才重新运行 `pnpm verify:full`。
+实现 Agent 修复并补充回归测试、创建新 commit 后，验证 Agent 先重跑失败项和受影响检查。通过后复跑本次交付需要的门禁。
 
 ## 三次交付试运行记录
 
