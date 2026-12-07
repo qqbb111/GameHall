@@ -173,7 +173,6 @@
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-invite { padding: 6px; }
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-seat { gap: 4px; padding-block: 5px; min-height: 49px; }
   .waiting-panel[data-poker] .waiting-seat[data-state='empty']:has(.waiting-bot-controls) :is(.waiting-avatar, .waiting-member-state) { display: none; }
-  .waiting-panel[data-poker] .waiting-seat[data-state='empty'] .waiting-bot-controls { flex: 0 0 auto; }
   .waiting-panel[data-poker] .waiting-advice-setting { margin-block-start: 7px; }
 }
 .room-shell.friend-room .room-other-game {

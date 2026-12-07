@@ -27,7 +27,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
     : room.members.some(member => !member.online) ? '好友暂时离线，座位会保留。'
     : multiplayer ? '成员准备且在线后，由房主开局。' : '双方点击准备后立即开局。';
   return <section className="waiting-panel" aria-labelledby="waiting-title" data-multiplayer={multiplayer || undefined}
-    data-poker={poker || undefined} data-board-bots={boardBots || undefined}>
+    data-poker={poker || undefined}>
     <div className="waiting-art" aria-hidden="true">
       {room.gameId === 'gomoku' ? <>
         <span className="waiting-bowl" style={{ backgroundImage: `url(${bowls})` }} />
