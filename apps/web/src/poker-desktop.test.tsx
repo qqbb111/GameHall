@@ -305,9 +305,15 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
     onAction={vi.fn()} sequencePresentation={frame ?? { id: '3' }} />;
   const rendered = render(table(frames.at(-1)));
   expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '结算明细' })).toBeNull();
+  expect(within(screen.getByRole('group', { name: '下注操作' })).getByRole('button', { name: '弃牌' })).toBeDisabled();
   expect(screen.getByRole('region', { name: '当前派彩牌组' })).toHaveTextContent('其他玩家已弃牌');
   rendered.rerender(table());
-  expect(screen.getByRole('button', { name: '准备下一手' })).toBeEnabled();
+  const actions = screen.getByRole('group', { name: '结算操作' });
+  expect(within(actions).getByRole('button', { name: '准备下一手' })).toBeEnabled();
+  expect(within(actions).getByRole('button', { name: '结算明细' })).toBeEnabled();
+  expect(screen.queryByRole('group', { name: '下注操作' })).toBeNull();
+  expect(screen.getByRole('slider', { name: '本次待投筹码' })).toBeDisabled();
   expect(screen.getByLabelText('底池筹码已结算')).toHaveTextContent('底池0');
 });
 

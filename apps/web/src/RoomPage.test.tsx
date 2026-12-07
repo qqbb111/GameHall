@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { abortSplendorState, createSplendorState, splendorDefinition, createGomokuState, createGomokuRoomState, applyGomokuAction, type GomokuState, createQuoridorState, quoridorDefinition, createTwentyFourState, viewTwentyFourState, createConnectFourState, createReversiState, createDotsAndBoxesState, applyDotsAndBoxesAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
+import { abortSplendorState, createSplendorState, splendorDefinition, createGomokuState, createGomokuRoomState, applyGomokuAction, type GomokuState, createQuoridorState, quoridorDefinition, createTwentyFourState, viewTwentyFourState, createConnectFourState, createReversiState, createDotsAndBoxesState, applyDotsAndBoxesAction, applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
 import type { CommandAck, GameSnapshot, RoomSnapshot } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { RoomPage } from './RoomPage';
@@ -351,6 +351,34 @@ describe('RoomPage result copy', () => {
     expect(resultMessage('texas-holdem', { result: { type: 'completed', winner: 0, handsPlayed: 6, finalStacks: [] } }, 0)).toContain('6 手');
     expect(resultMessage('texas-holdem', { result: { type: 'completed', winner: 1, handsPlayed: 6, finalStacks: [] } }, 0)).toContain('最终冠军');
     expect(resultMessage('texas-holdem', { result: { type: 'aborted', reason: 'disconnect' } }, 0)).toContain('整局中止');
+  });
+
+  it('德州整局结束后在结算操作区显示明细和房主的返回等待区按钮', async () => {
+    const initial = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .4 });
+    const shove = applyTexasHoldemAction(initial, 0, { type: 'allIn' });
+    if (!shove.ok) throw new Error(shove.error.message);
+    const complete = applyTexasHoldemAction(shove.state, 1, { type: 'call' });
+    if (!complete.ok) throw new Error(complete.error.message);
+    expect(complete.state.phase).toBe('finished');
+    const client = playableClient('texas-holdem');
+    client.room = { ...client.room!, status: 'finished' };
+    client.game = { ...client.game!, status: 'finished', view: texasHoldemDefinition.viewFor(complete.state, 0, 0) };
+    client.reopenRoom = vi.fn().mockResolvedValue({ ok: true });
+    const rendered = render(<RoomPage client={client} />);
+    const actions = screen.getByRole('group', { name: '结算操作' });
+    const result = screen.getByText('你赢得了整局，共完成 1 手！', { selector: '[role="status"]' });
+    expect(actions).not.toContainElement(result);
+    expect(within(actions).getByRole('button', { name: '结算明细' })).toBeEnabled();
+    expect(within(actions).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(within(actions).getByRole('button', { name: '保留邀请码，返回等待区' }));
+    await waitFor(() => expect(client.reopenRoom).toHaveBeenCalledTimes(1));
+
+    client.room = { ...client.room, mySeat: 1 };
+    client.game = { ...client.game, mySeat: 1, view: texasHoldemDefinition.viewFor(complete.state, 1, 0) };
+    rendered.rerender(<RoomPage client={client} />);
+    expect(within(actions).getAllByRole('button')).toHaveLength(1);
+    expect(actions).not.toHaveTextContent('等待房主');
+    expect(screen.getByText('等待房主')).toBeVisible();
   });
 
   it('五子棋结果说明谁连成五子，和棋也保留独立结果', () => {

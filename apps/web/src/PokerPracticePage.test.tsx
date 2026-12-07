@@ -144,13 +144,16 @@ describe('poker practice', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
     }
     expect(within(screen.getByLabelText('德州扑克操作')).getByText('已出局')).toBeVisible();
-    expect(screen.getByRole('button', { name: '继续观战' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '再开一局' })).toBeEnabled();
+    const actions = within(screen.getByRole('group', { name: '结算操作' }));
+    expect(actions.getByRole('button', { name: '结算明细' })).toBeEnabled();
+    expect(actions.getByRole('button', { name: '继续观战' })).toBeEnabled();
+    expect(actions.getByRole('button', { name: '再开一局' })).toBeEnabled();
+    expect(actions.getAllByRole('button')).toHaveLength(3);
     expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(readPokerPractice()?.revision).toBe(4);
     expect(worker.requests).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '再开一局' }));
+    fireEvent.click(actions.getByRole('button', { name: '再开一局' }));
     expect(readPokerPractice()?.state.players[0]?.eliminated).toBe(false);
     expect(screen.queryByRole('button', { name: '继续观战' })).toBeNull();
   });
@@ -166,6 +169,7 @@ describe('poker practice', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
     expect(worker.requests).toHaveLength(0);
     expect(readPokerPractice()?.revision).toBe(6);
+    expect(screen.queryByRole('group', { name: '结算操作' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '继续观战' }));
     expect(worker.requests).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '暂停观战' }));
@@ -177,6 +181,19 @@ describe('poker practice', () => {
     worker.reply(worker.requests[1]!.id, { type: 'fold' });
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
     expect(readPokerPractice()?.revision).toBe(7);
+  });
+
+  it('offers settlement details and a new game when practice finishes', () => {
+    const start = createPokerPractice({ count: 1, difficulty: 'normal', advice: false }, () => .4);
+    const settled = step(step(start.state, 0, { type: 'allIn' }), 1, { type: 'call' });
+    expect(settled.phase).toBe('finished');
+    savePokerPractice({ ...start, revision: 3, state: settled });
+    render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const actions = within(screen.getByRole('group', { name: '结算操作' }));
+    expect(actions.getByRole('button', { name: '结算明细' })).toBeEnabled();
+    expect(actions.getByRole('button', { name: '再开一局' })).toBeEnabled();
+    expect(actions.getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /准备下一手|继续观战|暂停观战/ })).toBeNull();
   });
 
   it('recovers the previous hand if the settlement in the primary save is malformed', () => {

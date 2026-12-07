@@ -798,10 +798,11 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
                 sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
                 title={<h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1>}
                 handTools={pokerAdvice}
-                resultControls={result ? <>
+                resultStatus={result ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>
-                  <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>{resultAction}
-                </> : undefined} />}
+                  <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>
+                  {!isHost && resultAction}
+                </> : undefined} resultControls={isHost ? resultAction : undefined} />}
             </div>
           )}
         </section>

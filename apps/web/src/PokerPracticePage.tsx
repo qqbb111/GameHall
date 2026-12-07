@@ -109,12 +109,16 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       toCall={view.players[0]?.toCall ?? 0} onRetry={() => retryAdvice((attempt) => attempt + 1)} />}
     {storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
   </>;
-  const endedControls = !presentation.locked && (eliminated || finished) ? <div className="poker-practice-result-actions">
+  const settled = view.phase === 'hand-complete' || finished;
+  const endedActions = <>
     <button className="ui-button is-primary" type="button" onClick={() => start(match.config)}>再开一局</button>
-    {eliminated && !finished && <button className="poker-text-button" type="button" onClick={() => setObserving(!observing)}>
+    {eliminated && !finished && <button className={settled ? 'ui-button' : 'poker-text-button'} type="button" onClick={() => setObserving(!observing)}>
       {observing ? '暂停观战' : '继续观战'}
     </button>}
-  </div> : observing && !finished ? <button className="poker-text-button" type="button" onClick={() => setObserving(false)}>暂停观战</button> : undefined;
+  </>;
+  const endedControls = !presentation.locked && (eliminated || finished)
+    ? settled ? endedActions : <div className="poker-practice-result-actions">{endedActions}</div>
+    : observing && !finished ? <button className="poker-text-button" type="button" onClick={() => setObserving(false)}>暂停观战</button> : undefined;
   return <div className="room-shell friend-room poker-room poker-practice" data-compact={narrow || undefined} data-mobile={narrow || undefined} data-desktop-chat-closed="true">
     <header className="room-topbar friend-room-topbar">
       <div className="room-topbar-left">

@@ -426,26 +426,46 @@ describe('game components', () => {
     const folded = applyTexasHoldemAction(state, 0, { type: 'fold' });
     if (!folded.ok) throw new Error(folded.error.message);
     state = folded.state;
-    const view = texasHoldemDefinition.viewFor(state, 0, 0);
-    const { container } = render(<TexasHoldemGame state={view} mySeat={0} active members={[
+    const table = (active: boolean) => <TexasHoldemGame state={texasHoldemDefinition.viewFor(state, 0, 0)} mySeat={0} active={active} members={[
       { seat: 0, nickname: '北风', ready: true, rematchReady: false, online: true, disconnectedAtMs: null, disconnectDeadlineMs: null },
       { seat: 1, nickname: '南山', ready: true, rematchReady: false, online: true, disconnectedAtMs: null, disconnectDeadlineMs: null },
-    ]} onAction={onAction} />);
+    ]} onAction={onAction} />;
+    const { container, rerender } = render(table(true));
+    const actions = screen.getByRole('group', { name: '结算操作' });
     const details = screen.getByLabelText('第 1 手结算');
     expect(details).toHaveTextContent('南山 收下底池');
     expect(details).toHaveAttribute('popover', 'auto');
-    expect(screen.getByRole('button', { name: '结算明细' })).toHaveAttribute('popovertarget', details.id);
+    expect(within(actions).getByRole('button', { name: '结算明细' })).toHaveAttribute('popovertarget', details.id);
+    expect(within(actions).getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByRole('group', { name: '下注操作' })).toBeNull();
     expect(screen.getByText(/未摊牌的手牌继续保密/)).toBeInTheDocument();
     expect(container.querySelectorAll('.poker-community .poker-card')).toHaveLength(5);
     expect(container.querySelectorAll('.poker-table-layout [data-chip-value]')).toHaveLength(0);
     expect(screen.getByRole('button', { name: '添加 25 筹码' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '加注至' })).toBeDisabled();
     expect(screen.getByText('已派彩')).toBeInTheDocument();
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
-    const ready = screen.getByRole('button', { name: '准备下一手' });
+    const progress = within(screen.getByLabelText('德州扑克操作')).getByRole('status');
+    expect(progress).toHaveTextContent('已确认 0 / 2');
+    expect(actions).not.toContainElement(progress);
+    const ready = within(actions).getByRole('button', { name: '准备下一手' });
     expect(details).not.toContainElement(ready);
     expect(ready).toHaveAccessibleDescription('下一手确认 0/2');
+    rerender(table(false));
+    expect(ready).toBeDisabled();
     fireEvent.click(ready);
-    expect(onAction).toHaveBeenCalledWith({ type: 'readyNextHand' });
+    expect(onAction).not.toHaveBeenCalled();
+    rerender(table(true));
+    fireEvent.click(ready);
+    const confirmed = applyTexasHoldemAction(state, 0, { type: 'readyNextHand' });
+    if (!confirmed.ok) throw new Error(confirmed.error.message);
+    state = confirmed.state;
+    rerender(table(true));
+    expect(ready).toHaveAccessibleName('已确认');
+    expect(ready).toBeDisabled();
+    expect(progress).toHaveTextContent('已确认 1 / 2');
+    fireEvent.click(ready);
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'readyNextHand' });
   });
 
   it('德州扑克的新公共牌按发牌节奏逐张显现并暂时锁定操作', () => {

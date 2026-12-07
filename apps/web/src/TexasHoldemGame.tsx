@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { pokerSeatDistance, texasHoldemBlinds, type PokerCard, type TexasHoldemView } from '@gamehall/game-core';
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
@@ -296,11 +296,13 @@ function WagerChipMotion({ drag, flight, sliderTosses, table, onLanded, onSlider
   </div>, document.body);
 }
 
-function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table, stageLabel, onAction, onWager, settlementTools }: {
+function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table, stageLabel, onAction, onWager, settlementProgress, settlementActions, introTools }: {
   player: PokerPlayerView | undefined; pot: number; scope: string; canAct: boolean; desktop: boolean; fullControls: boolean; stageLabel: string;
   table: RefObject<HTMLDivElement | null>;
   onAction: ActionHandler; onWager: (action: GameActionCommand['action'], point: DOMRect | undefined) => void;
-  settlementTools?: ReactNode;
+  settlementProgress?: ReactNode;
+  settlementActions?: ReactNode;
+  introTools?: ReactNode;
 }) {
   const id = useId();
   const touchEditor = !desktop && fullControls;
@@ -439,6 +441,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
     } : undefined} />
   </span>;
   const selection = <span className="poker-wager-selected">{pile}<span>待投 <b>{(fullControls ? canWager : action) ? numberFormat.format(addition) : '—'}</b></span></span>;
+  const actionSummary = settlementActions ? settlementProgress : selection;
 
   return <div ref={actionsPanel} className="poker-actions" aria-label="德州扑克操作">
     <div className="poker-action-intro">
@@ -446,8 +449,8 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
         <span className="sr-only">{stageLabel}，</span>
         {canCall ? <>待跟注 <b>{numberFormat.format(toCall)}</b></> : '可过牌'}
       </> : stageLabel}</p>
-      {fullControls && selection}
-      <div className="poker-action-tools">{settlementTools}</div>
+      {fullControls && actionSummary}
+      <div className="poker-action-tools">{introTools}</div>
     </div>
     <div className="poker-wager-inline" role="group" aria-label={`${label}目标`}>
       <div ref={bankRow} className="poker-wager-chips" role="group" aria-label="面额筹码">
@@ -472,7 +475,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
           cancelPendingSliderToss();
           adjustDraft(committed + addition + 1);
         }}>+</button>
-      </div> : selection}
+      </div> : actionSummary}
       <label className="poker-wager-target" htmlFor={`${id}-amount`}>
         {kind === 'bet' ? '下注' : '加注至'}
         <input ref={wagerInput} id={`${id}-amount`} className="ui-input" type="text" inputMode="numeric" enterKeyHint={touchEditor ? 'done' : undefined}
@@ -491,7 +494,9 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
         <button type="button" className="ui-button is-quiet" disabled={!allowAllIn} onClick={() => choose(max)}>全下</button>
       </div>
     </div>
-    <div className="poker-decisions" role="group" aria-label="下注操作">
+    {settlementActions ? <div className="poker-decisions poker-settlement-actions" role="group" aria-label="结算操作">
+      {settlementActions}
+    </div> : <div className="poker-decisions" role="group" aria-label="下注操作">
       <button type="button" className="ui-button" disabled={!canAct || !actions.includes('fold')} onClick={() => void onAction({ type: 'fold' })}>弃牌</button>
       <button type="button" className="ui-button" disabled={!canAct || (!canCall && !actions.includes('check'))}
         onClick={() => void onAction({ type: canCall ? 'call' : 'check' })}>{canCall ? <>跟注 <b>{numberFormat.format(toCall)}</b></> : '过牌'}</button>
@@ -504,18 +509,18 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
         }}>
         {action ? <>{action.type === 'allIn' ? '确认全下' : kind === 'bet' ? '下注' : '加注至'} <b>{numberFormat.format(amount)}</b></> : label}
       </button>
-    </div>
+    </div>}
     {!reducedMotion && <WagerChipMotion drag={motion.drag} flight={motion.flight} sliderTosses={motion.sliderTosses} table={table}
       onSliderLanded={finishSliderToss}
       onLanded={id => setMotion(current => current.flight?.id === id ? { ...current, flight: null } : current)} />}
   </div>;
 }
 
-export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, availability, actionPending, actionStatus, resultControls, sequencePresentation, title, handTools }: {
+export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, availability, actionPending, actionStatus, resultStatus, resultControls, sequencePresentation, title, handTools }: {
   state: TexasHoldemView; snapshotVersion?: number; mySeat: number; active: boolean; members?: RoomMemberView[];
   botSeats?: readonly { seat: PokerSeatLabel['seat'] }[] | undefined;
   onAction: ActionHandler; onPresentationLockChange?: (locked: boolean) => void; availability?: OnlineGameAvailability;
-  actionPending?: boolean; actionStatus?: string | undefined; resultControls?: ReactNode;
+  actionPending?: boolean; actionStatus?: string | undefined; resultStatus?: ReactNode; resultControls?: ReactNode;
   sequencePresentation?: TablePresentation | undefined;
   title?: ReactNode; handTools?: ReactNode;
 }) {
@@ -732,13 +737,16 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
     if (!node || availability || reducedMotion || previousDealer === undefined) return;
     return movePokerDealer(node, previousDealer, state.dealerSeat, clockwiseOrder.split(',').map(Number));
   }, [availability, clockwiseOrder, layout, previousDealer, reducedMotion, state.dealerSeat, state.handNumber]);
-  const settlementTools = showSettlement || resultControls ? <>
-    {showSettlement && <button type="button" className="poker-text-button poker-settlement-toggle" aria-label="结算明细"
-      aria-haspopup="dialog" popoverTarget={settlementId}><ClipboardList size={16} aria-hidden="true" /><span>结算明细</span></button>}
-    {showSettlement && state.phase === 'hand-complete' && !me?.eliminated && <button type="button" className="ui-button is-primary poker-ready-hand"
-      aria-label={me?.readyForNextHand ? '已确认' : '准备下一手'} aria-description={`下一手确认 ${readyCount}/${liveCount}`}
-      disabled={!active || !me?.availableActions.includes('readyNextHand')} onClick={() => void onAction({ type: 'readyNextHand' })}>
-      {me?.readyForNextHand ? '已确认' : '准备下一手'} <small>{readyCount}/{liveCount}</small>
+  const canShowReadyControl = showSettlement && state.phase === 'hand-complete' && me !== undefined && !me.eliminated;
+  const settlementProgress = canShowReadyControl ? <span className="poker-wager-selected poker-settlement-progress" role="status">
+    <span>已确认 <b>{readyCount} / {liveCount}</b></span>
+  </span> : undefined;
+  const settlementActions = showSettlement || (settled && !presentationLocked && resultControls) ? <>
+    {showSettlement && <button type="button" className="ui-button" aria-haspopup="dialog" popoverTarget={settlementId}>结算明细</button>}
+    {canShowReadyControl && <button type="button" className="ui-button is-primary"
+      aria-description={`下一手确认 ${readyCount}/${liveCount}`}
+      disabled={!active || !me.availableActions.includes('readyNextHand')} onClick={() => void onAction({ type: 'readyNextHand' })}>
+      {me.readyForNextHand ? '已确认' : '准备下一手'}
     </button>}
     {resultControls}
   </> : undefined;
@@ -910,7 +918,8 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
         onAction={onAction} onWager={(action, point) => {
           setWagerOrigin(point ? { point, layout, seat: mySeat, revision: snapshotVersion + 1 } : undefined);
           void onAction(action);
-        }} settlementTools={settlementTools} />
+        }} settlementProgress={settlementProgress} settlementActions={settlementActions}
+        introTools={resultStatus ?? (settlementActions ? undefined : resultControls)} />
     </section>
   );
 }
