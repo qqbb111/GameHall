@@ -17,6 +17,7 @@ import './solo-gomoku.css';
 import './motion.css';
 import './poker-desktop.css';
 import './poker-mobile.css';
+import './poker-mobile-seats.css';
 
 const root = document.getElementById('root');
 

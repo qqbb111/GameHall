@@ -4,7 +4,7 @@ import { applyTexasHoldemAction, createPokerDeck, createTexasHoldemState, texasH
 import { PokerSeatBalance } from './PokerSeatBalance';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pathAroundCardSlots } from './poker-chip-path';
-import { pokerDesktopQuery, pokerPortraitQuery, pokerPresentationFrames, type PokerSnapshot, type TableFrame } from './poker-presentation';
+import { pokerDesktopQuery, pokerPortraitQuery, pokerPresentationFrames, pokerSeatActions, type PokerSnapshot, type TableFrame } from './poker-presentation';
 import { explainPokerWin, tablePayouts } from './poker-chip-presentation';
 import { usePokerPresentation } from './usePokerPresentation';
 
@@ -368,6 +368,42 @@ it('renders mobile chip flights and counts a refund in the same balance slot', (
   expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
 });
 
+it('keeps the mobile opponent’s dealer, cards, action and wager amount in separate elements', () => {
+  const first = createTexasHoldemState({ seats: [0, 7], dealerSeat: 7, rng: () => .2 });
+  const raised = step(first, 7, { type: 'raise', amount: 193 });
+  const folded = step(step(raised, 0, { type: 'raise', amount: 400 }), 7, { type: 'fold' });
+  const table = (state: TexasHoldemState, version: number) => {
+    const { view } = snap(state, version);
+    return <TexasHoldemGame state={view} mySeat={0} snapshotVersion={version} active onAction={vi.fn()}
+      botSeats={[{ seat: 7 }]} sequencePresentation={{ id: String(version), seatActions: pokerSeatActions(view) }} />;
+  };
+  const rendered = render(table(raised, 2));
+  const opponent = within(screen.getByRole('article', { name: '电脑 8' }));
+  const cards = opponent.getByLabelText('对手手牌');
+  const dealer = opponent.getByRole('img', { name: '庄家' });
+  expect(dealer.closest('[data-dealer-anchor]')).toHaveAttribute('data-dealer-anchor', '7');
+  expect(dealer.querySelector('svg text')).toHaveTextContent('庄');
+  expect(cards).not.toContainElement(dealer);
+  expect(opponent.getByText('加注')).toHaveAttribute('title', '加注至 193');
+  expect(opponent.getByLabelText('本轮投入 193')).toBeVisible();
+
+  rendered.rerender(table(folded, 4));
+  expect(opponent.getByText('已弃牌')).toBeVisible();
+  expect(cards).not.toHaveTextContent('弃牌');
+  expect(opponent.getByRole('img', { name: '庄家' })).toBe(dealer);
+});
+
+it('shows the mobile opponent’s elimination status without the overlapping offline label', () => {
+  const first = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .4 });
+  const state = step(step(first, 0, { type: 'allIn' }), 1, { type: 'call' });
+  expect(state.players[1]?.eliminated).toBe(true);
+  render(<TexasHoldemGame state={snap(state, 3).view} mySeat={0} active onAction={vi.fn()} sequencePresentation={{ id: '3' }}
+    members={[{ seat: 1, nickname: '小林', online: false, ready: true, rematchReady: false, disconnectedAtMs: 1, disconnectDeadlineMs: null }]} />);
+  const opponent = within(screen.getByRole('article', { name: '小林' }));
+  expect(opponent.getByText('已出局')).toBeVisible();
+  expect(opponent.queryByText('已离线')).toBeNull();
+});
+
 function handValue(category: PokerHandValue['category'], ...tiebreakers: number[]): PokerHandValue {
   return { category, tiebreakers, bestFive: [], label: '' };
 }
@@ -535,6 +571,9 @@ it('keeps the original illustrated cards on desktop', () => {
   expect(container.querySelector('[data-desktop-table]')).toBeInTheDocument();
   expect(screen.getByLabelText('你的手牌').querySelectorAll('img')).toHaveLength(2);
   expect(container.querySelector('.poker-compact-face')).toBeNull();
+  const dealer = screen.getByRole('img', { name: '庄家' });
+  expect(dealer).toHaveTextContent('庄');
+  expect(dealer.querySelector('svg')).toBeNull();
 });
 
 

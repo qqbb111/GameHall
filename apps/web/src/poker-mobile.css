@@ -280,16 +280,6 @@
   height: var(--dealer-size);
   pointer-events: none;
 }
-[data-mobile-table] .poker-dealer-button {
-  border: 1px solid #aa8a54;
-  background: radial-gradient(circle at 38% 25%, #fffdf6 10%, #f1e3c5 64%, #d3b784);
-  color: #745230;
-  font: 720 calc(var(--dealer-size) * .6)/1 var(--poker-serif);
-  text-shadow: 0 1px #fff8e0;
-  box-shadow: inset 0 0 0 1px #fff6dc, 0 1px #987746, 0 2px 3px #05180fa8;
-}
-[data-mobile-table] .poker-dealer-button::before { inset: 2px; border-color: #ad905a; }
-
 [data-mobile-table] .poker-table-layout .poker-seat .poker-seat-bet {
   --chip-unit: var(--seat-bet-chip);
   --chip-rise: 1.5px;

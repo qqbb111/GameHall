@@ -1,0 +1,240 @@
+[data-mobile-table] .poker-table-layout .poker-seat:not(.seat-south) {
+  --seat-ink: #fbefd8;
+  --seat-muted: #dfd1ad;
+  --avatar-size: clamp(14px, 3.8cqh, 18px);
+  --pocket-width: clamp(14px, 4.45cqh, 21px);
+  --dealer-size: clamp(18px, 4.4cqh, 22px);
+  --balance-size: clamp(12px, 3.1cqh, 15px);
+  --status-font: 10px;
+  grid-template:
+    "avatar name name" max(16px, var(--avatar-size))
+    "cards cards dealer" max(var(--dealer-size), calc(var(--pocket-width) * 1.4))
+    "balance balance balance" 17px
+    "status status blind" 14px
+    "bet bet bet" 15px /
+    var(--avatar-size) minmax(0, 1fr) max(23px, var(--dealer-size));
+  gap: 1px 3px;
+  padding: 3px 4px;
+  color: var(--seat-ink);
+  background: linear-gradient(150deg, #234b39, #163a2c 62%, #16382a);
+  border: 1px solid #7c9b73a6;
+  border-radius: 8px;
+  box-shadow: inset 0 1px #c9dfab14, 0 2px 5px #0b211965;
+}
+
+[data-mobile-table] .poker-table-layout .poker-seat.is-turn:not(.seat-south) {
+  background: linear-gradient(150deg, #315944, #1d4233);
+  border-color: #d5be87;
+  box-shadow: inset 0 1px #e5d7a233, 0 2px 5px #0b211965;
+}
+
+[data-mobile-table] .poker-table-layout .poker-seat.is-folded:not(.seat-south) {
+  background: linear-gradient(150deg, #253d32, #1d3229);
+  border-color: #6a82716b;
+}
+
+[data-mobile-table] .poker-table-layout .poker-seat.is-eliminated:not(.seat-south) {
+  background: linear-gradient(150deg, #393b31, #292d27);
+  border-color: #98796e80;
+}
+
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-seat-text > strong {
+  justify-self: stretch;
+  color: var(--seat-ink);
+  font: 700 clamp(11px, 3cqh, 14px)/1.15 'Noto Sans SC', system-ui, sans-serif;
+}
+
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-seat-text > :is(.poker-balance, b) {
+  justify-self: start;
+  width: 100%;
+  color: var(--seat-ink);
+  font-family: var(--poker-serif);
+}
+
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-amount-row { justify-content: flex-start; }
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-balance-sign:empty { display: none; }
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-balance-digits {
+  grid-template-columns: none;
+  grid-auto-columns: max-content;
+  grid-auto-flow: column;
+}
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-balance-digits :is(.poker-balance-comma, .poker-thousands, .poker-small-place):not([data-visible]) { display: none; }
+
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-seat-meta > strong,
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-eliminated-stamp {
+  justify-self: start;
+  overflow: visible;
+  text-align: start;
+  color: var(--seat-muted);
+  font-size: 10px;
+}
+[data-mobile-table] .poker-seat.is-turn:not(.seat-south) .poker-seat-meta > strong { color: #ffe0a3; }
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-eliminated-stamp { color: #f2b4a1; }
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-seat-meta > span {
+  padding: 1px 2px;
+  border-color: #d0b48064;
+  border-radius: 4px;
+  font-size: 9px;
+}
+[data-mobile-table] .poker-table-layout .poker-seat:not(.seat-south) .poker-hole-cards {
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 2px;
+}
+
+[data-mobile-table] .poker-table-layout .poker-seat:not(.seat-south) .poker-seat-bet {
+  grid-template-columns: auto max-content;
+  justify-content: start;
+  align-items: center;
+  gap: 3px;
+  border-block-start: 1px solid #b1c09c38;
+  font: 700 10px/1 var(--poker-number);
+}
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-seat-bet .poker-chip-stack:not([data-chip-value]) { visibility: hidden; }
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-seat-bet .poker-chip-multiplier { inset: auto; top: -2px; left: 50%; }
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-win-badge {
+  grid-area: bet;
+  justify-self: start;
+  justify-content: start;
+  padding: 1px 5px;
+  width: max-content;
+  height: 13px;
+  border-radius: 4px;
+  background: #f1d59e;
+  color: #3b311f;
+  font-size: 9px;
+}
+[data-mobile-table] .poker-seat:not(.seat-south) .poker-win-badge .poker-win-label { display: inline; }
+[data-mobile-table] .poker-seat:not(.seat-south):has(.poker-win-badge) .poker-seat-bet { visibility: hidden; }
+
+[data-mobile-table] .poker-dealer-button.poker-ivory-dealer {
+  border: 1px solid #a99e8a;
+  background: radial-gradient(ellipse at 38% 24%, #fffefa 9%, #faf4e7 62%, #ded2bd 100%);
+  box-shadow: inset 0 1px 1px #fffefa, inset 0 -1px 1px #b8aa9266, 0 1px #9e917b, 0 2px #74694f, 0 3px 3px #07190e90;
+  text-shadow: 0 1px #fff8e0;
+}
+[data-mobile-table] .poker-dealer-button.poker-ivory-dealer::before {
+  inset: 9%;
+  border: 1px solid #d6c9b2;
+  border-block-color: #a69173 #fffaf0;
+  box-shadow: inset 0 1px 1px #8f7a5e70, inset 0 -1px 1px #fffcf3, 0 1px #fffdf2aa;
+}
+[data-mobile-table] .poker-dealer-button.poker-ivory-dealer::after {
+  position: absolute;
+  inset: 18%;
+  border: .65px solid #d8c9b27a;
+  border-block-color: #b4a08486 #fffaf0;
+  border-radius: 50%;
+  content: '';
+}
+[data-mobile-table] .poker-dealer-engraving {
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: #aa906c;
+  font: 790 59px/1 'Noto Serif SC', Georgia, serif;
+}
+
+@media (orientation: portrait) {
+  [data-mobile-table] .poker-table-layout:not([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) {
+    --avatar-size: clamp(16px, 4.2cqh, 21px);
+    --dealer-size: 22px;
+    --pocket-width: clamp(14px, 4cqh, 18px);
+    --balance-size: clamp(14px, 3.8cqh, 16px);
+    grid-template:
+      "avatar name name dealer" max(20px, var(--dealer-size))
+      "cards cards balance balance" max(20px, calc(var(--pocket-width) * 1.4))
+      "status status status blind" 13px
+      "bet bet bet bet" 13px /
+      var(--avatar-size) calc(var(--pocket-width) * 2 - var(--avatar-size)) minmax(0, 1fr) max(22px, var(--dealer-size));
+    gap: 1px 2px;
+    padding: 3px 4px;
+  }
+  [data-mobile-table] .poker-table-layout:not([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-amount-row {
+    justify-content: flex-end;
+  }
+  [data-mobile-table] .poker-table-layout:not([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-seat-bet {
+    justify-content: end;
+  }
+  [data-mobile-table] .poker-table-layout:not([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-win-badge {
+    justify-self: end;
+  }
+  [data-mobile-table] .poker-table-layout[data-opponents='1'] {
+    grid-template: "far-center" minmax(69px, .82fr) "board" minmax(0, 1.35fr) "hero" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  [data-mobile-table] .poker-table-layout[data-opponents='2'] {
+    grid-template:
+      "left right" minmax(69px, .82fr)
+      "board board" minmax(0, 1.35fr)
+      "hero hero" minmax(0, 1fr) /
+      minmax(0, 1fr) minmax(0, 1fr);
+  }
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) {
+    --avatar-size: clamp(20px, 5.7cqh, 26px);
+    --dealer-size: 24px;
+    --pocket-width: clamp(20px, 5.4cqh, 27px);
+    grid-template:
+      "avatar name name cards dealer" var(--avatar-size)
+      "balance balance blind cards dealer" 18px
+      "status bet bet bet bet" 16px /
+      var(--avatar-size) minmax(19px, 1fr) 24px calc(var(--pocket-width) * 2 + 2px) var(--dealer-size);
+    justify-self: center;
+    width: min(100%, 210px);
+    padding: 5px;
+    gap: 2px 4px;
+  }
+  [data-mobile-table] .poker-table-layout[data-opponents='2'] .poker-seat:not(.seat-south) {
+    --avatar-size: 19px;
+    --dealer-size: 20px;
+    --pocket-width: 18px;
+    grid-template-columns: 30px minmax(0, 1fr) 23px calc(var(--pocket-width) * 2 + 2px) var(--dealer-size);
+    gap: 2px 3px;
+  }
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-seat-bet {
+    justify-content: end;
+    border-block-start: 0;
+  }
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-win-badge { justify-self: end; }
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-seat-meta > strong,
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-eliminated-stamp {
+    grid-column: 1 / 3;
+  }
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-seat-bet,
+  [data-mobile-table] .poker-table-layout:is([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) .poker-win-badge {
+    grid-column: 3 / -1;
+  }
+  @container poker-table (height < 365px) {
+    [data-mobile-table] .poker-table-layout:not([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) {
+      --avatar-size: 15px;
+      --pocket-width: 14px;
+      --dealer-size: 20px;
+      --balance-size: 14px;
+      grid-template-rows: 20px 20px 12px 12px;
+      padding-block: 2px;
+    }
+  }
+  @media (max-width: 350px) {
+    [data-mobile-table] .poker-table-layout:not([data-opponents='1'], [data-opponents='2']) .poker-seat:not(.seat-south) {
+      --pocket-width: 14px;
+      --balance-size: 14px;
+    }
+  }
+}
+
+@media (orientation: landscape) {
+  [data-mobile-table] .poker-table-layout .poker-seat:not(.seat-south) {
+    --avatar-size: 14px;
+    --pocket-width: 14px;
+    --dealer-size: 16px;
+    grid-template:
+      "avatar name cards dealer" 15px
+      "balance balance cards blind" 16px
+      "status status bet bet" 14px /
+      var(--avatar-size) minmax(0, 1fr) calc(var(--pocket-width) * 2 + 2px) 23px;
+    padding: 2px 4px;
+    gap: 1px 3px;
+  }
+  [data-mobile-table] .poker-table-layout .poker-seat:not(.seat-south) .poker-seat-bet { border-block-start: 0; }
+  [data-mobile-table] .poker-table-layout[data-opponents='1'] .poker-seat[data-mobile-seat='far-center'] { width: min(100%, 210px); }
+}
