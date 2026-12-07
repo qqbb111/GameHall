@@ -493,6 +493,23 @@
 }
 .poker-wager-selected { grid-area: pending; justify-self: start; flex-direction: column; gap: 2px; }
 .poker-wager-selected[data-empty-wager] { visibility: hidden; }
+.texas-holdem-surface .poker-wager-inline[data-spectator-summary] { position: relative; }
+.poker-wager-inline[data-spectator-summary] > :not(.poker-spectator-summary) { visibility: hidden; }
+.poker-spectator-summary {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.poker-spectator-summary strong { color: var(--ink); font-size: 13px; }
+.poker-decisions.poker-settlement-actions[data-spectator-actions] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+.poker-decisions[data-spectator-actions] > button:only-child { grid-column: 2; }
 .poker-wager-target { grid-area: target; justify-content: space-between; }
 .poker-wager-pile { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 26px; }
 .poker-wager-pile .poker-chip-piles { --chip-unit: 20px; --chip-rise: 2px; }

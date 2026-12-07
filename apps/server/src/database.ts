@@ -524,6 +524,14 @@ const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 11,
+    name: 'poker_restart_votes',
+    sql: `
+      ALTER TABLE rooms ADD COLUMN poker_restart_json TEXT
+        CHECK (poker_restart_json IS NULL OR json_valid(poker_restart_json));
+    `,
+  },
 ] as const;
 
 export class GameHallDatabase {

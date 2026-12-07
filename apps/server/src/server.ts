@@ -21,6 +21,7 @@ import {
   readyRoomSchema,
   startRoomSchema,
   reopenRoomSchema,
+  pokerRestartSchema,
   rematchSchema,
   setPokerBotSchema,
   setBoardBotSchema,
@@ -466,6 +467,16 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
         const parsed = reopenRoomSchema.safeParse(payload);
         return parsed.success ? roomService.reopenRoom(socket.data.sessionId, parsed.data)
           : { ok: false, error: commandError('room:reopen', null, 'INVALID_PAYLOAD', '重开参数不合法') };
+      });
+    });
+
+    socket.on('poker:restart', (payload, callback) => {
+      dispatchSocketCommand(socket, 'poker:restart', callback, () => {
+        const limited = rateLimitAck(socket, 'poker:restart', 30, 60_000, '重开表决操作太频繁');
+        if (limited) return limited;
+        const parsed = pokerRestartSchema.safeParse(payload);
+        return parsed.success ? roomService.restartPoker(socket.data.sessionId, parsed.data)
+          : { ok: false, error: commandError('poker:restart', null, 'INVALID_PAYLOAD', '重开表决参数不合法') };
       });
     });
 

@@ -43,12 +43,12 @@ describe('SQLite v3 → current file upgrade', () => {
       try {
         for (const table of tables) {
           const rows = db.raw.prepare(`SELECT * FROM ${table}`).all();
-          if (table === 'rooms') expect(rows).toEqual(before[table]!.map((row) => ({ ...row, host_seat: 0, poker_advice_enabled: 0 })));
+          if (table === 'rooms') expect(rows).toEqual(before[table]!.map((row) => ({ ...row, host_seat: 0, poker_advice_enabled: 0, poker_restart_json: null })));
           else expect(rows).toEqual(before[table]);
         }
         expect(db.raw.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
         expect(db.raw.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
-        expect(db.raw.prepare('SELECT MAX(version) AS version, COUNT(*) AS count FROM schema_migrations').get()).toEqual({ version: 10, count: 10 });
+        expect(db.raw.prepare('SELECT MAX(version) AS version, COUNT(*) AS count FROM schema_migrations').get()).toEqual({ version: 11, count: 11 });
         expect(db.raw.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'").all()).toHaveLength(6);
         const rooms = db.raw.prepare('SELECT state_json FROM rooms ORDER BY id').all() as { state_json: string }[];
         expect(rooms.map((room) => JSON.parse(room.state_json))).toEqual(states);

@@ -341,4 +341,5 @@
   [data-mobile-table] .seat-south .poker-seat-meta > .poker-blind { align-self: start; }
   [data-mobile-table] .poker-table-layout .poker-seat:not(.seat-south) { grid-template-rows: 15px 16px 16px; }
   [data-mobile-table] .poker-seat .poker-eliminated-stamp { font-size: 8.5px; padding-inline: 1px; }
+  [data-mobile-table] .seat-south .poker-eliminated-stamp { transform: translateY(2px) rotate(-7deg); }
 }

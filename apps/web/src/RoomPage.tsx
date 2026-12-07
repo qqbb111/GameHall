@@ -2,7 +2,7 @@ import { BrandMark } from './BrandMark';
 import { ArrowLeft, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Clipboard, DoorOpen, Flag, Link2, LoaderCircle, LogOut, MessageCircle, RotateCcw, Send, ShieldCheck, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView, type PokerDecision } from '@gamehall/game-core';
-import { supportsBoardBots, type BoardBotLevel, type GameActionCommand, type RoomMemberView } from '@gamehall/protocol';
+import { supportsBoardBots, type BoardBotLevel, type GameActionCommand, type PokerRestartCommand, type RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
 import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
@@ -435,6 +435,11 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   if (!room) return null;
   const currentRoom = room;
   const isHost = room.mySeat === room.hostSeat;
+  const pokerRestart = pokerMatch ? room.pokerRestart : undefined;
+  const presentedPokerView = pokerPresentation.frame?.view;
+  const showPokerRestart = pokerRestart && (!presentedPokerView || Boolean(pokerRestart.proposal) || room.members.every(({ seat }) =>
+    presentedPokerView.players.some((player) => player.seat === seat && player.eliminated)
+    && !(presentedPokerView.lastHandResult?.reason === 'showdown' && presentedPokerView.lastHandResult.hands.some((hand) => hand.seat === seat))));
   const waitingPractice = waiting && room.members.length === 1 && onPractice
     && (supportsBoardBots(room.gameId) || room.gameId === 'twenty-four' || room.gameId === 'texas-holdem') ? room.gameId : null;
   const localPracticeAction = waitingPractice && <WaitingRoomPracticeAction key={room.roomId} gameId={waitingPractice}
@@ -577,9 +582,40 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
       <span className="sr-only" role="status">{copiedTarget === 'code' ? '邀请码已复制' : copiedTarget === 'link' ? '链接已复制' : ''}</span>
     </div>
   );
+  const proposal = pokerRestart?.proposal;
+  const voteDisabled = pending || Boolean(availability);
+  function voteToRestart(action: PokerRestartCommand['action']) {
+    if (!pokerRestart || voteDisabled) return;
+    if (action === 'propose') {
+      void run(() => client.pokerCommand('poker:restart', { action, round: pokerRestart.round }));
+    } else if (proposal) {
+      void run(() => client.pokerCommand('poker:restart', { action, proposalId: proposal.id }));
+    }
+  }
+  const voteNotice = pokerRestart?.notice === 'declined' ? '有玩家拒绝' : pokerRestart?.notice === 'cancelled' ? '房主已取消' : null;
+  const voteDetail = room.status === 'paused' ? '对局恢复后可继续表决'
+    : room.status === 'finished' ? voteNotice ?? '电脑对局已结束'
+      : voteNotice ? `${voteNotice}，继续观战` : proposal ? '表决时电脑继续对局' : '电脑继续对局';
+  const voteSummary = showPokerRestart ? <>
+    <strong role="status">{proposal ? `重开表决 · ${proposal.approvals.length} / ${room.members.length} 已同意` : '真人已全部出局'}</strong>
+    <span>{voteDetail}</span>
+  </> : undefined;
+  let voteControls;
+  if (showPokerRestart && proposal) {
+    voteControls = isHost ? <button className="ui-button" type="button" disabled={voteDisabled} onClick={() => voteToRestart('cancel')}>取消重开</button>
+      : proposal.approvals.includes(room.mySeat) ? <button className="ui-button" type="button" disabled>已同意</button>
+        : <>
+          <button className="ui-button" type="button" disabled={voteDisabled} onClick={() => voteToRestart('reject')}>拒绝</button>
+          <button className="ui-button is-primary" type="button" disabled={voteDisabled} onClick={() => voteToRestart('approve')}>同意重开</button>
+        </>;
+  } else if (showPokerRestart) {
+    voteControls = isHost ? <button className="ui-button is-primary" type="button" disabled={voteDisabled} onClick={() => voteToRestart('propose')}>
+      {room.members.length === 1 ? '返回等待区' : '提议重开'}
+    </button> : <button className="ui-button" type="button" disabled>等待房主提议</button>;
+  }
   let resultAction = null;
   if (result && multiplayer) {
-    resultAction = isHost ? (
+    resultAction = pokerRestart ? null : isHost ? (
       <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" aria-label="保留邀请码，返回等待区" disabled={pending || client.connection !== 'online'} onClick={() => void run(client.reopenRoom)}>
         <RotateCcw size={18} aria-hidden="true" /><span>返回等待区</span>
       </button>
@@ -798,7 +834,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
                 sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
                 title={<h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1>}
                 handTools={pokerAdvice}
-                resultStatus={result ? <>
+                spectatorSummary={voteSummary} spectatorControls={voteControls}
+                resultStatus={result && !pokerRestart ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>
                   <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>
                   {!isHost && resultAction}

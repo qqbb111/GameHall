@@ -22,6 +22,7 @@ describe('GameHallDatabase', () => {
         { version: 8, name: 'texas_holdem_bot_seats' },
         { version: 9, name: 'texas_holdem_eight_seats' },
         { version: 10, name: 'board_bot_seats' },
+        { version: 11, name: 'poker_restart_votes' },
       ]);
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='server_runtime'").get()).toEqual({ name: 'server_runtime' });
       expect(database.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='room_messages'").get()).toEqual({ name: 'room_messages' });
@@ -63,7 +64,8 @@ describe('GameHallDatabase', () => {
 
       const upgraded = new GameHallDatabase(databasePath);
       try {
-        expect(tables.map((table) => upgraded.raw.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+        const expected = before.map((rows, index) => index === 0 ? rows.map((row) => ({ ...row, poker_restart_json: null })) : rows);
+        expect(tables.map((table) => upgraded.raw.prepare(`SELECT * FROM ${table}`).all())).toEqual(expected);
         upgraded.raw.exec(`
           UPDATE rooms SET host_seat=7 WHERE id='room';
           INSERT INTO room_members(room_id,seat,session_id,nickname,nickname_key,joined_at_ms) VALUES('room',7,'s7','新玩家','新玩家',7);
@@ -83,6 +85,40 @@ describe('GameHallDatabase', () => {
     }
   });
 
+  it('adds the restart vote field to an existing v10 database without changing room data', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'gamehall-poker-vote-migration-'));
+    const databasePath = path.join(directory, 'db.sqlite');
+    try {
+      const old = new GameHallDatabase(databasePath);
+      old.raw.exec(`
+        ALTER TABLE rooms DROP COLUMN poker_restart_json;
+        DELETE FROM schema_migrations WHERE version=11;
+        INSERT INTO guest_sessions VALUES('host','token',1,2,100);
+        INSERT INTO rooms(id,code,game_id,status,version,round_no,state_schema_version,state_json,
+          created_at_ms,last_activity_ms,cleanup_at_ms,poker_advice_enabled)
+          VALUES('room','ABC234','texas-holdem','active',12,2,4,'{"kind":"texas-holdem"}',1,2,100,1);
+        INSERT INTO room_members(room_id,seat,session_id,nickname,nickname_key,ready,joined_at_ms)
+          VALUES('room',0,'host','旧玩家','旧玩家',1,1);
+        INSERT INTO poker_bot_seats VALUES('room',2,'hard');
+        INSERT INTO processed_actions VALUES('host','action','room','hash',11,'{"ok":true}',12,2);
+      `);
+      const tables = ['rooms', 'room_members', 'poker_bot_seats', 'processed_actions'];
+      const before = tables.map((table) => old.raw.prepare(`SELECT * FROM ${table}`).all());
+      old.close();
+      for (let startup = 0; startup < 2; startup++) {
+        const migrated = new GameHallDatabase(databasePath);
+        try {
+          const expected = before.map((rows, index) => index === 0 ? rows.map((row) => ({ ...row, poker_restart_json: null })) : rows);
+          expect(tables.map((table) => migrated.raw.prepare(`SELECT * FROM ${table}`).all())).toEqual(expected);
+          expect(migrated.raw.prepare('SELECT COUNT(*) AS count FROM schema_migrations WHERE version=11').get()).toEqual({ count: 1 });
+          expect(migrated.raw.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+        } finally { migrated.close(); }
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('v7 迁移失败可回滚，重启后仍保留 v6 文本历史且只执行一次 v7', () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'gamehall-voice-migration-'));
     const databasePath = path.join(directory, 'db.sqlite');
@@ -91,6 +127,7 @@ describe('GameHallDatabase', () => {
       old.raw.exec(`
         DROP TABLE board_bot_seats;
         DROP TABLE poker_bot_seats;
+        ALTER TABLE rooms DROP COLUMN poker_restart_json;
         ALTER TABLE rooms DROP COLUMN poker_advice_enabled;
         DROP TABLE room_voice_messages;
         DELETE FROM schema_migrations WHERE version>=7;

@@ -106,6 +106,34 @@ it('plays dealer movement on a confirmed next hand and discards incomplete or in
   expect(result.current.stable?.id).toBe('7');
 });
 
+it('keeps already queued chip and payout frames running when a vote changes just the room version', () => {
+  vi.useFakeTimers();
+  desktopMedia();
+  const shove = step(initial(), 0, { type: 'allIn' });
+  const fold = step(shove, 7, { type: 'fold' });
+  const latest = snap(fold, 3);
+  const vote = snap(fold, 4);
+  const { result, rerender } = renderHook(({ snapshot }) => usePokerPresentation(snapshot, [], 'room', true, false), {
+    initialProps: { snapshot: snap(shove, 2) },
+  });
+  rerender({ snapshot: latest });
+  const action = result.current.frame!;
+  expect(action.stage).toBe('action');
+  act(() => vi.advanceTimersByTime(action.ms - 1));
+  rerender({ snapshot: vote });
+  expect(result.current.frame).toBe(action);
+  act(() => vi.advanceTimersByTime(1));
+  expect(result.current.frame?.stage).toBe('collect');
+  const remaining = pokerPresentationFrames(snap(shove, 2), latest)!.slice(1);
+  expect(remaining.some(({ stage }) => stage === 'payout')).toBe(true);
+  for (const frame of remaining) {
+    expect(result.current.frame?.id).toBe(frame.id);
+    act(() => vi.advanceTimersByTime(frame.ms));
+  }
+  expect(result.current.frame).toBeUndefined();
+  expect(result.current.stable?.id).toBe('4');
+});
+
 it('keeps a dealer route out of adjacent private and community card rectangles', () => {
   const cards = [{ left: 20, top: 10, right: 45, bottom: 65 }, { left: 55, top: 10, right: 80, bottom: 65 }];
   const route = pathAroundCardSlots({ x: 5, y: 35 }, { x: 95, y: 35 }, cards, 4);
@@ -341,10 +369,12 @@ it('keeps eight mobile seats and fixed card and balance lanes while editing a wa
   const slider = screen.getByRole('slider', { name: '本次待投筹码' });
   const input = screen.getByRole('textbox', { name: '加注至' });
   expect(slider).toHaveValue('0');
+  expect(container.querySelector('.poker-wager-selected')).toHaveAttribute('data-empty-wager', 'true');
   fireEvent.click(screen.getByRole('button', { name: '添加 25 筹码' }));
   expect(slider).toHaveValue('25');
   fireEvent.change(input, { target: { value: '60' } });
   expect(slider).toHaveValue('60');
+  expect(container.querySelector('.poker-wager-selected')).not.toHaveAttribute('data-empty-wager');
   expect(within(hero).getByRole('group', { name: '筹码 1000' })).toBe(balance);
   expect(within(hero).getByLabelText('你的手牌')).toBe(lane);
   fireEvent.click(screen.getByRole('button', { name: '加注至 60' }));
@@ -408,7 +438,8 @@ it('shows the mobile opponent’s elimination status without the overlapping off
   expect(opponent.queryByText('已离线')).toBeNull();
 });
 
-it('keeps earlier eliminations visible during later showdown and payout frames', () => {
+it.each(['mobile', 'desktop'])('keeps earlier eliminations visible during later showdown and payout frames on %s', (layout) => {
+  if (layout === 'desktop') desktopMedia();
   const first = createTexasHoldemState({ seats: [0, 1], dealerSeat: 0, rng: () => .4 });
   const shove = step(first, 0, { type: 'allIn' });
   const settled = step(shove, 1, { type: 'call' });

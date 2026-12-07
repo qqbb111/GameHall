@@ -483,14 +483,14 @@ export function useGameHallClient() {
     return emitWithAck('room:reopen', { commandId, roomId: room.roomId, expectedVersion: room.version }, commandId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
 
-  const pokerCommand = useCallback(async (event: 'poker:bot:set' | 'poker:advice:set' | 'poker:advice', options: object = {}): Promise<CommandAck> => {
+  const pokerCommand = useCallback(async (event: 'poker:bot:set' | 'poker:advice:set' | 'poker:advice' | 'poker:restart', options: object = {}): Promise<CommandAck> => {
     const current = latestRoomRef.current;
     if (!current) return { ok: false, error: { event, commandId: null, code: 'NO_ROOM', message: '当前不在房间中', retryable: false } };
     const identity = commandIdentity(event);
     if ('failure' in identity) return identity.failure;
     const quiet = event === 'poker:advice';
     return emitWithAck(event, { ...options, commandId: identity.id, roomId: current.roomId, expectedVersion: current.version }, identity.id,
-      () => !quiet || latestRoomRef.current?.version === current.version, quiet);
+      () => latestRoomRef.current?.roomId === current.roomId && (!quiet || latestRoomRef.current.version === current.version), quiet);
   }, [commandIdentity, emitWithAck]);
 
   const setBoardBot = useCallback(async (seat: SetBoardBotCommand['seat'], level: SetBoardBotCommand['level']): Promise<CommandAck> => {

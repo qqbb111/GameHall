@@ -262,6 +262,53 @@ describe('online game turn headings', () => {
 });
 
 describe('RoomPage result copy', () => {
+  it('uses the server restart vote, keeps the spectator controls in place, and returns with players unready', async () => {
+    const client = playableClient('texas-holdem');
+    const state = createTexasHoldemState({ seats: [0, 1, 6, 7], dealerSeat: 6, rng: () => .2 });
+    state.players = state.players.map((player) => player.seat < 6 ? { ...player, stack: 0, eliminated: true, folded: true } : player);
+    const room = { ...client.room!, botSeats: [{ seat: 6 as const, level: 'normal' as const }, { seat: 7 as const, level: 'hard' as const }] };
+    const game = { ...client.game!, view: texasHoldemDefinition.viewFor(state, 0, 0) };
+    const edit = vi.fn().mockResolvedValue({ ok: true });
+    client.pokerCommand = edit;
+    client.room = { ...room, pokerRestart: { round: 2, proposal: null } };
+    client.game = game;
+    const rendered = render(<RoomPage client={client} />);
+    const panel = screen.getByRole('group', { name: '观战操作' });
+    expect(screen.getByText('观战中')).toBeVisible();
+    expect(within(panel).getByRole('button', { name: '提议重开' })).toBeEnabled();
+    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '提议重开' })));
+    expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'propose', round: 2 });
+
+    const proposal = { id: 'proposal', approvals: [0 as const] };
+    client.room = { ...room, version: 2, pokerRestart: { round: 2, proposal } };
+    client.game = { ...game, version: 2 };
+    rendered.rerender(<RoomPage client={client} />);
+    expect(screen.getByRole('group', { name: '观战操作' })).toBe(panel);
+    expect(screen.getByText('重开表决 · 1 / 2 已同意')).toBeVisible();
+    expect(within(panel).getByRole('button', { name: '取消重开' })).toBeEnabled();
+    expect(within(panel).queryByRole('button', { name: '同意重开' })).toBeNull();
+    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '取消重开' })));
+    expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'cancel', proposalId: proposal.id });
+
+    client.room = { ...client.room, mySeat: 1 };
+    client.game = { ...client.game, mySeat: 1, view: texasHoldemDefinition.viewFor(state, 1, 0) };
+    rendered.rerender(<RoomPage client={client} />);
+    expect(within(panel).getByRole('button', { name: '拒绝' })).toBeEnabled();
+    expect(within(panel).queryByRole('button', { name: '取消重开' })).toBeNull();
+    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '拒绝' })));
+    expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'reject', proposalId: proposal.id });
+    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '同意重开' })));
+    expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'approve', proposalId: proposal.id });
+
+    client.room = { ...room, mySeat: 1, version: 3, status: 'waiting', members: room.members.map((member) => ({ ...member, ready: false })) };
+    client.game = null;
+    rendered.rerender(<RoomPage client={client} />);
+    expect(screen.queryByRole('group', { name: '观战操作' })).toBeNull();
+    expect(screen.getByRole('button', { name: '准备' })).toBeEnabled();
+    expect(screen.getAllByText(room.code).length).toBeGreaterThan(0);
+    expect(screen.queryByText('已准备')).toBeNull();
+  });
+
   it('璀璨宝石四座等待区由房主确认开局，中止可保留邀请码返回等待区', async () => {
     const client = finishedClient('gomoku');
     client.room = { ...client.room!, gameId: 'splendor', status: 'waiting', members: client.room!.members.map(member => ({ ...member, ready: member.seat !== 0 })) };

@@ -297,13 +297,14 @@ function WagerChipMotion({ drag, flight, sliderTosses, table, onLanded, onSlider
   </div>, document.body);
 }
 
-function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table, stageLabel, onAction, onWager, settlementProgress, settlementActions, introTools }: {
+function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table, stageLabel, onAction, onWager, settlementProgress, settlementActions, introTools, spectatorSummary }: {
   player: PokerPlayerView | undefined; pot: number; scope: string; canAct: boolean; desktop: boolean; fullControls: boolean; stageLabel: string;
   table: RefObject<HTMLDivElement | null>;
   onAction: ActionHandler; onWager: (action: GameActionCommand['action'], point: DOMRect | undefined) => void;
   settlementProgress?: ReactNode;
   settlementActions?: ReactNode;
   introTools?: ReactNode;
+  spectatorSummary?: ReactNode;
 }) {
   const id = useId();
   const touchEditor = !desktop && fullControls;
@@ -455,7 +456,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
       {fullControls && actionSummary}
       <div className="poker-action-tools">{introTools}</div>
     </div>
-    <div className="poker-wager-inline" role="group" aria-label={`${label}目标`}>
+    <div className="poker-wager-inline" role="group" aria-label={spectatorSummary ? '观战状态' : `${label}目标`} data-spectator-summary={Boolean(spectatorSummary) || undefined}>
       <div ref={bankRow} className="poker-wager-chips" role="group" aria-label="面额筹码">
         {[...chipValues].reverse().map(chip => <PokerChipButton key={`${scope}:${chip}`} amount={chip} disabled={fullControls ? !canWager || committed === max : !kind || min === max}
           onAdjust={adjust} onDrag={(amount, point) => {
@@ -496,8 +497,10 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
         <button type="button" className="ui-button is-quiet" disabled={!kind} onClick={() => choose(committed + toCall + pot + toCall)}>满池</button>
         <button type="button" className="ui-button is-quiet" disabled={!allowAllIn} onClick={() => choose(max)}>全下</button>
       </div>
+      {spectatorSummary && <div className="poker-spectator-summary">{spectatorSummary}</div>}
     </div>
-    {settlementActions ? <div className="poker-decisions poker-settlement-actions" role="group" aria-label="结算操作">
+    {settlementActions ? <div className="poker-decisions poker-settlement-actions" role="group"
+      aria-label={spectatorSummary ? '观战操作' : '结算操作'} data-spectator-actions={Boolean(spectatorSummary) || undefined}>
       {settlementActions}
     </div> : <div className="poker-decisions" role="group" aria-label="下注操作">
       <button type="button" className="ui-button" disabled={!canAct || !actions.includes('fold')} onClick={() => void onAction({ type: 'fold' })}>弃牌</button>
@@ -519,11 +522,12 @@ function PokerActions({ player, pot, scope, canAct, desktop, fullControls, table
   </div>;
 }
 
-export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, availability, actionPending, actionStatus, resultStatus, resultControls, sequencePresentation, title, handTools }: {
+export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, availability, actionPending, actionStatus, resultStatus, resultControls, spectatorSummary, spectatorControls, sequencePresentation, title, handTools }: {
   state: TexasHoldemView; snapshotVersion?: number; mySeat: number; active: boolean; members?: RoomMemberView[];
   botSeats?: readonly { seat: PokerSeatLabel['seat'] }[] | undefined;
   onAction: ActionHandler; onPresentationLockChange?: (locked: boolean) => void; availability?: OnlineGameAvailability;
   actionPending?: boolean; actionStatus?: string | undefined; resultStatus?: ReactNode; resultControls?: ReactNode;
+  spectatorSummary?: ReactNode; spectatorControls?: ReactNode;
   sequencePresentation?: TablePresentation | undefined;
   title?: ReactNode; handTools?: ReactNode;
 }) {
@@ -701,7 +705,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const paid = settled && (!presentationLocked || (!hasSequence && payoutActive));
   const collected = details?.collected ?? (paid ? 0 : settled ? state.pot : state.pot - state.players.reduce((sum, player) => sum + player.streetCommitted, 0));
   const shownPot = detailed ? collected : state.pot;
-  const stageLabel = sequencePresentation?.label ?? (presentationLocked
+  const stageLabel = spectatorSummary ? '观战中' : sequencePresentation?.label ?? (presentationLocked
     ? `${runoutActive ? 'ALL-IN · ' : ''}${presentationStage === 'payout' ? '筹码结算中' : presentationStage === 'showdown' ? '摊牌揭晓' : `${pokerStreetLabel(presentationStreet ?? pokerStreetForCount(Math.max(3, displayedCommunityCount + 1)))}发牌中`}`
     : actionStatus ?? (state.phase === 'hand-complete' ? onlineGameHeading(false, '', availability, actionPending, '本手结算')
       : onlineGameHeading(state.phase === 'finished', '整局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : botSeats.some(({ seat }) => seat === state.turn) ? '电脑思考中' : '等待好友行动')));
@@ -744,7 +748,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const settlementProgress = canShowReadyControl ? <span className="poker-wager-selected poker-settlement-progress" role="status">
     <span>已确认 <b>{readyCount} / {liveCount}</b></span>
   </span> : undefined;
-  const settlementActions = showSettlement || (settled && !presentationLocked && resultControls) ? <>
+  const settlementActions = spectatorControls ?? (showSettlement || (settled && !presentationLocked && resultControls) ? <>
     {showSettlement && <button type="button" className="ui-button" aria-haspopup="dialog" popoverTarget={settlementId}>结算明细</button>}
     {canShowReadyControl && <button type="button" className="ui-button is-primary"
       aria-description={`下一手确认 ${readyCount}/${liveCount}`}
@@ -752,7 +756,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
       {me.readyForNextHand ? '已确认' : '准备下一手'}
     </button>}
     {resultControls}
-  </> : undefined;
+  </> : undefined);
 
   const { small, big, nextIncreaseHand } = texasHoldemBlinds(state);
   const remainingHands = nextIncreaseHand === null || state.phase === 'finished' ? null
@@ -926,7 +930,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
         onAction={onAction} onWager={(action, point) => {
           setWagerOrigin(point ? { point, layout, seat: mySeat, revision: snapshotVersion + 1 } : undefined);
           void onAction(action);
-        }} settlementProgress={settlementProgress} settlementActions={settlementActions}
+        }} settlementProgress={settlementProgress} settlementActions={settlementActions} spectatorSummary={spectatorSummary}
         introTools={resultStatus ?? (settlementActions ? undefined : resultControls)} />
     </section>
   );

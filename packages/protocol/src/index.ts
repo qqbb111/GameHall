@@ -46,6 +46,10 @@ export function supportsBoardBots(gameId: GameId): gameId is BoardBotGameId {
 }
 export const setPokerAdviceSchema = versionedRoomSchema.extend({ enabled: z.boolean() });
 export const pokerAdviceSchema = versionedRoomSchema;
+export const pokerRestartSchema = z.discriminatedUnion('action', [
+  versionedRoomSchema.extend({ action: z.literal('propose'), round: z.number().int().positive() }),
+  versionedRoomSchema.extend({ action: z.enum(['approve', 'reject', 'cancel']), proposalId: commandId }),
+]);
 export const leaveRoomSchema = z.object({ commandId, roomId, waitingVersion: z.number().int().nonnegative().optional() }).strict();
 export const syncRoomSchema = z.object({ commandId, roomId }).strict();
 export const rematchSchema = z.object({ commandId, roomId, requested: z.boolean() }).strict();
@@ -111,6 +115,7 @@ export type JoinRoomCommand = z.infer<typeof joinRoomSchema>;
 export type ReadyRoomCommand = z.infer<typeof readyRoomSchema>;
 export type StartRoomCommand = z.infer<typeof startRoomSchema>;
 export type ReopenRoomCommand = z.infer<typeof reopenRoomSchema>;
+export type PokerRestartCommand = z.infer<typeof pokerRestartSchema>;
 export type SetPokerBotCommand = z.infer<typeof setPokerBotSchema>;
 export type SetBoardBotCommand = z.infer<typeof setBoardBotSchema>;
 export type SetPokerAdviceCommand = z.infer<typeof setPokerAdviceSchema>;
@@ -132,6 +137,11 @@ export type RoomMemberView = {
 };
 
 export type BoardBotSeat = { seat: 0 | 1; level: BoardBotLevel };
+export type PokerRestartView = {
+  round: number;
+  proposal: { id: string; approvals: PlayerSeat[] } | null;
+  notice?: 'declined' | 'cancelled';
+};
 
 export type RoomSnapshot = {
   roomId: string;
@@ -145,6 +155,7 @@ export type RoomSnapshot = {
   botSeats?: Array<{ seat: PlayerSeat; level: (typeof pokerLevels)[number] }>;
   boardBotSeats?: BoardBotSeat[];
   pokerAdviceEnabled?: boolean;
+  pokerRestart?: PokerRestartView;
   pauseReason: 'disconnect' | 'restart' | null;
   restartDeadlineMs: number | null;
   serverTimeMs: number;
@@ -209,6 +220,7 @@ export type ClientToServerEvents = {
   'room:ready': (command: ReadyRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:start': (command: StartRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:reopen': (command: ReopenRoomCommand, ack: (result: CommandAck) => void) => void;
+  'poker:restart': (command: PokerRestartCommand, ack: (result: CommandAck) => void) => void;
   'poker:bot:set': (command: SetPokerBotCommand, ack: (result: CommandAck) => void) => void;
   'room:bot:set': (command: SetBoardBotCommand, ack: (result: CommandAck) => void) => void;
   'poker:advice:set': (command: SetPokerAdviceCommand, ack: (result: CommandAck) => void) => void;

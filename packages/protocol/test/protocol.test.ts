@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema, reopenRoomSchema, syncRoomSchema, setBoardBotSchema, setPokerBotSchema, setPokerAdviceSchema, pokerAdviceSchema } from '../src';
+import { createRoomSchema, gameActionSchema, roomMessageSchema, startRoomSchema, reopenRoomSchema, syncRoomSchema, setBoardBotSchema, setPokerBotSchema, setPokerAdviceSchema, pokerAdviceSchema, pokerRestartSchema } from '../src';
 
 describe('shared realtime protocol', () => {
   it('strictly bounds versioned poker settings and excludes caller-provided advice seats', () => {
@@ -17,6 +17,18 @@ describe('shared realtime protocol', () => {
     expect(setBoardBotSchema.safeParse({ ...base, seat: 2, level: 'easy' }).success).toBe(false);
     expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level: 'normal' }).success).toBe(false);
     expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level: 'easy', turn: 1 }).success).toBe(false);
+  });
+  it('binds restart requests to a round or proposal and forbids a caller-supplied voter', () => {
+    const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
+    const proposalId = '00000000-0000-4000-8000-000000000003';
+    expect(pokerRestartSchema.safeParse({ ...base, action: 'propose', round: 2 }).success).toBe(true);
+    expect(pokerRestartSchema.safeParse({ ...base, action: 'propose', round: 0 }).success).toBe(false);
+    expect(pokerRestartSchema.safeParse({ ...base, action: 'propose', round: 2, proposalId }).success).toBe(false);
+    for (const action of ['approve', 'reject', 'cancel']) {
+      expect(pokerRestartSchema.safeParse({ ...base, action, proposalId }).success).toBe(true);
+      expect(pokerRestartSchema.safeParse({ ...base, action, proposalId: 'expired' }).success).toBe(false);
+      expect(pokerRestartSchema.safeParse({ ...base, action, proposalId, seat: 1 }).success).toBe(false);
+    }
   });
   it('accepts a strict board opening only on the start command', () => {
     const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
