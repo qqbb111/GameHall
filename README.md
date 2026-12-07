@@ -399,6 +399,8 @@ pnpm --filter @gamehall/web test -- dots-solo solo-progress SoloPracticePage Dot
 
 **大厅界面与交互**
 
+加入房间表单为连接状态预留一行。验证连接中、在线、离线及房间关闭提示切换时，昵称、邀请码、加入按钮和下方游戏卡片保持原位。
+
 ```bash
 pnpm --filter @gamehall/web test -- HomePage App RoomPage motion-primitives local-fonts
 ```

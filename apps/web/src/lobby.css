@@ -104,12 +104,12 @@
 .lobby-error { margin: 4px 0 0; color: var(--danger); font-size: .8rem; overflow-wrap: anywhere; }
 .connection-notice {
   display: flex;
+  min-height: 44px;
   grid-column: 2 / -1;
   justify-content: flex-end;
   align-items: center;
   gap: 7px;
 }
-.connection-notice:empty { display: none; }
 .connection-state {
   display: flex;
   min-width: 0;
