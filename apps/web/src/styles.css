@@ -16,6 +16,8 @@
   --line: #d9d1c1;
   --line-strong: #c1b49e;
   --line-selected: #b9c7b8;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted) 65%, var(--line-strong));
+  --scrollbar-thumb-hover: var(--muted);
   --accent: #865936;
   --primary: #2e5141;
   --primary-hover: #213e32;
@@ -89,6 +91,17 @@
 }
 
 * { box-sizing: border-box; }
+@media (forced-colors: none) {
+  :root { scrollbar-color: var(--scrollbar-thumb) transparent; }
+  :where(:root, .room-status-waiting .room-main, .message-list, .ui-dialog, [popover]) { scrollbar-width: thin; }
+  :where(.room-status-waiting .room-main, .message-list, .ui-dialog, [popover]):hover {
+    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+  }
+  @supports not (scrollbar-color: red transparent) {
+    ::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover); }
+  }
+}
 body {
   margin: 0;
   min-width: min(320px, 100%);

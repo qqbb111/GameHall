@@ -1,3 +1,7 @@
+:root:not([data-poker-viewport]):has(.site-shell) { scrollbar-gutter: stable; }
+[data-lobby-scroll-locked] { overflow: hidden !important; }
+[data-lobby-scroll-locked] .site-shell { margin-inline-end: var(--lobby-scroll-gutter, 0px); }
+
 .site-shell {
   --lobby-glow: #fffbf0;
   --lobby-bar: #f7f0e2;
@@ -259,7 +263,7 @@
 .coming-grid li { padding: 8px 11px; border: 1px solid var(--lobby-line); border-radius: 8px; color: var(--muted); }
 .lobby-footer { display: flex; justify-content: space-between; padding: 16px 0 28px; color: var(--muted); font-size: .78rem; }
 .lobby-footer span:first-child { color: var(--brand-ink); font-size: .96rem; font-weight: 720; }
-.lobby-dialog { animation-duration: var(--motion-fast); }
+.lobby-dialog { animation-duration: var(--motion-fast); overscroll-behavior: contain; }
 .lobby-dialog p { overflow-wrap: anywhere; }
 .lobby-dialog :is(button, summary) { user-select: none; }
 .lobby-backdrop { background: #11241ab0; }

@@ -1,5 +1,5 @@
 import { BookOpen, LoaderCircle, LogIn, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameId } from '@gamehall/protocol';
 import { BrandMark } from './BrandMark';
@@ -90,11 +90,17 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
 
   const dialogOpen = dialog !== null;
   const dialogKind = dialog?.kind;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!dialogOpen) return;
-    const previousOverflow = document.body.style.overflow;
+    const scrollRoot = (document.scrollingElement ?? document.documentElement) as HTMLElement;
+    const scrollTop = scrollRoot.scrollTop;
+    const scrollLeft = scrollRoot.scrollLeft;
+    const stableGutter = getComputedStyle(document.documentElement).scrollbarGutter?.includes('stable');
+    const layoutWidth = document.documentElement.clientWidth;
+    const gutter = !stableGutter && layoutWidth > 0 ? Math.max(0, window.innerWidth - layoutWidth) : 0;
     const background = lobby.current;
-    document.body.style.overflow = 'hidden';
+    if (gutter > 0) scrollRoot.style.setProperty('--lobby-scroll-gutter', `${gutter}px`);
+    scrollRoot.setAttribute('data-lobby-scroll-locked', '');
     background?.setAttribute('inert', '');
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !pendingRequest.current) {
@@ -113,7 +119,10 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
+      scrollRoot.removeAttribute('data-lobby-scroll-locked');
+      if (gutter > 0) scrollRoot.style.removeProperty('--lobby-scroll-gutter');
+      if (scrollRoot.scrollTop !== scrollTop) scrollRoot.scrollTop = scrollTop;
+      if (scrollRoot.scrollLeft !== scrollLeft) scrollRoot.scrollLeft = scrollLeft;
       background?.removeAttribute('inert');
       if (modalTrigger.current?.isConnected) {
         modalTrigger.current.focus({ preventScroll: true });

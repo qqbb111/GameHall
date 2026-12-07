@@ -103,6 +103,49 @@ describe('HomePage', () => {
     expect(document.querySelector('.site-shell')).not.toHaveAttribute('inert');
   });
 
+  it.each([
+    { width: 12, gutter: 'auto', reserve: '12px' },
+    { width: 0, gutter: 'auto', reserve: '' },
+    { width: 12, gutter: 'stable', reserve: '' },
+  ])('规则窗口锁定文档滚动并恢复阅读位置（滚动条 $width px，槽位 $gutter）', ({ width, gutter, reserve }) => {
+    const root = document.documentElement;
+    const body = document.body;
+    const originalRootStyle = root.style.cssText;
+    const originalBodyStyle = body.style.cssText;
+    const originalTop = root.scrollTop;
+    const clientWidth = vi.spyOn(root, 'clientWidth', 'get').mockReturnValue(window.innerWidth - width);
+    try {
+      root.style.overflowY = 'scroll';
+      root.style.scrollbarGutter = gutter;
+      body.style.paddingInlineEnd = '6px';
+      root.scrollTop = 240;
+      render(<HomePage client={clientStub()} />);
+      const trigger = within(card('五子棋')).getByRole('button', { name: '查看五子棋玩法规则' });
+      fireEvent.click(trigger);
+      expect(root).toHaveAttribute('data-lobby-scroll-locked');
+      expect(root.style.getPropertyValue('--lobby-scroll-gutter')).toBe(reserve);
+      expect(root.style.overflowY).toBe('scroll');
+      expect(body.style.paddingInlineEnd).toBe('6px');
+      expect(root.scrollTop).toBe(240);
+
+      root.scrollTop = 180;
+      closeDialog();
+      expect(root).not.toHaveAttribute('data-lobby-scroll-locked');
+      expect(root.style.getPropertyValue('--lobby-scroll-gutter')).toBe('');
+      expect(root.style.overflowY).toBe('scroll');
+      expect(root.style.scrollbarGutter).toBe(gutter);
+      expect(body.style.paddingInlineEnd).toBe('6px');
+      expect(root.scrollTop).toBe(240);
+      expect(trigger).toHaveFocus();
+    } finally {
+      cleanup();
+      clientWidth.mockRestore();
+      root.style.cssText = originalRootStyle;
+      body.style.cssText = originalBodyStyle;
+      root.scrollTop = originalTop;
+    }
+  });
+
   it('浏览规则后保留顶栏未提交的昵称草稿', () => {
     window.localStorage.setItem(NICKNAME_STORAGE_KEY, '松影');
     render(<HomePage client={clientStub()} />);

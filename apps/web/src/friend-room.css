@@ -183,7 +183,6 @@
 .room-other-game .active-seats { grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 5px; }
 .room-other-game > .game-stage {
   position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
 }
 .room-other-game :is(.four-board,.four-columns,.reversi-board,.dots-board,.quoridor-board) {
   width: min(100%, clamp(164px, calc(100dvh - 255px), 540px));
@@ -304,18 +303,6 @@
 .gomoku-record > header > button { min-height: 34px; height: 34px; width: 34px; padding: 0; }
 .gomoku-room .gomoku-record .gomoku-ledger { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .gomoku-room .gomoku-record .gomoku-ledger button { height: 34px; }
-.gomoku-record .gomoku-ledger {
-  --ledger-thumb: color-mix(in srgb, var(--line-strong) 58%, var(--muted));
-  scrollbar-color: var(--ledger-thumb) transparent;
-}
-@supports not (scrollbar-color: red transparent) {
-  .gomoku-record .gomoku-ledger::-webkit-scrollbar { width: 8px; }
-  .gomoku-record .gomoku-ledger::-webkit-scrollbar-track { background: transparent; }
-  .gomoku-record .gomoku-ledger::-webkit-scrollbar-thumb {
-    background: var(--ledger-thumb);
-    border-radius: 4px;
-  }
-}
 .gomoku-record .gomoku-record-foot { gap: 5px; }
 @media (prefers-reduced-motion: reduce) {
   .room-shell.friend-room.gomoku-room .gomoku-surface { transition: none; }
