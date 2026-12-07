@@ -370,9 +370,6 @@
   min-width: 0;
   gap: 1px;
 }
-[data-mobile-table] .poker-board-hand { font-size: clamp(11px, 3.4cqw, 16px); }
-[data-mobile-table] .poker-board-comparison { font-size: clamp(8px, 2.7cqw, 11px); }
-[data-mobile-table] .poker-best-five { gap: 3px; font-size: clamp(8px, 2.65cqw, 11px); }
 [data-mobile-table] .poker-payout-groups {
   flex-wrap: nowrap;
   overflow: auto hidden;
@@ -510,7 +507,6 @@
     width: 100%;
   }
   [data-mobile-table] .poker-board-result { align-self: center; }
-  [data-mobile-table] .poker-best-five { flex-wrap: wrap; justify-content: center; }
   [data-mobile-table] .poker-table-layout .poker-pot-coins { --chip-unit: 13px; }
   [data-mobile-table] .poker-pot-summary strong { font-size: 14px; }
   [data-mobile-table] .poker-actions {
@@ -541,9 +537,6 @@
     row-gap: 0;
   }
   [data-mobile-table] .poker-board-result { line-height: 1.08; }
-  [data-mobile-table] .poker-board-hand { font-size: 11px; }
-  [data-mobile-table] .poker-board-comparison { font-size: 9px; }
-  [data-mobile-table] .poker-best-five { flex-wrap: nowrap; gap: 2px; font-size: 8px; }
   [data-mobile-table] .poker-payout-groups > button { min-height: 17px; font-size: 8px; padding-block: 1px; }
   [data-mobile-table] .poker-actions { --control-height: 26px; }
   [data-mobile-table] .poker-wager-inline { row-gap: 2px; }

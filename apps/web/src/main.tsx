@@ -18,6 +18,7 @@ import './motion.css';
 import './poker-desktop.css';
 import './poker-mobile.css';
 import './poker-mobile-seats.css';
+import './poker-showdown.css';
 
 const root = document.getElementById('root');
 

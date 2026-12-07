@@ -316,7 +316,6 @@
 }
 .poker-decisions.poker-settlement-actions > .ui-button { width: 100%; min-height: 44px; }
 .poker-settlement-actions .room-top-action svg { display: none; }
-.poker-settlement-progress b { font-variant-numeric: tabular-nums; }
 @keyframes poker-settlement-fade-in {
   from { opacity: .5; }
   to { opacity: 1; }

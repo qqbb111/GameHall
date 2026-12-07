@@ -1,4 +1,4 @@
-import { comparePokerHands, splitPokerPot, type PokerCard, type PokerHandValue, type PokerSeat, type TexasHoldemHandResult, type TexasHoldemView } from '@gamehall/game-core';
+import { splitPokerPot, type PokerSeat, type TexasHoldemView } from '@gamehall/game-core';
 import type { ChipTransfer, TableFrame, TablePresentation } from './poker-presentation';
 
 export const pokerChipValues = [100, 25, 5, 1] as const;
@@ -71,69 +71,6 @@ export function pokerPotLabel(index: number | undefined, count: number): string 
   if (index === undefined || count <= 1) return '底池';
   if (index === 0) return '主池';
   return count === 2 ? '边池' : `边池 ${index}`;
-}
-
-const rankSymbols: Partial<Record<number, string>> = { 14: 'A', 13: 'K', 12: 'Q', 11: 'J' };
-const rankSymbol = (rank: number) => rankSymbols[rank] ?? String(rank);
-
-export function describePokerHand(hand: PokerHandValue) {
-  const ranks = hand.tiebreakers;
-  const primary = ranks[0]!;
-  const first = rankSymbol(primary);
-  const second = ranks[1] === undefined ? '' : rankSymbol(ranks[1]);
-  const titles: Record<PokerHandValue['category'], string> = {
-    'high-card': `${first} 高牌`,
-    pair: `一对${first}`,
-    'two-pair': `两对 ${first} / ${second}`,
-    'three-of-a-kind': `三条${first}`,
-    straight: `${first} 高顺子`,
-    flush: `${first} 高同花`,
-    'full-house': `葫芦 ${first} / ${second}`,
-    'four-of-a-kind': `四条${first}`,
-    'straight-flush': `${first} 高同花顺`,
-  };
-  const straight = hand.category === 'straight' || hand.category === 'straight-flush';
-  const order = !straight ? ranks : primary === 5 ? [5, 4, 3, 2, 14] : Array.from({ length: 5 }, (_, index) => primary - index);
-  return {
-    title: titles[hand.category],
-    cards: order.flatMap((rank) => hand.bestFive.filter((card: PokerCard) => card.rank === rank)),
-  };
-}
-
-const comparisonRanks: Record<PokerHandValue['category'], readonly string[]> = {
-  'high-card': ['最高牌'],
-  pair: ['对子', '踢脚', '第二踢脚', '第三踢脚'],
-  'two-pair': ['大对', '小对', '踢脚'],
-  'three-of-a-kind': ['三条', '踢脚', '第二踢脚'],
-  straight: ['顺子最高牌'],
-  flush: ['同花最高牌'],
-  'full-house': ['葫芦三条', '葫芦对子'],
-  'four-of-a-kind': ['四条', '踢脚'],
-  'straight-flush': ['同花顺最高牌'],
-};
-
-export function explainPokerWin(result: TexasHoldemHandResult, seat: PokerSeat, potIndex: number | undefined): {
-  title: string; cards: PokerCard[]; comparison?: string;
-} | undefined {
-  if (result.reason === 'fold') return { title: '其他玩家已弃牌', cards: [] };
-  const winner = result.hands.find((hand) => hand.seat === seat)?.value;
-  if (!winner) return;
-  const description = describePokerHand(winner);
-  const pot = potIndex === undefined ? undefined : result.pots[potIndex];
-  if (!pot?.winners.includes(seat)) return description;
-  if (pot.winners.length > 1) return { ...description, comparison: '牌力相同，平分此池' };
-  if (pot.eligibleSeats.length === 1) return { ...description, comparison: '唯一有资格争夺此池' };
-  const challenger = result.hands
-    .filter((hand) => pot.eligibleSeats.includes(hand.seat) && !pot.winners.includes(hand.seat))
-    .sort((a, b) => comparePokerHands(b.value, a.value))[0]?.value;
-  if (!challenger || comparePokerHands(winner, challenger) <= 0) return description;
-  if (winner.category !== challenger.category) return { ...description, comparison: `胜过${describePokerHand(challenger).title}` };
-  const difference = winner.tiebreakers.findIndex((rank, index) => rank !== challenger.tiebreakers[index]);
-  const winningRank = winner.tiebreakers[difference];
-  const losingRank = challenger.tiebreakers[difference];
-  if (winningRank === undefined || losingRank === undefined) return description;
-  const label = comparisonRanks[winner.category][difference] ?? `第 ${difference + 1} 张`;
-  return { ...description, comparison: `${label} ${rankSymbol(winningRank)} > ${rankSymbol(losingRank)}` };
 }
 
 export function collectPokerChips(from: TexasHoldemView, after: TexasHoldemView, version: number, seatActions: TablePresentation['seatActions']) {

@@ -480,10 +480,6 @@
   text-align: center;
   line-height: 1.16;
 }
-.poker-board-hand { max-width: 100%; color: var(--poker-table-gold); font-size: clamp(15px, 1.65vw, 23px); }
-.poker-board-comparison { font-size: clamp(10px, 1.2vw, 13px); }
-.poker-best-five { display: flex; gap: 4px; color: #faf0dc; font: 730 13px/1.2 var(--poker-number); white-space: nowrap; }
-.poker-best-five > [data-red] { color: #ffc2af; }
 .poker-payout-groups {
   display: flex;
   flex-wrap: wrap;
@@ -584,14 +580,6 @@
 @keyframes poker-digit-reel { to { transform: translateY(calc(var(--reel-steps) * -1.13em)); } }
 
 [data-desktop-table] .poker-board-result { align-self: start; min-width: 0; }
-[data-desktop-table] .poker-board-hand { font-size: clamp(13px, 1.25cqw, 22px); }
-[data-desktop-table] .poker-best-five {
-  max-width: 100%;
-  flex-wrap: wrap;
-  justify-content: center;
-  row-gap: 0;
-  font-size: clamp(10px, .85cqw, 13px);
-}
 
 @media (height > 640px) {
   [data-desktop-table] .seat-south { --seat-y: calc(82% + 5px); }
@@ -599,15 +587,7 @@
 
 @media (height > 560px) {
   [data-desktop-table] .poker-board-result {
-    grid-template-columns: auto auto;
-    justify-content: center;
     align-items: center;
-    column-gap: 9px;
-  }
-  [data-desktop-table] .poker-board-hand,
-  [data-desktop-table] .poker-payout-stepper,
-  [data-desktop-table] .poker-board-result:not(:has(.poker-board-comparison)) .poker-best-five {
-    grid-column: 1 / -1;
   }
 }
 

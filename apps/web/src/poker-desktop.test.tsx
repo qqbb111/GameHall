@@ -1,11 +1,11 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
-import { applyTexasHoldemAction, createPokerDeck, createTexasHoldemState, texasHoldemDefinition, type PokerHandValue, type PokerSeat, type TexasHoldemAction, type TexasHoldemHandResult, type TexasHoldemState } from '@gamehall/game-core';
+import { applyTexasHoldemAction, createPokerDeck, createTexasHoldemState, texasHoldemDefinition, type PokerSeat, type TexasHoldemAction, type TexasHoldemState } from '@gamehall/game-core';
 import { PokerSeatBalance } from './PokerSeatBalance';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pathAroundCardSlots } from './poker-chip-path';
 import { pokerDesktopQuery, pokerPortraitQuery, pokerPresentationFrames, pokerSeatActions, type PokerSnapshot, type TableFrame } from './poker-presentation';
-import { explainPokerWin, tablePayouts } from './poker-chip-presentation';
+import { tablePayouts } from './poker-chip-presentation';
 import { usePokerPresentation } from './usePokerPresentation';
 
 afterEach(() => {
@@ -332,13 +332,21 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   const table = (frame?: TableFrame) => <TexasHoldemGame state={frame?.view ?? snap(fold, 3).view} mySeat={0} snapshotVersion={3} active
     onAction={vi.fn()} sequencePresentation={frame ?? { id: '3' }} />;
   const rendered = render(table(frames.at(-1)));
+  const pot = rendered.container.querySelector('.poker-pot-summary');
+  const chipAnchor = rendered.container.querySelector('[data-chip-pot]');
+  const community = screen.getByLabelText('公共牌，共 0 张');
+  expect(chipAnchor).toBeInTheDocument();
+  expect(pot).toHaveTextContent('底池0');
+  expect(pot).not.toHaveAttribute('data-settled-empty');
   expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
   expect(screen.queryByRole('button', { name: '结算明细' })).toBeNull();
   expect(within(screen.getByRole('group', { name: '下注操作' })).getByRole('button', { name: '弃牌' })).toBeDisabled();
-  expect(screen.getByRole('region', { name: '当前派彩牌组' })).toHaveTextContent('其他玩家已弃牌');
+  expect(screen.getByRole('region', { name: '当前派彩牌组' })).toHaveTextContent('其余玩家弃牌，收下底池');
   rendered.rerender(table());
   const actions = screen.getByRole('group', { name: '结算操作' });
-  expect(within(actions).getByRole('button', { name: '准备下一手' })).toBeEnabled();
+  const ready = within(actions).getByRole('button', { name: '准备下一手' });
+  expect(ready).toBeEnabled();
+  expect(ready).toHaveAccessibleDescription('下一手确认 0/2');
   expect(within(actions).getByRole('button', { name: '结算明细' })).toBeEnabled();
   expect(screen.queryByRole('group', { name: '下注操作' })).toBeNull();
   expect(screen.getByRole('slider', { name: '本次待投筹码' })).toBeDisabled();
@@ -346,6 +354,28 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   expect(amount).toBeDisabled();
   expect(amount).toHaveValue('');
   expect(screen.getByLabelText('底池筹码已结算')).toHaveTextContent('底池0');
+  expect(pot).toHaveAttribute('data-settled-empty', 'true');
+  expect(rendered.container.querySelector('.poker-pot-summary')).toBe(pot);
+  expect(rendered.container.querySelector('[data-chip-pot]')).toBe(chipAnchor);
+  expect(screen.getByLabelText('公共牌，共 0 张')).toBe(community);
+});
+
+it('shows a folded player as ready without revealing their cards or replacing their seat', () => {
+  const shove = step(initial(), 0, { type: 'allIn' });
+  const folded = step(shove, 7, { type: 'fold' });
+  const prepared = step(folded, 7, { type: 'readyNextHand' });
+  const table = (state: TexasHoldemState) => <TexasHoldemGame state={snap(state, 3).view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '3' }} botSeats={[{ seat: 7 }]} />;
+  const rendered = render(table(folded));
+  const opponent = screen.getByRole('article', { name: '电脑 8' });
+  expect(within(opponent).getByText('已弃牌')).toBeVisible();
+  const covered = within(opponent).getAllByRole('img', { name: '盖牌' });
+  rendered.rerender(table(prepared));
+  expect(opponent).toHaveClass('is-folded');
+  expect(within(opponent).getByText('已准备')).toHaveAttribute('data-ready', 'true');
+  expect(within(opponent).queryByText('已弃牌')).toBeNull();
+  expect(within(opponent).getAllByRole('img', { name: '盖牌' })).toEqual(covered);
+  expect(screen.getByRole('button', { name: '准备下一手' })).toHaveAccessibleDescription('下一手确认 1/2');
 });
 
 it('keeps eight mobile seats and fixed card and balance lanes while editing a wager', () => {
@@ -460,42 +490,6 @@ it.each(['mobile', 'desktop'])('keeps earlier eliminations visible during later 
   expect(earlier.getByText('已出局')).toBeVisible();
 });
 
-function handValue(category: PokerHandValue['category'], ...tiebreakers: number[]): PokerHandValue {
-  return { category, tiebreakers, bestFive: [], label: '' };
-}
-
-it('uses the strongest eligible losing hand and explains the exact deciding kicker', () => {
-  const result: TexasHoldemHandResult = {
-    handNumber: 1, reason: 'showdown', winners: [0, 1],
-    payouts: [{ seat: 0, amount: 80 }, { seat: 1, amount: 120 }],
-    pots: [
-      { amount: 120, eligibleSeats: [0, 1, 2, 3], winners: [1] },
-      { amount: 80, eligibleSeats: [0, 2, 3], winners: [0] },
-    ],
-    hands: [
-      { seat: 0, value: handValue('pair', 10, 14, 11, 5) },
-      { seat: 1, value: handValue('flush', 14, 11, 10, 8, 7) },
-      { seat: 2, value: handValue('pair', 10, 13, 12, 8) },
-      { seat: 3, value: handValue('pair', 10, 14, 9, 5) },
-    ],
-  };
-  expect(explainPokerWin(result, 0, 1)).toMatchObject({ title: '一对10', comparison: '第二踢脚 J > 9' });
-  expect(explainPokerWin(result, 1, 0)).toMatchObject({ title: 'A 高同花', comparison: '胜过一对10' });
-  expect(explainPokerWin(result, 0, undefined)).toEqual({ title: '一对10', cards: [] });
-});
-
-it('explains a split or fold without inventing a rank comparison', () => {
-  const result: TexasHoldemHandResult = {
-    handNumber: 1, reason: 'showdown', winners: [0, 1],
-    payouts: [{ seat: 0, amount: 20 }, { seat: 1, amount: 20 }],
-    pots: [{ amount: 40, eligibleSeats: [0, 1], winners: [0, 1] }],
-    hands: [{ seat: 0, value: handValue('straight', 14) }, { seat: 1, value: handValue('straight', 14) }],
-  };
-  expect(explainPokerWin(result, 0, 0)).toMatchObject({ title: 'A 高顺子', comparison: '牌力相同，平分此池' });
-  expect(explainPokerWin({ ...result, reason: 'fold', hands: [] }, 0, 0)).toEqual({ title: '其他玩家已弃牌', cards: [] });
-});
-
-
 function sidePotFixture() {
   let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => .183 });
   [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [100, 190, 3630, 50];
@@ -513,25 +507,26 @@ it('pages across every side pot in order and updates the reason for the selected
   const previous = within(groups).getByRole('button', { name: '上一组牌' });
   const next = within(groups).getByRole('button', { name: '下一组牌' });
   expect(next).toBeDisabled();
-  expect(within(groups).getByText('边池 2 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('边池 2')).toBeInTheDocument();
   expect(within(groups).getByText('3/3')).toBeInTheDocument();
-  expect(payout).toHaveTextContent('胜过一对J');
-  expect(within(payout).getByLabelText('最佳五张牌')).toHaveTextContent('A♣10♣5♣4♣2♣');
+  expect(payout).toHaveTextContent('同花胜过一对 J');
+  expect(screen.getByRole('img', { name: 'A♣，胜方关键牌' })).toBeInTheDocument();
+  expect(screen.getAllByRole('img', { name: /J.，对照牌/ })).toHaveLength(2);
   fireEvent.click(previous);
-  expect(within(groups).getByText('边池 1 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('边池 1')).toBeInTheDocument();
   expect(within(groups).getByText('2/3')).toBeInTheDocument();
   fireEvent.click(previous);
   expect(previous).toBeDisabled();
-  expect(within(groups).getByText('主池 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('主池')).toBeInTheDocument();
   expect(within(groups).getByText('1/3')).toBeInTheDocument();
-  expect(payout).toHaveTextContent('同花最高牌 A > K');
+  expect(payout).toHaveTextContent('同为同花同花高牌 A胜过K');
   fireEvent.click(next);
-  expect(within(groups).getByText('边池 1 · 玩家 3')).toBeInTheDocument();
+  expect(within(groups).getByText('边池 1')).toBeInTheDocument();
   expect(within(groups).getByText('2/3')).toBeInTheDocument();
-  expect(payout).toHaveTextContent('胜过一对J');
+  expect(payout).toHaveTextContent('同花胜过一对 J');
 });
 
-it('switches the highlighted five cards between tied winners while keeping the split explanation', () => {
+it('keeps a split neutral and shows each tied winner’s full hand in the details', () => {
   desktopMedia(true);
   let seed = 23;
   const start = createTexasHoldemState({
@@ -542,14 +537,15 @@ it('switches the highlighted five cards between tied winners while keeping the s
   render(<TexasHoldemGame state={snap(state, 3).view} mySeat={0} active
     onAction={vi.fn()} sequencePresentation={{ id: '3' }} />);
   const payout = screen.getByRole('region', { name: '当前派彩牌组' });
-  const cards = within(payout).getByLabelText('最佳五张牌');
+  const details = screen.getByLabelText('第 1 手结算');
   expect(payout).toHaveTextContent('牌力相同，平分此池');
-  expect(cards).toHaveTextContent('A♥');
-  expect(cards).not.toHaveTextContent('A♠');
+  expect(screen.queryAllByRole('img', { name: /胜方关键牌|对照牌/ })).toHaveLength(0);
+  expect(within(details).getByText(/最佳五张.*A♥/)).toBeInTheDocument();
+  expect(within(details).getByText(/最佳五张.*A♠/)).toBeInTheDocument();
   fireEvent.click(within(payout).getByRole('button', { name: '上一组牌' }));
   expect(payout).toHaveTextContent('牌力相同，平分此池');
-  expect(cards).toHaveTextContent('A♠');
-  expect(cards).not.toHaveTextContent('A♥');
+  expect(payout).toHaveTextContent('1/2');
+  expect(screen.queryAllByRole('img', { name: /胜方关键牌|对照牌/ })).toHaveLength(0);
 });
 
 
@@ -571,9 +567,9 @@ it('reveals the initially selected and keyboard-focused mobile payout buttons in
     const { container } = render(<TexasHoldemGame state={sidePotFixture()} mySeat={0} active
       onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
     const rail = screen.getByRole('group', { name: '切换派彩牌组' });
-    const first = within(rail).getByRole('button', { name: '主池 · 玩家 3' });
-    const middle = within(rail).getByRole('button', { name: '边池 1 · 玩家 3' });
-    const last = within(rail).getByRole('button', { name: '边池 2 · 玩家 3' });
+    const first = within(rail).getByRole('button', { name: '主池 1' });
+    const middle = within(rail).getByRole('button', { name: '边池 1 2' });
+    const last = within(rail).getByRole('button', { name: '边池 2 3' });
     expect(last).toHaveAttribute('aria-pressed', 'true');
     expect(rail.scrollLeft).toBe(74);
 

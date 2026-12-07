@@ -445,11 +445,9 @@ describe('game components', () => {
     expect(screen.getByRole('textbox', { name: '加注至' })).toBeDisabled();
     expect(screen.getByText('已派彩')).toBeInTheDocument();
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
-    const progress = within(screen.getByLabelText('德州扑克操作')).getByRole('status');
-    expect(progress).toHaveTextContent('已确认 0 / 2');
-    expect(actions).not.toContainElement(progress);
     const ready = within(actions).getByRole('button', { name: '准备下一手' });
     expect(details).not.toContainElement(ready);
+    expect(ready).toHaveTextContent('准备下一手0 / 2');
     expect(ready).toHaveAccessibleDescription('下一手确认 0/2');
     rerender(table(false));
     expect(ready).toBeDisabled();
@@ -461,9 +459,10 @@ describe('game components', () => {
     if (!confirmed.ok) throw new Error(confirmed.error.message);
     state = confirmed.state;
     rerender(table(true));
-    expect(ready).toHaveAccessibleName('已确认');
+    expect(within(actions).getByRole('button', { name: '已准备' })).toBe(ready);
     expect(ready).toBeDisabled();
-    expect(progress).toHaveTextContent('已确认 1 / 2');
+    expect(ready).toHaveTextContent('已准备1 / 2');
+    expect(ready).toHaveAccessibleDescription('下一手确认 1/2');
     fireEvent.click(ready);
     expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'readyNextHand' });
   });
