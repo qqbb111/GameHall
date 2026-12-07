@@ -8,10 +8,12 @@ import { LightsOutPracticePage } from './LightsOutPracticePage';
 import { PokerPracticePage } from './PokerPracticePage';
 import { rememberNickname } from './client-preferences';
 import { useGameHallClient } from './gamehall-client';
+import type { LobbyGameId } from './lobby-games';
 import { leavePracticeAddress, practiceFromSearch, pushPracticeAddress, type PracticeGameId } from './solo-navigation';
 
 export function App() {
   const client = useGameHallClient();
+  const [homeGame, setHomeGame] = useState<LobbyGameId>('gomoku');
   const [practiceRoute, setPracticeRoute] = useState(() => ({ gameId: practiceFromSearch(window.location.search), source: 'initial' as 'initial' | 'push' | 'pop' | 'replace', revision: 0 }));
   const practiceGame = practiceRoute.gameId;
   const view = practiceGame ? `practice:${practiceGame}` : client.room ? `room:${client.room.roomId}` : 'home';
@@ -100,6 +102,10 @@ export function App() {
   if (practiceGame === 'texas-holdem') return <PokerPracticePage recoveredRoom={!!client.room} onExit={exitPractice} />;
   if (practiceGame) return <SoloPracticePage key={practiceGame} gameId={practiceGame} recoveredRoom={!!client.room} onExit={exitPractice}
     session={client.session} sessionLoading={client.loading} refreshSession={() => client.reconnect('session')} />;
-  return client.room ? <RoomPage client={client} onPractice={(gameId) => enterPractice(gameId, `card:${gameId}`, homeFriendEntry.current?.top ?? 0)} />
-    : <HomePage client={client} onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
+  return client.room ? <RoomPage client={client} onPractice={(gameId) => {
+    setHomeGame(gameId);
+    enterPractice(gameId, `card:${gameId}`, homeFriendEntry.current?.top ?? 0);
+  }} />
+    : <HomePage client={client} initialGame={homeGame} onSelectGame={setHomeGame}
+      onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;
 }

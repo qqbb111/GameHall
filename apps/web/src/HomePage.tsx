@@ -1,58 +1,43 @@
-import { BookOpen, LoaderCircle, LogIn, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, BookOpen, Clock, LoaderCircle, LogIn, Users, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameId } from '@gamehall/protocol';
 import { BrandMark } from './BrandMark';
 import { readRememberedNickname } from './client-preferences';
-import { GameArtwork } from './GameArtwork';
 import type { GameHallClient } from './gamehall-client';
-import { games } from './games';
 import { readLightsOutHomeAttempt } from './lights-out-progress';
+import { isLocalPuzzle, lobbyGames, type LobbyGameId } from './lobby-games';
 import { parseRoomCodeInput, removeRoomQueryFromAddress } from './room-code';
 import { readSokobanHomeAttempt } from './sokoban-progress';
 import type { PracticeGameId } from './solo-navigation';
-import { ThemeToggle } from './Theme';
 import './lobby.css';
 
-type LocalPuzzleId = 'sokoban' | 'lights-out';
-type LobbyCard = {
-  id: GameId | LocalPuzzleId;
-  name: string;
-  meta: string;
-  rules: string;
-  practice?: PracticeGameId;
-};
-
-const cards: LobbyCard[] = [
-  ...(['gomoku', 'texas-holdem', 'connect-four', 'splendor', 'reversi', 'dots-and-boxes', 'twenty-four', 'quoridor'] as const).map((id) => {
-    const game = games.find((entry) => entry.id === id)!;
-    const name = id === 'twenty-four' ? '24 点' : game.name;
-    const meta = id === 'twenty-four' ? '算式解谜 · 练习与抢答'
-      : id === 'texas-holdem' ? '2–8 人 · 单桌锦标赛'
-      : `${game.players} · 约 ${game.duration}`;
-    const rules = id === 'twenty-four' ? `${game.rules} 单人可做 10 题练习或参加 60 秒挑战。` : game.rules!;
-    const card = { id, name, meta, rules };
-    return id === 'splendor' || id === 'quoridor' ? card : { ...card, practice: id };
-  }),
-  { id: 'sokoban', name: '推箱子', meta: '解谜 · 10 关', practice: 'sokoban',
-    rules: '把所有箱子推到目标位置即可过关。每次只能推动一个箱子，不能穿墙。' },
-  { id: 'lights-out', name: '连灯解谜', meta: '解谜 · 12 关', practice: 'lights-out',
-    rules: '点击一格会翻转该格和它上下左右相邻灯的状态。所有灯熄灭时通关。' },
-];
-const upcoming = games.filter((game) => game.status === 'soon');
+const PointCloud = lazy<ComponentType<{ game: LobbyGameId }>>(
+  () => import('./LobbyPointCloud').catch(() => ({ default: () => null })),
+);
 const nicknameSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
+const nicknameErrorText = '昵称请填写 1–16 个可显示字符';
+const codeErrorText = '请输入完整的 6 位邀请码';
 
 type RoomAction = { kind: 'create'; gameId: GameId; nickname: string } | { kind: 'join'; roomCode: string; nickname: string };
-type HomeDialog = { kind: 'rules'; card: LobbyCard } | { kind: 'request'; action: Extract<RoomAction, { kind: 'join' }> };
+type HomeDialog = 'rules' | 'join';
 
-function isLocalPuzzle(id: LobbyCard['id']): id is LocalPuzzleId {
-  return id === 'sokoban' || id === 'lights-out';
+function validNickname(value: string) {
+  const length = [...nicknameSegmenter.segment(value.trim())].length;
+  return length >= 1 && length <= 16;
 }
 
-function entryLabel(card: LobbyCard): string {
-  if (card.id === 'sokoban') return readSokobanHomeAttempt().kind === 'saved' ? '继续游戏' : '开始游戏';
-  if (card.id === 'lights-out') return readLightsOutHomeAttempt().kind === 'saved' ? '继续游戏' : '开始游戏';
+function entryLabel(id: LobbyGameId): string {
+  if (id === 'sokoban') return readSokobanHomeAttempt().kind === 'saved' ? '继续游戏' : '开始游戏';
+  if (id === 'lights-out') return readLightsOutHomeAttempt().kind === 'saved' ? '继续游戏' : '开始游戏';
   return '进入游戏';
+}
+
+function GameMeta({ game }: { game: (typeof lobbyGames)[number] }) {
+  return <div className="game-meta">
+    <span><Users className="icon" aria-hidden="true" />{game.players}</span>
+    <span><Clock className="icon" aria-hidden="true" />{game.time}</span>
+  </div>;
 }
 
 function ConnectingNotice() {
@@ -61,35 +46,39 @@ function ConnectingNotice() {
     const timer = window.setTimeout(() => setVisible(true), 1_200);
     return () => window.clearTimeout(timer);
   }, []);
-  return visible ? <p className="connection-state is-interrupted" role="status">正在连接实时服务</p> : null;
+  return visible ? <span role="status">正在连接实时服务</span> : null;
 }
 
-export function HomePage({ client, onPractice, onFriendEntry }: {
+export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gomoku', onSelectGame }: {
   client: GameHallClient;
   onPractice?: (gameId: PracticeGameId, origin?: string) => void;
   onFriendEntry?: (origin: string) => void;
+  initialGame?: LobbyGameId;
+  onSelectGame?: (gameId: LobbyGameId) => void;
 }) {
+  const [selected, setSelected] = useState(() => lobbyGames.findIndex((game) => game.id === initialGame));
+  const game = lobbyGames[selected]!;
+  const local = isLocalPuzzle(game.id);
   const [nickname, setNickname] = useState(readRememberedNickname);
-  const [roomCode, setRoomCode] = useState(() => parseRoomCodeInput(window.location.search) || client.session?.reconnectableRoomCode || '');
+  const [roomCodeDraft, setRoomCodeDraft] = useState<string | null>(null);
+  const roomCode = roomCodeDraft ?? (parseRoomCodeInput(window.location.search) || client.session?.reconnectableRoomCode || '');
   const [nicknameError, setNicknameError] = useState(false);
   const [joinError, setJoinError] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
-  const [roomPending, setRoomPending] = useState(false);
-  const [pendingCard, setPendingCard] = useState<GameId | null>(null);
-  const [cardError, setCardError] = useState<{ gameId: GameId; message: string } | null>(null);
+  const [pending, setPending] = useState<RoomAction['kind'] | null>(null);
   const [dialog, setDialog] = useState<HomeDialog | null>(null);
   const lobby = useRef<HTMLDivElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
+  const joinNicknameInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
-  const joinButton = useRef<HTMLButtonElement>(null);
   const modal = useRef<HTMLDivElement>(null);
   const modalTrigger = useRef<HTMLElement | null>(null);
   const pendingRequest = useRef(false);
   const composing = useRef(false);
-  const canUseRooms = !roomPending && client.connection === 'online';
+  const online = client.connection === 'online';
+  const roomClosed = online && client.error?.event === 'room:closed' ? client.error.message : null;
 
   const dialogOpen = dialog !== null;
-  const dialogKind = dialog?.kind;
   useLayoutEffect(() => {
     if (!dialogOpen) return;
     const scrollRoot = (document.scrollingElement ?? document.documentElement) as HTMLElement;
@@ -99,16 +88,16 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
     const layoutWidth = document.documentElement.clientWidth;
     const gutter = !stableGutter && layoutWidth > 0 ? Math.max(0, window.innerWidth - layoutWidth) : 0;
     const background = lobby.current;
-    if (gutter > 0) scrollRoot.style.setProperty('--lobby-scroll-gutter', `${gutter}px`);
+    if (gutter > 0) scrollRoot.style.setProperty('--lobby-scroll-gutter', gutter + 'px');
     scrollRoot.setAttribute('data-lobby-scroll-locked', '');
     background?.setAttribute('inert', '');
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !pendingRequest.current) {
+      if (event.key === 'Escape' && !event.isComposing && !composing.current && !pendingRequest.current) {
         event.preventDefault();
         setDialog(null);
       }
       if (event.key !== 'Tab') return;
-      const focusable = [...(modal.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
+      const focusable = [...(modal.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? [])];
       const first = focusable[0] ?? modal.current;
       const last = focusable.at(-1) ?? modal.current;
       if (!focusable.includes(document.activeElement as HTMLElement) || (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
@@ -124,80 +113,74 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
       if (scrollRoot.scrollTop !== scrollTop) scrollRoot.scrollTop = scrollTop;
       if (scrollRoot.scrollLeft !== scrollLeft) scrollRoot.scrollLeft = scrollLeft;
       background?.removeAttribute('inert');
-      if (modalTrigger.current?.isConnected) {
-        modalTrigger.current.focus({ preventScroll: true });
-      }
+      composing.current = false;
+      if (modalTrigger.current?.isConnected) modalTrigger.current.focus({ preventScroll: true });
     };
   }, [dialogOpen]);
 
-  useEffect(() => {
-    if (!dialogKind) return;
-    (modal.current?.querySelector<HTMLElement>('[data-dialog-primary]:not(:disabled)')
-      ?? modal.current?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
-  }, [dialogKind]);
+  useLayoutEffect(() => {
+    if (dialog) modal.current?.querySelector<HTMLElement>('[data-dialog-initial]')?.focus({ preventScroll: true });
+  }, [dialog]);
 
   useEffect(() => {
-    if (roomPending) modal.current?.focus({ preventScroll: true });
+    if (pending === 'join') modal.current?.focus({ preventScroll: true });
     else if (roomError && document.activeElement === modal.current) {
-      (modal.current?.querySelector<HTMLElement>('[data-dialog-primary]:not(:disabled)')
+      (modal.current?.querySelector<HTMLElement>('button[type="submit"]:not(:disabled)')
         ?? modal.current?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
     }
-  }, [roomPending, roomError]);
+  }, [pending, roomError]);
+
+  function updateNickname(value: string) {
+    setNickname(value);
+    setNicknameError(false);
+  }
 
   function openDialog(next: HomeDialog, origin: HTMLElement) {
+    if (pendingRequest.current || composing.current) return;
     modalTrigger.current = origin;
     setRoomError(null);
+    setJoinError(false);
     setDialog(next);
   }
 
-  function validatedNickname() {
-    const value = nickname.trim();
-    const length = [...nicknameSegmenter.segment(value)].length;
-    if (length >= 1 && length <= 16) return value;
-    setNicknameError(true);
-    nicknameInput.current?.focus();
-    return null;
+  function selectGame(index: number) {
+    if (pendingRequest.current || index === selected) return;
+    setSelected(index);
+    setRoomError(null);
+    onSelectGame?.(lobbyGames[index]!.id);
   }
 
-  function enterPractice(gameId: PracticeGameId) {
-    setDialog(null);
-    onPractice?.(gameId, `card:${gameId}`);
-  }
-
-  function enterCard(card: LobbyCard) {
-    if (pendingRequest.current) return;
-    if (isLocalPuzzle(card.id)) {
-      enterPractice(card.id);
-    } else if (canUseRooms && !composing.current) {
-      const value = validatedNickname();
-      if (value) void submitRoom({ kind: 'create', gameId: card.id, nickname: value });
+  function enterGame() {
+    if (pendingRequest.current || composing.current) return;
+    if (isLocalPuzzle(game.id)) {
+      onPractice?.(game.id, 'card:' + game.id);
+    } else if (online) {
+      if (!validNickname(nickname)) {
+        setNicknameError(true);
+        nicknameInput.current?.focus();
+        return;
+      }
+      void submitRoom({ kind: 'create', gameId: game.id, nickname: nickname.trim() });
     }
   }
 
-  function openJoinDialog() {
-    if (!canUseRooms || composing.current || !joinButton.current) return;
-    const value = validatedNickname();
-    if (!value) return;
-    if (roomCode.length !== 6) {
-      setJoinError(true);
-      codeInput.current?.focus();
-      return;
-    }
-    openDialog({ kind: 'request', action: { kind: 'join', roomCode, nickname: value } }, joinButton.current);
+  function confirmJoin() {
+    if (pendingRequest.current || !online || composing.current) return;
+    const code = parseRoomCodeInput(roomCode);
+    const invalidNickname = !validNickname(nickname);
+    setNicknameError(invalidNickname);
+    setJoinError(code.length !== 6);
+    if (invalidNickname) joinNicknameInput.current?.focus();
+    else if (code.length !== 6) codeInput.current?.focus();
+    else void submitRoom({ kind: 'join', roomCode: code, nickname: nickname.trim() });
   }
 
   async function submitRoom(action: RoomAction) {
-    if (pendingRequest.current || !canUseRooms || composing.current) return;
-    onFriendEntry?.(action.kind === 'join' ? 'join' : `create:${action.gameId}`);
+    if (pendingRequest.current || !online || composing.current) return;
     pendingRequest.current = true;
-    setRoomPending(true);
+    setPending(action.kind);
     setRoomError(null);
-    setCardError(null);
-    if (action.kind === 'create') setPendingCard(action.gameId);
-    const reportError = (message: string) => {
-      if (action.kind === 'create') setCardError({ gameId: action.gameId, message });
-      else setRoomError(message);
-    };
+    onFriendEntry?.(action.kind === 'join' ? 'join' : 'create:' + action.gameId);
     try {
       const result = await (action.kind === 'join'
         ? client.joinRoom(action.nickname, action.roomCode)
@@ -205,126 +188,150 @@ export function HomePage({ client, onPractice, onFriendEntry }: {
       if (result.ok) {
         removeRoomQueryFromAddress();
         setDialog(null);
-      } else reportError(result.error.message);
+      } else setRoomError(result.error.message);
     } catch {
-      reportError('连接异常，请重试');
+      setRoomError('连接异常，请重试');
     } finally {
       pendingRequest.current = false;
-      setRoomPending(false);
-      setPendingCard(null);
+      setPending(null);
     }
   }
 
-  return <>
-    <div className="site-shell" ref={lobby}>
-      <div className="lobby-topbar">
-        <header className="lobby-shell topbar">
-          <a className="brand" href="#top" aria-label="GameHall 首页"><BrandMark /><strong>GameHall</strong></a>
-          <ThemeToggle showLabel />
-        </header>
-      </div>
-      <main className="lobby-shell" id="top">
-        <section className="lobby-heading" aria-labelledby="lobby-title">
-          <h1 id="lobby-title" className="lobby-title" tabIndex={-1}>游戏大厅</h1>
-          <form className="invite-form" aria-label="加入好友房"
-            onCompositionStart={() => { composing.current = true; }}
-            onCompositionEnd={() => { composing.current = false; }}
-            onSubmit={(event) => { event.preventDefault(); openJoinDialog(); }}>
-            <div className="invite-field nickname-field">
-              <label htmlFor="nickname">玩家昵称</label>
-              <input className="ui-input" ref={nicknameInput} id="nickname" value={nickname} maxLength={256}
-                aria-invalid={nicknameError} aria-describedby={nicknameError ? 'nickname-error' : undefined}
-                onChange={(event) => { setNickname(event.target.value); setNicknameError(false); }} placeholder="输入昵称" autoComplete="nickname" />
-              {nicknameError && <p className="lobby-error" id="nickname-error" role="alert">昵称请填写 1–16 个可显示字符</p>}
-            </div>
-            <div className="invite-field">
-              <label htmlFor="room-code">房间邀请码</label>
-              <input ref={codeInput} id="room-code" aria-invalid={joinError} aria-describedby={joinError ? 'join-error' : undefined}
-                className="ui-input" value={roomCode} placeholder="邀请码或邀请链接" autoCapitalize="characters" spellCheck={false}
-                onChange={(event) => { setRoomCode(composing.current ? event.target.value : parseRoomCodeInput(event.target.value)); setJoinError(false); }}
-                onCompositionEnd={(event) => setRoomCode(parseRoomCodeInput(event.currentTarget.value))} />
-              {joinError && <p className="lobby-error" id="join-error" role="alert">请输入完整的 6 位邀请码</p>}
-            </div>
-            <button ref={joinButton} className="ui-button is-primary invite-submit" type="submit" data-friend-origin="join" disabled={!canUseRooms}>
-              <LogIn size={17} aria-hidden="true" />加入房间
-            </button>
-            <div className="connection-notice">
-              {client.connection === 'connecting' && <ConnectingNotice />}
-              {client.connection === 'offline' && <>
-                <p className="connection-state is-interrupted" role="status">{client.error?.message ?? '实时服务连接中断'}</p>
-                <button className="ui-button is-quiet" type="button" onClick={() => client.reconnect()}>重新连接</button>
-              </>}
-              {client.connection === 'online' && client.error?.event === 'room:closed' && <>
-                <p className="connection-state is-interrupted" role="status">{client.error.message}</p>
-                <button className="ui-button is-quiet" type="button" onClick={client.clearError}>知道了</button>
-              </>}
-              {client.connection === 'online' && client.error?.event !== 'room:closed' && <p className="connection-state">实时服务在线</p>}
-            </div>
-          </form>
-        </section>
+  const label = entryLabel(game.id);
+  const joinPending = pending === 'join';
+  const announceConnection = client.connection === 'offline' && (client.error?.message ?? '实时服务连接中断');
+  const nicknameEvents = {
+    onCompositionStart: () => { composing.current = true; },
+    onCompositionEnd: () => { composing.current = false; },
+  };
 
-        <section className="catalog" aria-label="游戏目录">
-          <div className="game-grid">
-            {cards.map((card) => {
-              const label = entryLabel(card);
-              const local = isLocalPuzzle(card.id);
-              const loading = pendingCard === card.id;
-              const feedback = cardError?.gameId === card.id ? cardError.message : null;
-              const feedbackId = `card-error-${card.id}`;
-              return <article className="lobby-card" aria-labelledby={`title-${card.id}`} key={card.id}>
-                <button className="card-entry" type="button" aria-label={`${label}：${card.name}`}
-                  aria-describedby={feedback ? feedbackId : undefined} aria-disabled={roomPending || undefined} aria-busy={loading || undefined}
-                  disabled={!local && client.connection !== 'online'}
-                  data-practice-game={card.practice} data-practice-origin={card.practice ? `card:${card.id}` : undefined}
-                  data-friend-origin={!local ? `create:${card.id}` : undefined} onClick={() => enterCard(card)} />
-                {loading && <span className="card-entry-status" role="status"><LoaderCircle className="spin" size={16} aria-hidden="true" />正在入房</span>}
-                <GameArtwork kind={card.id} />
-                <div className="card-body">
-                  <div className="card-title"><h2 id={`title-${card.id}`}>{card.name}</h2><p>{card.meta}</p></div>
-                  <button className="ui-button is-quiet card-rules" type="button" aria-label={`查看${card.name}玩法规则`}
-                    onClick={(event) => openDialog({ kind: 'rules', card }, event.currentTarget)}>
-                    <BookOpen size={13} aria-hidden="true" />玩法规则
-                  </button>
-                </div>
-                {feedback && <p className="lobby-error card-error" id={feedbackId} role="alert">{feedback}</p>}
-              </article>;
-            })}
+  return <>
+    <div className="point-lobby" ref={lobby}>
+      <header className="top-bar">
+        <div className="lobby-brand" aria-label="GameHall 游戏大厅">
+          <BrandMark />
+          <span>GameHall</span>
+        </div>
+        <div className="room-tools">
+          <div className="connection">
+            {client.connection === 'connecting' && <ConnectingNotice />}
+            {online && <><i aria-hidden="true" /><span>实时服务在线</span></>}
+            {client.connection === 'offline' && <button className="status-action" type="button" onClick={() => client.reconnect()}>重新连接</button>}
+          </div>
+          <input className="nickname" ref={nicknameInput} aria-label="玩家昵称" autoComplete="nickname" maxLength={256}
+            placeholder="玩家昵称" value={nickname} aria-invalid={!dialog && nicknameError}
+            aria-describedby={!dialog && nicknameError ? 'lobby-feedback' : undefined}
+            onChange={(event) => updateNickname(event.target.value)} {...nicknameEvents} />
+          <button className="button join-button" type="button" data-friend-origin="join" aria-haspopup="dialog"
+            aria-disabled={pending !== null || undefined} onClick={(event) => openDialog('join', event.currentTarget)}>
+            <LogIn className="icon" aria-hidden="true" />加入房间
+          </button>
+        </div>
+      </header>
+
+      <main className="lobby-main" id="top">
+        <section className="stage" aria-label="当前游戏">
+          <div className="stage-copy">
+            <div className="game-category">
+              <span className="game-number" aria-hidden="true">{String(selected + 1).padStart(2, '0')}</span>
+              <span className="category-divider" aria-hidden="true" />
+              <span>{game.category}</span>
+            </div>
+            <div className="game-description" aria-live="polite" aria-atomic="true">
+              <h1 tabIndex={-1} className={game.id === 'twenty-four' ? 'mixed-title' : undefined}>{game.name}</h1>
+              <p>{game.description}</p>
+              <GameMeta game={game} />
+            </div>
+            <div className="game-actions">
+              <button className="button primary play-button" type="button" aria-label={label + '：' + game.name}
+                disabled={!local && !online} aria-disabled={pending !== null || undefined} aria-busy={pending === 'create' || undefined}
+                data-practice-game={local ? game.id : undefined} data-practice-origin={local ? 'card:' + game.id : undefined}
+                data-friend-origin={!local ? 'create:' + game.id : undefined} onClick={enterGame}>
+                {pending === 'create' ? '正在入房' : label}
+                {pending === 'create' ? <LoaderCircle className="icon spin" aria-hidden="true" /> : <ArrowRight className="icon" aria-hidden="true" />}
+              </button>
+              <button className="button rules-button" type="button" aria-label={'查看' + game.name + '玩法规则'} aria-haspopup="dialog"
+                aria-disabled={pending !== null || undefined} onClick={(event) => openDialog('rules', event.currentTarget)}>
+                <BookOpen className="icon" aria-hidden="true" />玩法规则
+              </button>
+            </div>
+            <div className="stage-feedback" id="lobby-feedback">
+              {!dialog && (nicknameError ? <span role="alert">{nicknameErrorText}</span>
+                : roomError ? <span role="alert">{roomError}</span>
+                  : pending === 'create' ? <span className="sr-only" role="status">正在入房</span>
+                    : announceConnection ? <span role="status">{announceConnection}</span>
+                      : roomClosed && <><span role="status">{roomClosed}</span>
+                        <button className="status-action" type="button" onClick={client.clearError}>知道了</button></>)}
+            </div>
+          </div>
+          <div className="stage-art">
+            <Suspense fallback={null}><PointCloud game={game.id} /></Suspense>
           </div>
         </section>
-        <details className="coming-details">
-          <summary>更多玩法正在准备 · {upcoming.length} 款</summary>
-          <ul className="coming-grid">{upcoming.map((game) => <li key={game.id}>{game.name}</li>)}</ul>
-        </details>
-        <footer className="lobby-footer"><span>GameHall</span><span>仅供娱乐</span></footer>
+
+        <nav className="game-nav" aria-label="选择游戏">
+          {lobbyGames.map((option, index) => <button className="game-link" key={option.id} type="button"
+            aria-current={index === selected ? 'true' : undefined} aria-disabled={pending !== null || undefined}
+            onClick={() => selectGame(index)}><span>{option.name}</span></button>)}
+        </nav>
       </main>
     </div>
 
-    {dialog && createPortal(<div className="ui-backdrop lobby-backdrop" onMouseDown={(event) => {
+    {dialog && createPortal(<div className="point-lobby-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !pendingRequest.current) setDialog(null);
     }}>
-      <div ref={modal} className="ui-dialog lobby-dialog" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="home-dialog-title">
-        <button type="button" className="ui-button is-quiet ui-dialog-close" disabled={roomPending}
-          onClick={() => setDialog(null)} aria-label={dialog.kind === 'rules' ? '关闭玩法规则' : '关闭入房确认'}>
-          <X size={18} aria-hidden="true" />
-        </button>
-        {dialog.kind === 'rules' && <>
-          <h2 id="home-dialog-title">{dialog.card.name} · 玩法规则</h2>
-          <p>{dialog.card.rules}</p>
-          <p className="rules-meta">{dialog.card.meta}</p>
-        </>}
-        {dialog.kind === 'request' && <>
-          <h2 id="home-dialog-title">加入房间</h2>
-          <p>玩家昵称 <strong>{dialog.action.nickname}</strong></p>
-          <p className="rules-meta">房间邀请码 <strong className="code-input">{dialog.action.roomCode}</strong></p>
-          {roomError && <p className="lobby-error" role="alert">{roomError}</p>}
-          {client.connection !== 'online' && <p className="lobby-error" role="status">实时服务连接中断</p>}
-          <div className="ui-dialog-actions">
-            <button className="ui-button" type="button" disabled={roomPending} onClick={() => setDialog(null)}>取消</button>
-            <button data-dialog-primary className="ui-button is-primary" type="button" disabled={!canUseRooms} onClick={() => void submitRoom(dialog.action)}>
-              {roomPending ? '正在入席' : '确认加入'}
+      <div ref={modal} className="sheet" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="home-dialog-title">
+        <div className="sheet-inner">
+          <header className="sheet-heading">
+            <h2 id="home-dialog-title">{dialog === 'rules' ? game.name + ' · 玩法规则' : '加入房间'}</h2>
+            <button type="button" className="icon-button" disabled={joinPending}
+              onClick={() => setDialog(null)} aria-label={dialog === 'rules' ? '关闭玩法规则' : '关闭加入房间'}
+              data-dialog-initial={dialog === 'rules' ? '' : undefined}>
+              <X className="icon" aria-hidden="true" />
             </button>
-          </div>
-        </>}
+          </header>
+          {dialog === 'rules' && <>
+            <p className="sheet-copy">{game.rules}</p>
+            <div className="sheet-meta"><GameMeta game={game} /></div>
+          </>}
+          {dialog === 'join' && <form className="join-form" aria-label="加入好友房" onSubmit={(event) => {
+            event.preventDefault();
+            confirmJoin();
+          }}>
+            <label htmlFor="join-nickname">玩家昵称</label>
+            <input ref={joinNicknameInput} id="join-nickname" value={nickname} placeholder="输入昵称" autoComplete="nickname" maxLength={256}
+              disabled={joinPending} aria-invalid={nicknameError}
+              aria-describedby={nicknameError ? 'join-nickname-error' : undefined}
+              data-dialog-initial={!validNickname(nickname) ? '' : undefined}
+              onChange={(event) => updateNickname(event.target.value)} {...nicknameEvents} />
+            <div className="field-feedback" id="join-nickname-error">{nicknameError && <span role="alert">{nicknameErrorText}</span>}</div>
+            <label htmlFor="join-code">房间邀请码</label>
+            <input ref={codeInput} id="join-code" value={roomCode} placeholder="邀请码或邀请链接" autoCapitalize="characters" spellCheck={false}
+              disabled={joinPending} aria-invalid={joinError} aria-describedby={joinError ? 'join-code-error' : undefined}
+              data-dialog-initial={validNickname(nickname) ? '' : undefined}
+              onChange={(event) => {
+                setRoomCodeDraft(composing.current ? event.target.value : parseRoomCodeInput(event.target.value));
+                setJoinError(false);
+              }}
+              onCompositionStart={nicknameEvents.onCompositionStart}
+              onCompositionEnd={(event) => {
+                composing.current = false;
+                setRoomCodeDraft(parseRoomCodeInput(event.currentTarget.value));
+              }} />
+            <div className="field-feedback" id="join-code-error">{joinError && <span role="alert">{codeErrorText}</span>}</div>
+            <div className="form-hint">
+              {joinPending ? <span role="status">正在入房</span>
+                : client.connection === 'offline' ? <>
+                    <span role="status">{announceConnection}</span>
+                    <button className="status-action" type="button" onClick={() => client.reconnect()}>重新连接</button>
+                  </> : roomError ? <span role="alert">{roomError}</span>
+                    : client.connection === 'connecting' && <ConnectingNotice />}
+            </div>
+            <button className="button primary sheet-action" type="submit" disabled={joinPending || !online}>
+              {joinPending ? '正在入房' : '确认加入'}<ArrowRight className="icon" aria-hidden="true" />
+            </button>
+          </form>}
+        </div>
       </div>
     </div>, document.body)}
   </>;
