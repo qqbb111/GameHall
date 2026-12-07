@@ -18,6 +18,16 @@ describe('shared realtime protocol', () => {
     expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level: 'normal' }).success).toBe(false);
     expect(setBoardBotSchema.safeParse({ ...base, seat: 1, level: 'easy', turn: 1 }).success).toBe(false);
   });
+  it('accepts a strict board opening only on the start command', () => {
+    const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
+    const boardSetup = { starter: 'computer', level: 'hell' };
+    expect(startRoomSchema.safeParse({ ...base, boardSetup }).success).toBe(true);
+    expect(startRoomSchema.safeParse({ ...base, boardSetup: { ...boardSetup, starter: 1 } }).success).toBe(false);
+    expect(startRoomSchema.safeParse({ ...base, boardSetup: { ...boardSetup, seat: 1 } }).success).toBe(false);
+    expect(reopenRoomSchema.safeParse({ ...base, boardSetup }).success).toBe(false);
+    expect(pokerAdviceSchema.safeParse({ ...base, boardSetup }).success).toBe(false);
+    expect(setPokerBotSchema.safeParse({ ...base, seat: 1, level: 'easy', boardSetup }).success).toBe(false);
+  });
   it('璀璨宝石命令必须有版本与 UUID，支付和牌来源严格有界', () => {
     const base = { commandId: '00000000-0000-4000-8000-000000000001', roomId: '00000000-0000-4000-8000-000000000002', expectedVersion: 8 };
     for (const schema of [startRoomSchema, reopenRoomSchema]) {

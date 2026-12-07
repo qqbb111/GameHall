@@ -1015,30 +1015,91 @@ describe('RoomPage result copy', () => {
     expect(client.startRoom).toHaveBeenCalledOnce();
   });
 
-  it.each(['gomoku', 'connect-four', 'reversi', 'dots-and-boxes'] as const)('%s 等待房可选电脑并由真人开始和复赛', async (gameId) => {
+  it.each(['gomoku', 'connect-four', 'reversi', 'dots-and-boxes'] as const)('%s 先添加电脑，再选先手与难度并开局', async (gameId) => {
     const client = playableClient(gameId);
-    client.room = { ...client.room!, gameId, status: 'waiting', members: client.room!.members.slice(0, 1), boardBotSeats: [] };
+    client.room = { ...client.room!, gameId, status: 'waiting', members: [{ ...client.room!.members[0]!, ready: false }], boardBotSeats: [] };
     client.game = null;
     client.setBoardBot = vi.fn().mockResolvedValue({ ok: true });
     client.setReady = vi.fn().mockResolvedValue({ ok: true });
+    client.startRoom = vi.fn().mockResolvedValue({ ok: true });
     const { rerender } = render(<RoomPage client={client} />);
-    const seat = screen.getByRole('combobox', { name: '座位 2 玩家与难度' });
-    expect(seat).toHaveValue('');
-    expect(within(seat).getByRole('option', { name: '电脑 · 轻松' })).toBeInTheDocument();
-    expect(Boolean(within(seat).queryByRole('option', { name: '电脑 · 地狱' }))).toBe(gameId === 'gomoku');
-    await act(async () => fireEvent.change(seat, { target: { value: 'thoughtful' } }));
-    expect(client.setBoardBot).toHaveBeenCalledExactlyOnceWith(1, 'thoughtful');
-    client.room = { ...client.room, boardBotSeats: [{ seat: 1, level: 'thoughtful' }] };
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '准备' })).toBeDisabled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '座位 2 添加电脑' })));
+    expect(client.setBoardBot).toHaveBeenCalledExactlyOnceWith(1, 'easy');
+    expect(client.startRoom).not.toHaveBeenCalled();
+    client.room = { ...client.room, boardBotSeats: [{ seat: 1, level: 'easy' }] };
     rerender(<RoomPage client={client} />);
-    expect(seat).toHaveValue('thoughtful');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始游戏' })));
-    expect(client.setReady).toHaveBeenCalledExactlyOnceWith(true);
-    client.room = { ...client.room, status: 'finished' };
+    expect(screen.getByRole('button', { name: '移除座位 2 的电脑' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
+    expect(screen.getByRole('heading', { name: '开局设置' })).toHaveFocus();
+    expect(client.setReady).not.toHaveBeenCalled();
+    expect(client.startRoom).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: '轻松' })).toBeChecked();
+    expect(Boolean(screen.queryByRole('radio', { name: '地狱' }))).toBe(gameId === 'gomoku');
+    fireEvent.click(screen.getByRole('radio', { name: gameId === 'gomoku' ? /执白/ : '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: gameId === 'gomoku' ? '地狱' : '认真' }));
+    expect(screen.queryByText('约 10 MB')).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始对局' })));
+    const level = gameId === 'gomoku' ? 'hell' : 'thoughtful';
+    expect(client.startRoom).toHaveBeenCalledExactlyOnceWith({ starter: 'computer', level });
+    client.room = { ...client.room, status: 'finished', boardBotSeats: [{ seat: 1, level }] };
     client.game = finishedClient(gameId).game;
     rerender(<RoomPage client={client} />);
     expect(screen.getByText('电脑玩家')).toBeVisible();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '再来一局' })));
     expect(client.requestRematch).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('取消人机开局设置不会发起开局，返回等待房时恢复焦点', () => {
+    const client = playableClient('gomoku');
+    client.room = { ...client.room!, status: 'waiting', members: client.room!.members.slice(0, 1), boardBotSeats: [{ seat: 1, level: 'easy' }] };
+    client.game = null;
+    render(<RoomPage client={client} />);
+    fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执白/ }));
+    fireEvent.click(screen.getByRole('button', { name: '返回等待房' }));
+    expect(screen.getByRole('button', { name: '开始游戏' })).toHaveFocus();
+    expect(client.startRoom).not.toHaveBeenCalled();
+    expect(client.setReady).not.toHaveBeenCalled();
+    expect(client.setBoardBot).not.toHaveBeenCalled();
+    expect(within(screen.getByRole('region', { name: '等待开局' })).getByText('ABC234')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
+    expect(screen.getByRole('radio', { name: /执黑/ })).toBeChecked();
+    fireEvent.keyDown(screen.getByRole('heading', { name: '开局设置' }), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '开始游戏' })).toHaveFocus();
+  });
+
+  it('开局失败保留选择，电脑被移除时回到等待房', async () => {
+    const client = playableClient('connect-four');
+    const waiting = { ...client.room!, status: 'waiting' as const, members: client.room!.members.slice(0, 1) };
+    client.room = { ...waiting, boardBotSeats: [{ seat: 1, level: 'easy' }] };
+    client.game = null;
+    let respond!: (result: CommandAck) => void;
+    client.startRoom = vi.fn().mockImplementationOnce(() => new Promise<CommandAck>((resolve) => { respond = resolve; }))
+      .mockResolvedValueOnce({ ok: true });
+    const { rerender } = render(<RoomPage client={client} />);
+    fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
+    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: '认真' }));
+    const form = screen.getByRole('form', { name: '开局设置' });
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(client.startRoom).toHaveBeenCalledExactlyOnceWith({ starter: 'computer', level: 'thoughtful' });
+    await act(async () => respond({ ok: false, error: {
+      event: 'room:start', commandId: null, code: 'VERSION_CONFLICT', message: '房间已更新，请重试', retryable: true,
+    } }));
+    expect(screen.getByRole('radio', { name: '电脑先手' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '开始对局' })).toBeEnabled();
+    await act(async () => fireEvent.submit(form));
+    expect(client.startRoom).toHaveBeenCalledTimes(2);
+    expect(client.startRoom).toHaveBeenLastCalledWith({ starter: 'computer', level: 'thoughtful' });
+    client.room = { ...waiting, version: waiting.version + 1, boardBotSeats: [] };
+    rerender(<RoomPage client={client} />);
+    expect(screen.queryByRole('form', { name: '开局设置' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '等待开局' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '座位 2 添加电脑' })).toBeVisible();
   });
 
   it('等待房只在独自等待时提供继续本机棋局，离房成功才切换', async () => {

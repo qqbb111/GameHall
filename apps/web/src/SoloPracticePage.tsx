@@ -11,7 +11,8 @@ import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 import { Check, Lightbulb, Redo2, RotateCcw, Undo2, X } from 'lucide-react';
 import { GomokuOddsBar } from './GomokuOddsBar';
-import { GomokuOpeningChoices, SoloGomokuTable } from './SoloGomokuTable';
+import { SoloGomokuTable } from './SoloGomokuTable';
+import { BoardOpeningChoices } from './BoardOpeningChoices';
 import { openDotsEdges, type DotsEdge } from './dots-solo';
 import type { SoloAction, SoloGameId, SoloHint, SoloState } from './solo-ai';
 import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
@@ -985,10 +986,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
       <div className="solo-conflict-actions">{conflict.read.kind === 'valid' && <button className="ui-button" ref={conflictAdoptButton} type="button" disabled={resolvingConflict} onClick={requestResumeShared}>{resolvingConflict ? '正在核对…' : '接着已保存的练习'}</button>}<button className="ui-button" ref={conflictSaveButton} type="button" disabled={resolvingConflict || shareLimited} onClick={requestSaveCurrent}>{resolvingConflict ? '正在保存…' : '保存当前棋局'}</button></div>
     </div>}
   </>;
-  const settingsFields = <>
-      <fieldset className="ui-choice-grid"><legend>难度</legend><label><input type="radio" name="practice-difficulty" checked={difficulty === 'easy'} onChange={() => setDifficulty('easy')} />轻松</label><label><input type="radio" name="practice-difficulty" checked={difficulty === 'thoughtful'} onChange={() => setDifficulty('thoughtful')} />认真</label></fieldset>
-      <fieldset className="ui-choice-grid"><legend>谁先手</legend><label><input type="radio" name="practice-starter" checked={starter === 'human'} onChange={() => setStarter('human')} />我先手</label><label><input type="radio" name="practice-starter" checked={starter === 'computer'} onChange={() => setStarter('computer')} />电脑先手</label></fieldset>
-  </>;
+  const settingsFields = <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={difficulty}
+    onStarter={setStarter} onDifficulty={setDifficulty} localModel />;
   if (gameId === 'gomoku') {
     const board = state?.kind === 'gomoku' ? state : null;
     const placement = hint?.action.type === 'place' ? hint.action : null;
@@ -1013,7 +1012,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
       odds={board && <GomokuOddsBar {...evaluation} finished={board.phase === 'finished'} />}
       difficulty={difficultyNames[activeDifficulty]} playStatusRef={playStatus} turnStatus={error ? '等待重试' : loadingEngine ? '正在加载引擎' : board ? resultText(board) : ''}
       hintCell={placement} onAction={humanAction} actions={actions} feedback={feedback}
-      settings={<GomokuOpeningChoices starter={starter} difficulty={difficulty} onStarter={setStarter} onDifficulty={setDifficulty} />}
+      settings={settingsFields}
       settingsChanged={!!board && (difficulty !== activeDifficulty || starter !== activeStarter)}
       startAction={startAction}
       notices={(unsaved || conflict || board && (shareLimited || localOnly)) && storageNotices}

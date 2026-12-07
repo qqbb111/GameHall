@@ -590,14 +590,14 @@ export class RoomService {
     const member = this.getMember(room.id, sessionId);
     if (!member) return errorAck('room:ready', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
     if (room.status !== 'waiting') return errorAck('room:ready', command.commandId, 'ROOM_ALREADY_STARTED', '对局已经开始');
+    if (this.getBoardBots(room).length) return errorAck('room:ready', command.commandId, 'BOARD_SETUP_REQUIRED', '请先选择人机对局设置');
     const nowMs = Date.now();
     const resultingVersion = room.version + 1;
     this.database.transaction(() => {
       this.database.raw.prepare('UPDATE room_members SET ready=? WHERE room_id=? AND session_id=?')
         .run(command.ready ? 1 : 0, room.id, sessionId);
       const members = this.getMembers(room.id);
-      const occupiedSeats = members.length + this.getBoardBots(room).length;
-      if (room.game_id !== 'splendor' && room.game_id !== 'texas-holdem' && occupiedSeats === 2 && members.every((item) => item.ready === 1 && this.isOnline(item.session_id))) {
+      if (room.game_id !== 'splendor' && room.game_id !== 'texas-holdem' && members.length === 2 && members.every((item) => item.ready === 1 && this.isOnline(item.session_id))) {
         const state = createInitialGame(room.game_id, nowMs);
         this.database.raw.prepare(`
           UPDATE rooms SET status='active', version=?, round_no=1, state_json=?, state_schema_version=?, pause_reason=NULL,
@@ -617,19 +617,39 @@ export class RoomService {
       const room = this.getRoom(command.roomId);
       const member = room && this.getMember(room.id, sessionId);
       if (!room || !member) return errorAck('room:start', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
-      if ((room.game_id !== 'splendor' && room.game_id !== 'texas-holdem') || room.host_seat !== member.seat) return errorAck('room:start', command.commandId, 'HOST_ONLY', '仅多人牌桌房主可以开始对局');
+      const multiplayer = room.game_id === 'splendor' || room.game_id === 'texas-holdem';
+      if (room.host_seat !== member.seat || (!multiplayer && !supportsBoardBots(room.game_id))) {
+        return errorAck('room:start', command.commandId, 'HOST_ONLY', '仅房主可以开始此对局');
+      }
       if (room.version !== command.expectedVersion) return errorAck('room:start', command.commandId, 'VERSION_CONFLICT', '房间已更新，请重试', true, room.version);
       if (room.status !== 'waiting') return errorAck('room:start', command.commandId, 'ROOM_ALREADY_STARTED', '当前不能开始对局');
       const members = this.getMembers(room.id);
-      const bots = room.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : [];
-      const seats = [...members, ...bots].map(({ seat }) => seat);
-      if (seats.length < 2 || seats.length > roomCapacity(room.game_id) || !members.every((item) => this.isOnline(item.session_id) && (item.seat === room.host_seat || item.ready))) return errorAck('room:start', command.commandId, 'PLAYERS_NOT_READY', '至少两个座位，真人成员需在线并准备');
+      const setup = command.boardSetup;
+      const pokerBots = room.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : [];
+      const seats = [...members, ...pokerBots].map(({ seat }) => seat);
+      let firstPlayer: Player | undefined;
+      if (multiplayer) {
+        if (setup) return errorAck('room:start', command.commandId, 'INVALID_BOARD_SETUP', '当前游戏没有此开局设置');
+        if (seats.length < 2 || seats.length > roomCapacity(room.game_id) || !members.every((item) => this.isOnline(item.session_id) && (item.seat === room.host_seat || item.ready))) return errorAck('room:start', command.commandId, 'PLAYERS_NOT_READY', '至少两个座位，真人成员需在线并准备');
+      } else {
+        if (!setup) return errorAck('room:start', command.commandId, 'BOARD_SETUP_REQUIRED', '请先选择人机对局设置');
+        const bots = this.getBoardBots(room);
+        const bot = bots[0];
+        if (members.length !== 1 || bots.length !== 1 || !bot || bot.seat === member.seat || !this.isOnline(member.session_id)) {
+          return errorAck('room:start', command.commandId, 'PLAYERS_NOT_READY', '人机对局需要一位在线玩家和一位电脑');
+        }
+        if (setup.level === 'hell' && room.game_id !== 'gomoku') return errorAck('room:start', command.commandId, 'INVALID_BOT_LEVEL', '只有五子棋支持地狱难度');
+        firstPlayer = setup.starter === 'human' ? requireBinaryPlayer(member.seat) : bot.seat;
+        this.database.raw.prepare('UPDATE board_bot_seats SET level=? WHERE room_id=? AND seat=?')
+          .run(setup.level, room.id, bot.seat);
+      }
       this.database.raw.prepare('UPDATE room_members SET ready=1 WHERE room_id=? AND seat=?').run(room.id, room.host_seat);
       const nowMs = Date.now();
-      const state = createInitialGame(room.game_id, nowMs, undefined, seats);
+      const state = createInitialGame(room.game_id, nowMs, firstPlayer, seats);
       this.database.raw.prepare(`UPDATE rooms SET status='active', version=version+1, round_no=round_no+1,
-        state_json=?, state_schema_version=?, pause_reason=NULL, finish_reason=NULL,
-        last_activity_ms=?, cleanup_at_ms=? WHERE id=?`).run(serializeGameState(state), gameStateSchemaVersion(room.game_id), nowMs, nowMs + WAITING_TTL_MS, room.id);
+        state_json=?, state_schema_version=?, pause_reason=NULL, finish_reason=NULL, next_round_at_ms=?,
+        last_activity_ms=?, cleanup_at_ms=? WHERE id=?`).run(serializeGameState(state), gameStateSchemaVersion(room.game_id),
+          state.kind === 'gomoku' ? state.deadlineAtMs! : null, nowMs, nowMs + WAITING_TTL_MS, room.id);
       return { ok: true, roomId: room.id, version: room.version + 1 };
     });
     this.emitSnapshots(command.roomId);

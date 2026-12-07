@@ -97,3 +97,25 @@
 @media (max-width: 360px) {
   .solo-setup fieldset, .solo-settings fieldset { grid-template-columns: minmax(0, 1fr); }
 }
+.board-room-opening {
+  width: min(100%, 440px);
+  margin: auto;
+  padding: clamp(10px, 3vh, 24px) clamp(12px, 3vw, 24px);
+}
+.board-room-opening h1 {
+  margin: 0 0 clamp(8px, 2vh, 18px);
+  text-align: center;
+  font: 700 clamp(22px, 4vh, 29px)/1.25 var(--font-heading);
+}
+.board-room-opening .practice-difficulty-options { grid-template-rows: auto; }
+.board-room-opening .board-room-opening-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.board-room-opening-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: clamp(8px, 2vh, 18px); }
+.board-room-opening-actions .ui-button { width: 100%; min-width: 0; min-height: 44px; padding-inline: 5px; }
+.board-room-opening-actions .ui-button[aria-disabled='true'] { cursor: progress; opacity: .72; }
+@media (max-height: 440px) and (orientation: landscape) {
+  .board-room-opening .board-room-opening-fields .ui-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .board-room-opening.solo-setup { padding-block: 7px; }
+  .board-room-opening.solo-setup .ui-choice-grid + .ui-choice-grid { margin-top: 8px; }
+}

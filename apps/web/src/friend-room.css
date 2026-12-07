@@ -150,6 +150,13 @@
 }
 .room-shell.friend-room .room-main[aria-hidden='true'] { visibility: hidden; }
 .room-shell.friend-room.room-status-waiting .room-main { container: waiting-room / size; }
+.room-shell.friend-room.room-status-waiting .room-main:has(.board-room-opening) {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .room-shell.friend-room.room-status-waiting .room-main:has(.board-room-opening) { padding-block: 2px; }
+}
 .room-shell.friend-room.room-status-waiting .room-main:has(.waiting-panel[data-poker]) {
   overflow-y: auto;
   overscroll-behavior-y: contain;

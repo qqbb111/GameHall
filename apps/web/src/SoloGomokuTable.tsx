@@ -1,44 +1,13 @@
 import { BrandMark } from './BrandMark';
-import { ArrowLeft, Check, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { ArrowLeft, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
+import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { otherPlayer, type GomokuState, type Player } from '@gamehall/game-core';
 import stoneBowls from './assets/gomoku/stone-bowls.webp';
 import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
 import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
-import { difficultyNames, type PracticeDifficulty } from './practice-difficulty';
-import type { SoloStarter } from './solo-progress';
 import type { GameActionCommand } from '@gamehall/protocol';
-
-export function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty }: {
-  starter: SoloStarter; difficulty: PracticeDifficulty; onStarter: (value: SoloStarter) => void; onDifficulty: (value: PracticeDifficulty) => void;
-}) {
-  const modelNote = useId();
-  return <>
-    <fieldset className="practice-color-choices">
-      <legend className="solo-preview-accessible">你的执子</legend>
-      <div className="practice-color-pair">
-        {(['human', 'computer'] as const).map(side => <label key={side}>
-          <input type="radio" name="practice-starter" checked={starter === side} onChange={() => onStarter(side)} />
-          <span className="practice-stone-sample" aria-hidden="true"><i className={`turn-stone ${side === 'human' ? 'black' : 'white'}`}><Check size={13} strokeWidth={2.6} /></i></span>
-          <span className="practice-color-caption"><strong>{side === 'human' ? '执黑' : '执白'}</strong> <small>{side === 'human' ? '先手' : '后手'}</small></span>
-        </label>)}
-      </div>
-    </fieldset>
-    <fieldset className="practice-difficulty">
-      <legend>难度</legend>
-      <div className="practice-difficulty-options">
-        {(['easy', 'thoughtful', 'hell'] as const).map(level => <label key={level}>
-          <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)}
-            aria-describedby={level === 'hell' && difficulty === 'hell' ? modelNote : undefined} />
-          <span className="practice-level-name"><Check size={15} strokeWidth={2.4} aria-hidden="true" />{difficultyNames[level]}</span>
-        </label>)}
-        {difficulty === 'hell' && <small id={modelNote} className="practice-model-note">首次加载<br /> 约 10 MB</small>}
-      </div>
-    </fieldset>
-  </>;
-}
 
 function PracticeSeat({ state, seat, onTable, turnStatus, focusRef }: {
   state: GomokuState; seat: Player; onTable: boolean; turnStatus: string; focusRef: Ref<HTMLElement>;

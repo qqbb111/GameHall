@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type {
+  BoardRoomSetup,
   ClientToServerEvents,
   CommandAck,
   CommandError,
@@ -464,12 +465,14 @@ export function useGameHallClient() {
     return emitWithAck('game:rematch', { commandId, roomId: room.roomId, requested }, commandId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
 
-  const startRoom = useCallback(async (): Promise<CommandAck> => {
+  const startRoom = useCallback(async (boardSetup?: BoardRoomSetup): Promise<CommandAck> => {
     if (!room) return failCommand('room:start', null, 'NO_ROOM', '当前不在房间中');
     const identity = commandIdentity('room:start');
     if ('failure' in identity) return identity.failure;
     const commandId = identity.id;
-    return emitWithAck('room:start', { commandId, roomId: room.roomId, expectedVersion: room.version }, commandId);
+    return emitWithAck('room:start', {
+      commandId, roomId: room.roomId, expectedVersion: room.version, ...(boardSetup ? { boardSetup } : {}),
+    }, commandId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
 
   const reopenRoom = useCallback(async (): Promise<CommandAck> => {

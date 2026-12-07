@@ -25,24 +25,27 @@ export const createRoomSchema = z.object({
 
 export const joinRoomSchema = z.object({ commandId, nickname, code: roomCode }).strict();
 export const readyRoomSchema = z.object({ commandId, roomId, ready: z.boolean() }).strict();
-export const startRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
-export const reopenRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
+const versionedRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
+export const reopenRoomSchema = versionedRoomSchema;
 export const pokerLevels = ['easy', 'normal', 'hard'] as const;
-export const setPokerBotSchema = startRoomSchema.extend({ seat: pokerSeat, level: z.enum(pokerLevels).nullable() });
+export const setPokerBotSchema = versionedRoomSchema.extend({ seat: pokerSeat, level: z.enum(pokerLevels).nullable() });
 export const boardBotGameIds = ['gomoku', 'connect-four', 'reversi', 'dots-and-boxes'] as const;
 export type BoardBotGameId = (typeof boardBotGameIds)[number];
 export const boardBotLevels = ['easy', 'thoughtful', 'hell'] as const;
 export type BoardBotLevel = (typeof boardBotLevels)[number];
-export const setBoardBotSchema = startRoomSchema.extend({
+export const setBoardBotSchema = versionedRoomSchema.extend({
   seat: z.union([z.literal(0), z.literal(1)]),
   level: z.enum(boardBotLevels).nullable(),
 });
+const boardSetupSchema = z.object({ starter: z.enum(['human', 'computer']), level: z.enum(boardBotLevels) }).strict();
+export type BoardRoomSetup = z.infer<typeof boardSetupSchema>;
+export const startRoomSchema = versionedRoomSchema.extend({ boardSetup: boardSetupSchema.optional() });
 
 export function supportsBoardBots(gameId: GameId): gameId is BoardBotGameId {
   return boardBotGameIds.some((supported) => supported === gameId);
 }
-export const setPokerAdviceSchema = startRoomSchema.extend({ enabled: z.boolean() });
-export const pokerAdviceSchema = startRoomSchema;
+export const setPokerAdviceSchema = versionedRoomSchema.extend({ enabled: z.boolean() });
+export const pokerAdviceSchema = versionedRoomSchema;
 export const leaveRoomSchema = z.object({ commandId, roomId, waitingVersion: z.number().int().nonnegative().optional() }).strict();
 export const syncRoomSchema = z.object({ commandId, roomId }).strict();
 export const rematchSchema = z.object({ commandId, roomId, requested: z.boolean() }).strict();

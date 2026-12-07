@@ -21,6 +21,7 @@ import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
 import { WaitingRoomCard } from './WaitingRoomCard';
 import { WaitingRoomPracticeAction } from './WaitingRoomPracticeAction';
+import { BoardRoomOpening } from './BoardRoomOpening';
 import { difficultyNames } from './practice-difficulty';
 import type { PracticeGameId } from './solo-navigation';
 import { RoomVoiceComposer, VoiceMessageButton } from './RoomVoiceControls';
@@ -121,6 +122,9 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmDialogRef = useRef<HTMLElement | null>(null);
   const roomHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const boardStartButton = useRef<HTMLButtonElement>(null);
+  const hadBoardOpening = useRef(false);
+  const [boardOpeningRoomId, setBoardOpeningRoomId] = useState<string | null>(null);
   const resultActionRef = useRef<HTMLButtonElement>(null);
   const resultStatusRef = useRef<HTMLDivElement>(null);
   const composingMessage = useRef(false);
@@ -368,6 +372,17 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const me = room?.members.find((member) => member.seat === room.mySeat);
   const opponent = room?.members.find((member) => member.seat !== room.mySeat);
   const boardBot = room?.boardBotSeats?.find((bot) => bot.seat !== room.mySeat);
+  const boardOpening = room && waiting && room.roomId === boardOpeningRoomId && room.mySeat === room.hostSeat
+    && room.members.length === 1 && boardBot && supportsBoardBots(room.gameId) ? room.gameId : null;
+  if (boardOpeningRoomId && !boardOpening) setBoardOpeningRoomId(null);
+  useLayoutEffect(() => {
+    if (boardOpening) roomHeadingRef.current?.focus();
+    else if (hadBoardOpening.current && waiting) {
+      const trigger = boardStartButton.current;
+      (trigger && !trigger.disabled ? trigger : roomHeadingRef.current)?.focus();
+    }
+    hadBoardOpening.current = Boolean(boardOpening);
+  }, [boardOpening, waiting]);
   const inviteUrl = room ? `${window.location.origin}${window.location.pathname}?room=${room.code}` : '';
   const result = !pokerPresentation.locked && room && game ? resultMessage(room.gameId, game.view, room.mySeat) : null;
   const pauseSeconds = pauseDeadline ? Math.max(0, Math.ceil((pauseDeadline - now) / 1000)) : null;
@@ -681,7 +696,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
         <section className={`room-main ${!waiting && !gomokuMatch && !pokerMatch ? 'room-other-game' : ''}`} inert={chatOpen} aria-hidden={chatOpen || undefined}
           onKeyDown={event => {
             if (event.key !== 'Escape' || event.nativeEvent.isComposing || confirmAction) return;
-            if (tab === 'record') closeRecord();
+            if (boardOpening && !pendingRef.current) setBoardOpeningRoomId(null);
+            else if (tab === 'record') closeRecord();
             else if (review) returnLive();
             else return;
             event.preventDefault();
@@ -700,7 +716,10 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
 
           {!waiting && pauseBanner}
 
-          {waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
+          {boardOpening && boardBot ? <BoardRoomOpening gameId={boardOpening} initialLevel={boardBot.level}
+            online={client.connection === 'online'} busy={pending} headingRef={roomHeadingRef}
+            onBack={() => setBoardOpeningRoomId(null)} onStart={(setup) => void run(() => client.startRoom(setup), true)} />
+            : waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
             pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
               disabled: pending || client.connection !== 'online',
               setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),
@@ -708,16 +727,19 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             } : undefined}
             boardControls={supportsBoardBots(room.gameId) && isHost ? {
               disabled: pending || client.connection !== 'online',
-              setBot: (seat, level) => void run(() => client.setBoardBot(seat, level)),
+              setBot: (seat, occupied) => void run(() => client.setBoardBot(seat, occupied ? 'easy' : null)),
             } : undefined}
             invite={waitingInvite} action={waitingPractice === 'twenty-four' ? localPracticeAction : <>
               {multiplayer && isHost
               ? <button className="ui-button ready-button" type="button" disabled={pending || seatCount < 2 || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>
                 {pending ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}{hostStartLabel}
               </button>
-              : <button className="ui-button ready-button" type="button" aria-pressed={boardBot ? undefined : Boolean(me?.ready)}
+              : <button className="ui-button ready-button" type="button" ref={boardBot ? boardStartButton : undefined} aria-pressed={boardBot ? undefined : Boolean(me?.ready)}
                   disabled={pending || seatCount < 2 || (!multiplayer && !boardBot && !opponent?.online) || client.connection !== 'online'}
-                  onClick={() => void run(() => client.setReady(Boolean(boardBot) || !me?.ready))}>
+                  onClick={() => {
+                    if (boardBot) setBoardOpeningRoomId(room.roomId);
+                    else void run(() => client.setReady(!me?.ready));
+                  }}>
                 {pending ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />}
                 {boardBot ? '开始游戏' : <RoomActionLabel active={Boolean(me?.ready)} idleText="准备" activeText="取消准备" />}
               </button>}

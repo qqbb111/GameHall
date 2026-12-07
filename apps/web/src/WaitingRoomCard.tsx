@@ -1,11 +1,10 @@
 import { Bot, UserRound } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
-import { boardBotLevels, pokerLevels, supportsBoardBots, type BoardBotLevel, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
+import { pokerLevels, supportsBoardBots, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
 import { TEXAS_HOLDEM_SEATS, type PokerLevel } from '@gamehall/game-core';
 import { GameArtwork } from './GameArtwork';
 import bowls from './assets/gomoku/stone-bowls.webp';
 import { pokerBotName, pokerDifficultyNames } from './poker-labels';
-import { difficultyNames } from './practice-difficulty';
 
 export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, action, pokerControls, boardControls }: {
   room: RoomSnapshot;
@@ -15,7 +14,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
   invite: ReactNode;
   action: ReactNode;
   pokerControls?: { disabled: boolean; setBot: (seat: PlayerSeat, level: PokerLevel | null) => void; setAdvice: (enabled: boolean) => void } | undefined;
-  boardControls?: { disabled: boolean; setBot: (seat: 0 | 1, level: BoardBotLevel | null) => void } | undefined;
+  boardControls?: { disabled: boolean; setBot: (seat: 0 | 1, occupied: boolean) => void } | undefined;
 }) {
   const poker = room.gameId === 'texas-holdem';
   const boardBots = supportsBoardBots(room.gameId);
@@ -51,7 +50,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
         const host = multiplayer && room.hostSeat === seat;
         const online = !!member?.online;
         const state = bot ? 'bot' : !member ? 'empty' : !online ? 'offline' : member.ready ? 'ready' : 'online';
-        const label = pokerBot ? pokerDifficultyNames[pokerBot.level] : boardBot ? difficultyNames[boardBot.level]
+        const label = pokerBot ? pokerDifficultyNames[pokerBot.level] : boardBot ? '已入席'
           : !member ? '好友待入席' : host ? online ? '房主' : '房主已离线' : !online ? '暂时离线' : member.ready ? '已准备' : '未准备';
         return <div className="waiting-seat" data-state={state} key={seat}>
           <span className="waiting-avatar" aria-hidden="true">{member ? Array.from(member.nickname)[0] : bot ? <Bot size={18} /> : <UserRound size={18} />}<i /></span>
@@ -73,12 +72,11 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
             </> : <button type="button" className="ui-button is-quiet" aria-label={`座位 ${seat + 1} 添加电脑`} disabled={pokerControls.disabled} onClick={() => pokerControls.setBot(seat, 'normal')}>添加电脑</button>}
           </div>}
           {boardControls && !member && (seat === 0 || seat === 1) && <div className="waiting-bot-controls">
-            <select className="ui-input" value={boardBot?.level ?? ''} aria-label={`座位 ${seat + 1} 玩家与难度`} disabled={boardControls.disabled}
-              onChange={(event) => boardControls.setBot(seat, (event.target.value || null) as BoardBotLevel | null)}>
-              <option value="">好友入席</option>
-              {boardBotLevels.filter((level) => level !== 'hell' || room.gameId === 'gomoku')
-                .map((level) => <option key={level} value={level}>电脑 · {difficultyNames[level]}</option>)}
-            </select>
+            <button type="button" className="ui-button is-quiet" disabled={boardControls.disabled}
+              aria-label={boardBot ? `移除座位 ${seat + 1} 的电脑` : `座位 ${seat + 1} 添加电脑`}
+              onClick={() => boardControls.setBot(seat, !boardBot)}>
+              {boardBot ? '移除' : '添加电脑'}
+            </button>
           </div>}
         </div>;
       })}
