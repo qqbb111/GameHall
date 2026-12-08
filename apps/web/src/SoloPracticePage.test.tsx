@@ -114,7 +114,7 @@ describe('local computer practice', () => {
     FakeWorker.instances = [];
     FakeWorker.searchWorkers = [];
     vi.stubGlobal('Worker', FakeWorker);
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('orientation') }));
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: () => unknown) => callback() } });
   });
 
@@ -437,7 +437,7 @@ describe('local computer practice', () => {
   });
 
   it.each([false, true])('开局只渲染执子与难度选项，开始后才创建棋盘（窄屏=%s）', async narrow => {
-    vi.stubGlobal('matchMedia', () => ({ matches: narrow }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: narrow && !query.includes('orientation') }));
     render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     expect(screen.getByRole('radio', { name: '执黑 先手' })).toBeChecked();
@@ -598,6 +598,55 @@ describe('local computer practice', () => {
     expect(rail).toContainElement(screen.getByRole('button', { name: '开启新一局' }));
   });
 
+  it.each([true, false])('手机横屏左右使用同一对局布局（窄屏=%s），设置、提示和恢复共用原棋盘', async narrow => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('orientation: landscape') || (narrow && query.includes('max-width: 700px')) }));
+    const meta = document.createElement('meta');
+    meta.name = 'viewport'; meta.content = 'width=device-width, initial-scale=1.0';
+    document.head.append(meta);
+    try {
+      const view = await start('gomoku');
+      const main = screen.getByRole('main');
+      const grid = screen.getByRole('grid');
+      const rail = screen.getByRole('complementary');
+      const controls = within(rail).getByRole('region', { name: '对局操作' });
+      const status = within(controls).getByText('轮到你').closest('.practice-landscape-status');
+      const actions = within(controls).getByRole('group', { name: '棋盘操作' });
+      expect(main).toHaveAttribute('data-landscape');
+      expect(rail).toContainElement(screen.getByRole('heading', { name: '五子棋', level: 1 }));
+      expect(rail).not.toContainElement(grid);
+      expect(rail.querySelector('.practice-bowl')).toBeNull();
+      expect(document.documentElement).toHaveAttribute('data-gomoku-practice-viewport');
+      expect(meta.content).toContain('user-scalable=no');
+
+      fireEvent.click(within(actions).getByRole('button', { name: '提示一步' }));
+      expect(within(actions).getByRole('button', { name: '寻找落点…' })).toBeDisabled();
+      act(() => FakeWorker.searchWorkers[0]!.reply({ hint: { action: { type: 'place', row: 7, col: 7 } } }));
+      expect(status).toContainElement(within(controls).getByText('建议 H8'));
+      expect(grid.querySelector('.is-hint')).toHaveAccessibleName(/H8/);
+      fireEvent.click(within(rail).getByRole('button', { name: '设置' }));
+      expect(screen.getByRole('grid')).toBe(grid);
+      expect(screen.queryByRole('region', { name: '对局操作' })).toBeNull();
+      const difficulty = within(rail).getByRole('radio', { name: '认真' });
+      fireEvent.keyDown(difficulty, { key: 'Escape' });
+      expect(within(rail).getByRole('button', { name: '设置' })).toHaveFocus();
+      expect(within(rail).getByRole('region', { name: '对局操作' })).toBe(controls);
+      fireEvent.click(within(actions).getByRole('button', { name: '采用这步' }));
+      expect(status).toHaveTextContent('电脑正在思考');
+      await waitFor(() => expect(FakeWorker.searchWorkers).toHaveLength(2));
+      act(() => FakeWorker.searchWorkers[1]!.reply({ action: { type: 'place', row: 7, col: 8 } }));
+      await waitFor(() => expect(screen.getByRole('grid').querySelectorAll('.stone')).toHaveLength(2));
+      fireEvent.click(within(actions).getByRole('button', { name: '悔棋' }));
+      expect(screen.getByRole('grid').querySelectorAll('.stone')).toHaveLength(0);
+      fireEvent.click(within(actions).getByRole('button', { name: '恢复悔棋' }));
+      expect(screen.getByRole('grid').querySelectorAll('.stone')).toHaveLength(2);
+      view.unmount();
+      expect(document.documentElement).not.toHaveAttribute('data-gomoku-practice-viewport');
+      expect(meta.content).toBe('width=device-width, initial-scale=1.0');
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('桌面在同一棋桌显示双方和设置，只有当前执子方带行棋标识', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     await start('gomoku');
@@ -655,7 +704,7 @@ describe('local computer practice', () => {
 
   it('矮桌面窗口在右栏原位切换设置，保留棋盘、待选设置和提示', async () => {
     const heightQuery = Object.assign(new EventTarget(), { matches: false });
-    vi.stubGlobal('matchMedia', (query: string) => query.includes('max-height') ? heightQuery : { matches: query.includes('reduced-motion') });
+    vi.stubGlobal('matchMedia', (query: string) => query.includes('max-height') && !query.includes('orientation') ? heightQuery : { matches: query.includes('reduced-motion') });
     await start('gomoku');
     const board = screen.getByRole('grid');
     const rail = screen.getByRole('complementary');

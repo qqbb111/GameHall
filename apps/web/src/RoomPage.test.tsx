@@ -1218,6 +1218,54 @@ describe('RoomPage result copy', () => {
     }
   });
 
+  it('五子棋独自和电脑开局先核对等待房版本，失败保留房间，成功进入本机练习', async () => {
+    const client = playableClient('gomoku');
+    const [host, friend] = client.room!.members;
+    const waiting = { ...client.room!, status: 'waiting' as const, version: 8, members: [{ ...host!, ready: false }] };
+    client.room = { ...waiting, boardBotSeats: [{ seat: 1, level: 'easy' }] };
+    client.game = null;
+    const failure = { event: 'room:leave', commandId: null, code: 'WAITING_ROOM_CHANGED', message: '等待房已更新', retryable: true } as const;
+    let respond!: (ack: CommandAck) => void;
+    client.leaveRoom = vi.fn().mockImplementationOnce(() => new Promise<CommandAck>(resolve => { respond = resolve; })).mockResolvedValueOnce({ ok: true });
+    const onPractice = vi.fn();
+    try {
+      expect(writeSoloDraft({ progress: { gameId: 'gomoku', starter: 'human', difficulty: 'easy', state: createGomokuState(0), history: [], gomokuMoves: [] }, baseToken: null })).toBe(true);
+      const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
+      const start = screen.getByRole('button', { name: '开始游戏' });
+      fireEvent.click(start);
+      fireEvent.click(start);
+      expect(start).toBeDisabled();
+      expect(client.leaveRoom).toHaveBeenCalledExactlyOnceWith(8);
+      expect(onPractice).not.toHaveBeenCalled();
+      expect(screen.queryByRole('form', { name: '开局设置' })).not.toBeInTheDocument();
+      await act(async () => respond({ ok: false, error: failure }));
+      client.error = failure;
+      rerender(<RoomPage client={client} onPractice={onPractice} />);
+      expect(screen.getByRole('alert')).toHaveTextContent('等待房已更新');
+      expect(start).toBeEnabled();
+      expect(onPractice).not.toHaveBeenCalled();
+
+      client.room = { ...waiting, version: 9, members: [...waiting.members, { ...friend!, ready: false }] };
+      rerender(<RoomPage client={client} onPractice={onPractice} />);
+      expect(screen.getByRole('button', { name: '准备' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: '开始游戏' })).not.toBeInTheDocument();
+
+      client.room = { ...waiting, version: 10 };
+      rerender(<RoomPage client={client} onPractice={onPractice} />);
+      expect(await screen.findByRole('button', { name: '继续本机对局' })).toBeVisible();
+      client.room = { ...client.room, version: 11, boardBotSeats: [{ seat: 1, level: 'easy' }] };
+      rerender(<RoomPage client={client} onPractice={onPractice} />);
+      expect(screen.queryByRole('button', { name: '继续本机对局' })).not.toBeInTheDocument();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始游戏' })));
+      expect(client.leaveRoom).toHaveBeenLastCalledWith(11);
+      expect(onPractice).toHaveBeenCalledExactlyOnceWith('gomoku');
+      expect(client.startRoom).not.toHaveBeenCalled();
+      expect(client.setReady).not.toHaveBeenCalled();
+    } finally {
+      sessionStorage.removeItem(soloDraftKey('gomoku'));
+    }
+  });
+
   it('24 点独处时可进入单人练习，有好友入席时恢复双人准备', async () => {
     const client = playableClient('twenty-four');
     const [host, friend] = client.room!.members.map((member) => ({ ...member, ready: false }));

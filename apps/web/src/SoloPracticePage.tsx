@@ -994,8 +994,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
     const problem = error ?? (hintState.kind === 'error' ? hintState.message : null);
     const feedback = placement ? <>
       <span role="status"><b>建议 {String.fromCharCode(65 + placement.col)}{15 - placement.row}</b></span>
-      <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /></button>
-    </> : problem && <span role="alert">{problem}</span>;
+      <button type="button" aria-label="取消提示" title="取消提示" onClick={() => { cancelHint(); hintFocusTarget.current = 'button'; }}><X size={16} /><span className="practice-cancel-label">取消</span></button>
+    </> : problem && <span role="alert" tabIndex={0}>{problem}</span>;
     const startAction = board ? <button type="button" className="ui-button" ref={restartButtonRef} onClick={requestRestart}>
       开启新一局</button>
       : <button type="button" className="ui-button is-primary" onClick={start}>开始练习</button>;

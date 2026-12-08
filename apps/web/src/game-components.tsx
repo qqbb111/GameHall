@@ -143,6 +143,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = 'å
   statusRef?: Ref<HTMLDivElement>;
   table?: {
     matchId?: string; heading: ReactNode; result: string | null;
+    railStatus?: boolean;
     mobile?: { opponent: ReactNode; self: ReactNode; actions: ReactNode };
     layout?: { players: ReactNode; actions: ReactNode; reviewSteps?: ReactNode; recordControl?: ReactNode; recordPanel?: ReactNode };
     review?: { position: GomokuState; onReturn: () => void } | null;
@@ -199,7 +200,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = 'å
         </div>}
         {table.layout?.players}
         <div className="gomoku-board-space">
-          {mobile ? <div className="gomoku-mobile-band">{mobile.opponent}</div> : status}
+          {mobile ? <div className="gomoku-mobile-band">{mobile.opponent}</div> : !table.railStatus && status}
           {board}
           {mobile && <div className="gomoku-mobile-band">{mobile.self}{status}</div>}
         </div>

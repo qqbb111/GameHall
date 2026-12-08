@@ -442,11 +442,13 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     && !(presentedPokerView.lastHandResult?.reason === 'showdown' && presentedPokerView.lastHandResult.hands.some((hand) => hand.seat === seat))));
   const waitingPractice = waiting && room.members.length === 1 && onPractice
     && (supportsBoardBots(room.gameId) || room.gameId === 'twenty-four' || room.gameId === 'texas-holdem') ? room.gameId : null;
-  const localPracticeAction = waitingPractice && <WaitingRoomPracticeAction key={room.roomId} gameId={waitingPractice}
-    disabled={pending || client.connection !== 'online'} onPractice={() => void run(async () => {
-      const outcome = await client.leaveRoom(room.version);
-      if (outcome.ok) onPractice?.(waitingPractice);
-    })} />;
+  const startsLocalGomoku = waitingPractice === 'gomoku' && isHost && Boolean(boardBot);
+  const enterWaitingPractice = (gameId: PracticeGameId) => void run(async () => {
+    const outcome = await client.leaveRoom(room.version);
+    if (outcome.ok) onPractice?.(gameId);
+  });
+  const localPracticeAction = waitingPractice && !startsLocalGomoku && <WaitingRoomPracticeAction key={room.roomId} gameId={waitingPractice}
+    disabled={pending || client.connection !== 'online'} onPractice={() => enterWaitingPractice(waitingPractice)} />;
   const hostStartLabel = starting ? '正在开局…' : client.connection !== 'online' ? '等待连接恢复' : seatCount < 2 ? (room.gameId === 'texas-holdem' ? '开始游戏' : '等待好友加入')
     : room.members.some((member) => !member.online) ? '等待成员上线'
       : room.members.some((member) => member.seat !== room.hostSeat && !member.ready) ? '等待其他成员准备' : '开始游戏';
@@ -773,7 +775,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
               : <button className="ui-button ready-button" type="button" ref={boardBot ? boardStartButton : undefined} aria-pressed={boardBot ? undefined : Boolean(me?.ready)}
                   disabled={pending || seatCount < 2 || (!multiplayer && !boardBot && !opponent?.online) || client.connection !== 'online'}
                   onClick={() => {
-                    if (boardBot) setBoardOpeningRoomId(room.roomId);
+                    if (startsLocalGomoku) enterWaitingPractice('gomoku');
+                    else if (boardBot) setBoardOpeningRoomId(room.roomId);
                     else void run(() => client.setReady(!me?.ready));
                   }}>
                 {pending ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />}

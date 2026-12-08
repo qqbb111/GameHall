@@ -12,10 +12,12 @@ vi.mock('./HomePage', async (importOriginal) => {
     HomePage: (props: React.ComponentProps<typeof HomePage>) => mocks.realLobby
       ? <HomePage {...props} />
       : <main><h1 tabIndex={-1}>home</h1><button onClick={() => props.onPractice?.('connect-four')}>practice</button>
+        <button data-friend-origin="create:gomoku" onClick={() => props.onFriendEntry?.('create:gomoku')}>进入游戏：五子棋</button>
         <button data-practice-game="twenty-four" onClick={() => props.onPractice?.('twenty-four')}>practice 24</button></main>,
   };
 });
-vi.mock('./RoomPage', () => ({ RoomPage: () => <main><h1>room</h1></main> }));
+vi.mock('./RoomPage', () => ({ RoomPage: ({ onPractice }: { onPractice: (game: 'gomoku') => void }) =>
+  <main><h1>room</h1><button onClick={() => onPractice('gomoku')}>房间内开始五子棋练习</button></main> }));
 
 import { App } from './App';
 
@@ -77,6 +79,23 @@ describe('practice browser navigation with real board', () => {
     expect(screen.getByRole('button', { name: /^(开始|继续)游戏：推箱子$/ })).toHaveFocus();
     act(() => { window.history.replaceState(null, '', '/?room=ABC234&practice=sokoban#board'); window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(screen.getByRole('heading', { name: '推箱子 · 十关挑战' })).toHaveFocus();
+  });
+
+  it('从等候房进入本机五子棋后，退出练习回到大厅原入口', async () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    const home = { loading: true, room: null } as unknown as GameHallClient;
+    mocks.useClient.mockReturnValue(home);
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '进入游戏：五子棋' }));
+    mocks.useClient.mockReturnValue({ ...home, room: { roomId: 'room-gomoku', members: [], mySeat: 0 } });
+    rerender(<App />);
+    const start = screen.getByRole('button', { name: '房间内开始五子棋练习' });
+    mocks.useClient.mockReturnValue(home);
+    fireEvent.click(start);
+    expect(window.location.search).toBe('?practice=gomoku');
+    expect(await screen.findByRole('button', { name: '开始练习' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '进入游戏：五子棋' })).toHaveFocus());
   });
 
   it('Back 卸载旧电脑请求，Forward 从存档继续且忽略旧回包', async () => {

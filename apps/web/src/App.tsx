@@ -19,7 +19,7 @@ export function App() {
   const view = practiceGame ? `practice:${practiceGame}` : client.room ? `room:${client.room.roomId}` : 'home';
   const previousView = useRef(view);
   const previousRouteRevision = useRef(practiceRoute.revision);
-  const homePracticeEntry = useRef<{ gameId: PracticeGameId; origin: string | undefined; top: number } | null>(null);
+  const homePracticeEntry = useRef<{ gameId: PracticeGameId; origin: string | undefined; top: number; friendOrigin?: string } | null>(null);
   const homeFriendEntry = useRef<{ origin: string; top: number } | null>(null);
 
   useEffect(() => {
@@ -67,7 +67,8 @@ export function App() {
       const friend = fromView.startsWith('room:') ? homeFriendEntry.current : null;
       const findEntry = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
         .find((element) => !element.matches(':disabled') && !element.closest('[hidden]'));
-      const exactEntry = practice?.origin ? findEntry(`button[data-practice-origin="${practice.origin}"]`)
+      const exactEntry = practice?.friendOrigin ? findEntry(`button[data-friend-origin="${practice.friendOrigin}"]`)
+        : practice?.origin ? findEntry(`button[data-practice-origin="${practice.origin}"]`)
         : friend ? findEntry(`button[data-friend-origin="${friend.origin}"]`) : null;
       const fallbackEntry = gameId && practice ? findEntry(`button[data-practice-game="${gameId}"]`) : null;
       const focusTarget = exactEntry ?? fallbackEntry ?? document.querySelector<HTMLElement>('main h1');
@@ -85,8 +86,8 @@ export function App() {
     }
   }, [view, practiceRoute]);
 
-  function enterPractice(gameId: PracticeGameId, origin?: string, top = window.scrollY) {
-    homePracticeEntry.current = { gameId, origin, top };
+  function enterPractice(gameId: PracticeGameId, origin?: string, top = window.scrollY, friendOrigin?: string) {
+    homePracticeEntry.current = { gameId, origin, top, ...(friendOrigin && { friendOrigin }) };
     homeFriendEntry.current = null;
     pushPracticeAddress(gameId);
     setPracticeRoute((current) => ({ gameId, source: 'push', revision: current.revision + 1 }));
@@ -104,7 +105,8 @@ export function App() {
     session={client.session} sessionLoading={client.loading} refreshSession={() => client.reconnect('session')} />;
   return client.room ? <RoomPage client={client} onPractice={(gameId) => {
     setHomeGame(gameId);
-    enterPractice(gameId, `card:${gameId}`, homeFriendEntry.current?.top ?? 0);
+    enterPractice(gameId, `card:${gameId}`, homeFriendEntry.current?.top ?? 0,
+      gameId === 'gomoku' ? homeFriendEntry.current?.origin ?? 'create:gomoku' : undefined);
   }} />
     : <HomePage client={client} initialGame={homeGame} onSelectGame={setHomeGame}
       onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />;

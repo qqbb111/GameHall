@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { usePokerMobileViewport } from './usePokerMobileViewport';
+import { useMobileGameViewport } from './useMobileGameViewport';
 
 function dispatchTouch(target: HTMLElement, eventName: string, count = 1, x = 20, y = 30) {
   const event = new Event(eventName, { bubbles: true, cancelable: true });
@@ -20,7 +20,7 @@ it('locks only the active mobile poker viewport and restores gestures and metada
   document.head.append(viewport);
   document.body.append(table);
   table.append(button, picker);
-  const view = renderHook(({ active }) => usePokerMobileViewport(active), { initialProps: { active: true } });
+  const view = renderHook(({ active }) => useMobileGameViewport(active, 'data-poker-viewport'), { initialProps: { active: true } });
   try {
     expect(document.documentElement).toHaveAttribute('data-poker-viewport');
     expect(viewport.content).toBe('width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
