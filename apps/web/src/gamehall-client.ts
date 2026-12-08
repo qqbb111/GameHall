@@ -30,6 +30,18 @@ const ACK_TIMEOUT_MS = 8_000;
 const SESSION_TIMEOUT_MS = 7_000;
 const SESSION_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 8_000, 8_000] as const;
 
+function isRoomGone(code: string) {
+  return code === 'ROOM_NOT_FOUND' || code === 'NOT_A_MEMBER';
+}
+
+function staleOperation(event: string, commandId: string | null): CommandAck {
+  return { ok: false, error: { event, commandId, code: 'STALE_OPERATION', message: '已切换房间', retryable: false } };
+}
+
+function connectionChanged(event: string, commandId: string | null): CommandAck {
+  return { ok: false, error: { event, commandId, code: 'CONNECTION_CHANGED', message: '连接已经更新，请查看最新房间状态', retryable: true } };
+}
+
 function engineRejectionCode(cause: Error): string | null {
   const transport = cause as Error & { description?: unknown; context?: { responseText?: unknown } };
   if ((transport.description !== 403 && transport.description !== 429) || typeof transport.context?.responseText !== 'string' ||
@@ -73,6 +85,24 @@ export function useGameHallClient() {
     if (retryTimerRef.current === null) return;
     window.clearTimeout(retryTimerRef.current);
     retryTimerRef.current = null;
+  }, []);
+
+  const clearRoom = useCallback((roomId: string, error: CommandError | null) => {
+    abandonedRoomsRef.current.add(roomId);
+    admissionGenerationRef.current++;
+    roomEpochRef.current++;
+    expectedRoomRef.current = null;
+    uncertainActionRef.current = null;
+    inFlightActionRef.current = null;
+    latestRoomRef.current = null;
+    receivedMessageIds.current.clear();
+    setRoom(null);
+    setGame(null);
+    setMessages([]);
+    setMessageToasts([]);
+    setPokerSnapshots([]);
+    setSession((current) => current ? { ...current, reconnectableRoomCode: null } : current);
+    setError(error);
   }, []);
 
   useEffect(() => {
@@ -164,18 +194,9 @@ export function useGameHallClient() {
         // know whether their room/connection is still current. The parallel
         // error event must not reintroduce an old room's error after its ACK
         // was discarded. Only room:closed is an unsolicited system event.
-        if (!isCurrent() || commandError.event !== 'room:closed' || commandError.roomId !== latestRoomRef.current?.roomId) return;
-        setError(commandError);
-        abandonedRoomsRef.current.add(commandError.roomId!);
-        admissionGenerationRef.current++;
-        roomEpochRef.current++;
-        uncertainActionRef.current = null;
-        latestRoomRef.current = null;
-        setRoom(null);
-        setGame(null);
-        setMessages([]);
-        setMessageToasts([]);
-        setSession((current) => current ? { ...current, reconnectableRoomCode: null } : current);
+        const current = latestRoomRef.current;
+        if (!isCurrent() || !current || commandError.event !== 'room:closed' || commandError.roomId !== current.roomId) return;
+        clearRoom(current.roomId, commandError);
       });
       socket.on('room:message:history', (payload) => {
         if (!isCurrent() || payload.roomId !== latestRoomRef.current?.roomId) return;
@@ -282,7 +303,7 @@ export function useGameHallClient() {
       socketRef.current = null;
       bootstrapInFlightRef.current = null;
     };
-  }, [clearRetryTimer]);
+  }, [clearRetryTimer, clearRoom]);
 
   const requireSocket = useCallback(() => {
     const socket = socketRef.current;
@@ -301,7 +322,11 @@ export function useGameHallClient() {
     catch { return { failure: failCommand(event, null, 'SECURE_RANDOM_UNAVAILABLE', '当前浏览器无法生成安全操作编号，请换用支持安全随机数的浏览器或 HTTPS。') }; }
   }, [failCommand]);
 
-  const emitWithAck = useCallback(async (event: string, payload: unknown, commandId: string | null = null, relevant: () => boolean = () => true, quiet = false): Promise<CommandAck> => {
+  const emitWithAck = useCallback(async (event: string, payload: unknown, commandId: string | null = null,
+    { relevant = () => true, quiet = false, handleAck }: {
+      relevant?: () => boolean; quiet?: boolean; handleAck?: (result: CommandAck) => CommandAck | undefined;
+    } = {},
+  ): Promise<CommandAck> => {
     const failure = (code: string, message: string): CommandAck => quiet
       ? { ok: false, error: { event, commandId, code, message, retryable: true } } : failCommand(event, commandId, code, message);
     try {
@@ -315,15 +340,21 @@ export function useGameHallClient() {
       return await new Promise<CommandAck>((resolve) => {
         (socket as unknown as AckEmitter).timeout(ACK_TIMEOUT_MS).emit(event, payload, (timeoutError, result) => {
           if (!isRelevant()) {
-            resolve({ ok: false, error: { event, commandId, code: 'STALE_OPERATION', message: '已切换房间', retryable: false } });
+            resolve(staleOperation(event, commandId));
             return;
           }
           if (socketRef.current !== socket) {
-            resolve({ ok: false, error: { event, commandId, code: 'CONNECTION_CHANGED', message: '连接已经更新，请查看最新房间状态', retryable: true } });
+            resolve(connectionChanged(event, commandId));
             return;
           }
           if (timeoutError || !result) {
             resolve(failure('ACK_TIMEOUT', '服务器未及时确认操作，请先查看最新房间状态'));
+            return;
+          }
+          // A room exit must apply while the ACK still belongs to this room and socket.
+          const handled = handleAck?.(result);
+          if (handled) {
+            resolve(handled);
             return;
           }
           if (!quiet) setError(result.ok ? null : result.error);
@@ -331,28 +362,38 @@ export function useGameHallClient() {
         });
       });
     } catch (cause) {
-      if (!relevant()) return { ok: false, error: { event, commandId, code: 'STALE_OPERATION', message: '已切换房间', retryable: false } };
+      if (!relevant()) return staleOperation(event, commandId);
       return failure('OFFLINE', cause instanceof Error ? cause.message : '服务离线');
     }
   }, [failCommand, requireSocket]);
 
   const syncRoomById = useCallback(async (roomId: string): Promise<CommandAck> => {
-    if (latestRoomRef.current?.roomId !== roomId) return { ok: false, error: { event: 'room:sync', commandId: null, code: 'STALE_OPERATION', message: '已切换房间', retryable: false } };
-    const pending = uncertainActionRef.current;
-    if (pending?.command.roomId === roomId && pending.socket !== socketRef.current) {
-      const replay = await emitWithAck('game:action', pending.command, pending.command.actionId,
-        () => roomEpochRef.current === pending.epoch && latestRoomRef.current?.roomId === roomId);
-      if (!replay.ok && ['ACK_TIMEOUT', 'CONNECTION_CHANGED', 'OFFLINE', 'STALE_OPERATION'].includes(replay.error.code)) return replay;
-      pending.socket = socketRef.current;
-    }
     const epoch = roomEpochRef.current;
+    const sessionId = sessionIdRef.current;
+    const socket = socketRef.current;
+    const isCurrentRoom = () => roomEpochRef.current === epoch && sessionIdRef.current === sessionId && latestRoomRef.current?.roomId === roomId;
+    if (!isCurrentRoom()) return staleOperation('room:sync', null);
+    const pending = uncertainActionRef.current;
+    if (pending?.command.roomId === roomId && pending.epoch === epoch && pending.socket !== socket) {
+      const replay = await emitWithAck('game:action', pending.command, pending.command.actionId, { relevant: isCurrentRoom });
+      if (!replay.ok && ['ACK_TIMEOUT', 'CONNECTION_CHANGED', 'OFFLINE', 'STALE_OPERATION'].includes(replay.error.code)) return replay;
+      if (!isCurrentRoom()) return staleOperation('room:sync', null);
+      if (socketRef.current !== socket) return connectionChanged('room:sync', null);
+      pending.socket = socket;
+    }
     const identity = commandIdentity('room:sync');
     if ('failure' in identity) return identity.failure;
-    const result = await emitWithAck('room:sync', { commandId: identity.id, roomId }, identity.id,
-      () => roomEpochRef.current === epoch && latestRoomRef.current?.roomId === roomId);
-    if (result.ok && uncertainActionRef.current?.command.roomId === roomId && uncertainActionRef.current.epoch === epoch) uncertainActionRef.current = null;
-    return result;
-  }, [commandIdentity, emitWithAck]);
+    return emitWithAck('room:sync', { commandId: identity.id, roomId }, identity.id, {
+      relevant: isCurrentRoom,
+      handleAck(result) {
+        if (!result.ok && isRoomGone(result.error.code)) {
+          clearRoom(roomId, { ...result.error, event: 'room:closed', commandId: null, roomId, retryable: false });
+          return result;
+        }
+        if (result.ok && uncertainActionRef.current?.command.roomId === roomId && uncertainActionRef.current.epoch === epoch) uncertainActionRef.current = null;
+      },
+    });
+  }, [clearRoom, commandIdentity, emitWithAck]);
   useEffect(() => { syncRoomRef.current = syncRoomById; }, [syncRoomById]);
 
   const createRoom = useCallback(async (nickname: string, gameId: GameId): Promise<CommandAck> => {
@@ -364,7 +405,7 @@ export function useGameHallClient() {
     const issuedSessionId = sessionIdRef.current;
     const isCurrentAdmission = () => generation === admissionGenerationRef.current && issuedSessionId === sessionIdRef.current;
     expectedRoomRef.current = { anyNew: true, ...(latestRoomRef.current ? { previousRoomId: latestRoomRef.current.roomId } : {}) };
-    const result = await emitWithAck('room:create', { commandId, nickname, gameId }, commandId, isCurrentAdmission);
+    const result = await emitWithAck('room:create', { commandId, nickname, gameId }, commandId, { relevant: isCurrentAdmission });
     if (!isCurrentAdmission()) return result;
     if (result.ok) {
       expectedRoomRef.current = latestRoomRef.current?.roomId === result.roomId ? null : result.roomId ? { roomId: result.roomId } : { anyNew: true };
@@ -381,7 +422,7 @@ export function useGameHallClient() {
     const issuedSessionId = sessionIdRef.current;
     const isCurrentAdmission = () => generation === admissionGenerationRef.current && issuedSessionId === sessionIdRef.current;
     expectedRoomRef.current = { code };
-    const result = await emitWithAck('room:join', { commandId, nickname, code }, commandId, isCurrentAdmission);
+    const result = await emitWithAck('room:join', { commandId, nickname, code }, commandId, { relevant: isCurrentAdmission });
     if (!isCurrentAdmission()) return result;
     if (result.ok) {
       expectedRoomRef.current = latestRoomRef.current?.roomId === result.roomId ? null : result.roomId ? { roomId: result.roomId } : { code };
@@ -402,23 +443,16 @@ export function useGameHallClient() {
     const identity = commandIdentity('room:leave');
     if ('failure' in identity) return identity.failure;
     const commandId = identity.id;
-    const result = await emitWithAck('room:leave', {
+    return emitWithAck('room:leave', {
       commandId, roomId: room.roomId, ...(waitingVersion === undefined ? {} : { waitingVersion }),
-    }, commandId);
-    if (result.ok && latestRoomRef.current?.roomId === room.roomId) {
-      abandonedRoomsRef.current.add(room.roomId);
-      admissionGenerationRef.current++;
-      roomEpochRef.current++;
-      expectedRoomRef.current = null;
-      uncertainActionRef.current = null;
-      latestRoomRef.current = null;
-      setRoom(null);
-      setGame(null);
-      setMessages([]);
-      setSession((current) => current ? { ...current, reconnectableRoomCode: null } : current);
-    }
-    return result;
-  }, [commandIdentity, emitWithAck, room]);
+    }, commandId, {
+      handleAck(result) {
+        if (!result.ok && !isRoomGone(result.error.code)) return;
+        clearRoom(room.roomId, null);
+        return result.ok ? result : { ok: true };
+      },
+    });
+  }, [clearRoom, commandIdentity, emitWithAck, room]);
 
   const submitGameAction = useCallback(async (action: GameActionCommand['action']): Promise<CommandAck> => {
     if (!room) return failCommand('game:action', null, 'NO_ROOM', '当前不在房间中');
@@ -437,18 +471,18 @@ export function useGameHallClient() {
       action,
     };
     try {
-      let result = await emitWithAck('game:action', command, command.actionId, relevant);
+      let result = await emitWithAck('game:action', command, command.actionId, { relevant });
       if (!relevant()) return result;
       if (!result.ok && result.error.code === 'ACK_TIMEOUT' && socketRef.current?.connected) {
         // The same actionId has a durable server receipt. A lost ACK cannot turn
         // this second send into a second move, including scoring chains.
-        result = await emitWithAck('game:action', command, command.actionId, relevant);
+        result = await emitWithAck('game:action', command, command.actionId, { relevant });
       }
       if (!relevant()) return result;
       if (!result.ok && (result.error.code === 'ACK_TIMEOUT' || result.error.code === 'CONNECTION_CHANGED')) {
         uncertainActionRef.current = { command, epoch, socket: actionSocket };
         if (socketRef.current?.connected) await syncRoomById(command.roomId);
-        if (!relevant()) return { ok: false, error: { event: 'game:action', commandId: command.actionId, code: 'STALE_OPERATION', message: '已切换房间', retryable: false } };
+        if (!relevant()) return staleOperation('game:action', command.actionId);
         return failCommand('game:action', command.actionId, 'ACTION_UNCERTAIN', '操作结果尚未确认，已请求同步棋盘；确认局面后再行动');
       }
       return result;
@@ -489,8 +523,9 @@ export function useGameHallClient() {
     const identity = commandIdentity(event);
     if ('failure' in identity) return identity.failure;
     const quiet = event === 'poker:advice';
-    return emitWithAck(event, { ...options, commandId: identity.id, roomId: current.roomId, expectedVersion: current.version }, identity.id,
-      () => latestRoomRef.current?.roomId === current.roomId && (!quiet || latestRoomRef.current.version === current.version), quiet);
+    return emitWithAck(event, { ...options, commandId: identity.id, roomId: current.roomId, expectedVersion: current.version }, identity.id, {
+      quiet, relevant: () => latestRoomRef.current?.roomId === current.roomId && (!quiet || latestRoomRef.current.version === current.version),
+    });
   }, [commandIdentity, emitWithAck]);
 
   const setBoardBot = useCallback(async (seat: SetBoardBotCommand['seat'], level: SetBoardBotCommand['level']): Promise<CommandAck> => {
@@ -500,7 +535,7 @@ export function useGameHallClient() {
     const identity = commandIdentity(event);
     if ('failure' in identity) return identity.failure;
     const command: SetBoardBotCommand = { commandId: identity.id, roomId: current.roomId, expectedVersion: current.version, seat, level };
-    return emitWithAck(event, command, command.commandId, () => latestRoomRef.current?.roomId === current.roomId);
+    return emitWithAck(event, command, command.commandId, { relevant: () => latestRoomRef.current?.roomId === current.roomId });
   }, [commandIdentity, emitWithAck, failCommand]);
 
   const sendMessage = useCallback(async (content: string): Promise<CommandAck> => {
