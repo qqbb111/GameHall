@@ -1,12 +1,27 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useImperativeHandle, type Ref } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameHallClient } from './gamehall-client';
 import { HomePage } from './HomePage';
 import { NICKNAME_STORAGE_KEY } from './client-preferences';
 import { SOKOBAN_ATTEMPT_KEY, writeSokobanAttempt } from './sokoban-progress';
 import { sokobanLevels } from '@gamehall/game-core';
+import type { PointCloudControl } from './LobbyPointCloud';
+import { sceneDuration, type SceneTransition } from './lobby-transition';
 
-vi.mock('./LobbyPointCloud', () => ({ default: () => null }));
+const clock = vi.hoisted(() => ({ controlled: false, transition: null as SceneTransition | null }));
+vi.mock('./LobbyPointCloud', () => ({
+  default: function MockPointCloud({ ref }: { ref?: Ref<PointCloudControl> }) {
+    useImperativeHandle(ref, () => ({
+      select(_game, transition) {
+        if (clock.controlled) clock.transition = transition;
+        else transition.update(sceneDuration);
+      },
+      settle() { clock.transition?.update(sceneDuration); },
+    }), []);
+    return clock.controlled ? <span data-testid="point-cloud" /> : null;
+  },
+}));
 
 function clientStub(overrides: Partial<GameHallClient> = {}): GameHallClient {
   return {
@@ -42,6 +57,8 @@ const closeDialog = () => fireEvent.keyDown(window, { key: 'Escape' });
 describe('HomePage', () => {
   afterEach(() => {
     cleanup();
+    clock.controlled = false;
+    clock.transition = null;
     vi.useRealTimers();
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -67,6 +84,39 @@ describe('HomePage', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /收藏|随机|残局/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/已通关|本标签第|步数/)).not.toBeInTheDocument();
+  });
+
+  it('转场中返回上一款时沿用当前透明度，立即入房会先完成最新转场', async () => {
+    clock.controlled = true;
+    const opacityOnEntry: string[] = [];
+    const createRoom = vi.fn<GameHallClient['createRoom']>(async () => {
+      opacityOnEntry.push(stage().getByRole('heading', { name: '德州扑克' }).style.opacity);
+      return { ok: true };
+    });
+    const { container } = render(<HomePage client={clientStub({ createRoom })} />);
+    await screen.findByTestId('point-cloud');
+    fireEvent.change(nickname(), { target: { value: '棋手' } });
+
+    select('德州扑克');
+    expect(stage().getByRole('heading', { name: '德州扑克' })).toHaveStyle({ opacity: '0' });
+    clock.transition!.update(490);
+    const firstOpacity = Number(stage().getByRole('heading', { name: '德州扑克' }).style.opacity);
+    expect(firstOpacity).toBeGreaterThan(0);
+    expect(firstOpacity).toBeLessThan(1);
+
+    select('五子棋');
+    const outgoing = container.querySelector<HTMLElement>('.game-copy-layer[aria-hidden="true"] h1')!;
+    expect(outgoing).toHaveTextContent('德州扑克');
+    expect(Number(outgoing.style.opacity)).toBeCloseTo(firstOpacity);
+    clock.transition!.update(65);
+    const returningOpacity = Number(outgoing.style.opacity);
+    select('德州扑克');
+    expect(Number(stage().getByRole('heading', { name: '德州扑克' }).style.opacity)).toBeCloseTo(returningOpacity);
+    expect(stage().getAllByRole('heading')).toHaveLength(1);
+
+    await act(async () => fireEvent.click(entry('德州扑克')));
+    expect(createRoom).toHaveBeenCalledExactlyOnceWith('棋手', 'texas-holdem');
+    expect(opacityOnEntry).toEqual(['1']);
   });
 
   it('离线时两个本地解谜仍能打开，八个等候房入口暂停', () => {

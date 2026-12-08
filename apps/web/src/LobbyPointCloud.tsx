@@ -1,11 +1,18 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import * as THREE from 'three';
 import type { LobbyGameId } from './lobby-games';
 import { makeCloud } from './lobby-cloud-geometry';
+import { sceneDuration } from './lobby-transition';
+import type { SceneTransition } from './lobby-transition';
 
+export type PointCloudControl = {
+  select: (game: LobbyGameId, transition: SceneTransition) => void;
+  settle: () => void;
+};
+
+const tau = 2 * Math.PI;
 const desktopPoints = 8000;
 const compactPoints = 2500;
-const morphDuration = 900;
 const compactQuery = '(max-width: 720px), (max-height: 540px)';
 const reducedQuery = '(prefers-reduced-motion: reduce)';
 
@@ -15,11 +22,12 @@ const vertexShader = /* glsl */ `
   varying vec3 tint;
   varying float opacity;
   uniform float pixelScale;
+  uniform float brightness;
   void main() {
     vec4 view = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * view;
     gl_PointSize = (1.15 + grain * 1.65) * pixelScale;
-    tint = dotColor * (1.10 + smoothstep(-11.6, -8.4, view.z) * 0.15);
+    tint = dotColor * brightness * (1.10 + smoothstep(-11.6, -8.4, view.z) * 0.15);
     opacity = 0.66 + grain * 0.32;
   }
 `;
@@ -30,6 +38,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     float radius = length(gl_PointCoord - 0.5) * 2.0;
     float alpha = 1.0 - smoothstep(0.41, 1.0, radius);
+    if (alpha < 0.06) discard;
     gl_FragColor = vec4(tint, alpha * opacity);
   }
 `;
@@ -56,9 +65,10 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.1, 35);
   camera.position.z = 10;
   const pixelScale = { value: 1 };
+  const brightness = { value: 1 };
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, depthTest: false,
-    uniforms: { pixelScale },
+    transparent: true, depthWrite: true, depthTest: true,
+    uniforms: { pixelScale, brightness },
     vertexShader, fragmentShader,
   });
 
@@ -67,13 +77,16 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   let game = selected;
   let capacity = compact.matches ? compactPoints : desktopPoints;
   let geometry = new THREE.BufferGeometry();
-  let target = makeCloud(game, capacity);
+  const loadCloud = () => makeCloud(game, capacity);
+  let target = loadCloud();
   let positions = target.positions.slice();
   let colors = target.colors.slice();
   let startPositions = positions.slice();
   let startColors = colors.slice();
-  let elapsed = morphDuration;
+  let transition: SceneTransition | null = null;
+  const startRotation = { x: 0, y: 0 };
   let orbitClock = 0;
+  let worldPerPixel = 0;
   let lastFrame = 0;
   let raf = 0;
   let width = 0;
@@ -90,6 +103,23 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     geometry.setAttribute('dotColor', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('grain', new THREE.BufferAttribute(grain, 1));
     points.geometry = geometry;
+  }
+
+  function poseAt(progress: number) {
+    if (reduced.matches) {
+      points.rotation.set(0, 0, 0);
+      points.position.y = 0;
+      brightness.value = 1;
+      return;
+    }
+    const grid = game === 'connect-four';
+    const yaw = grid ? Math.sin(orbitClock * tau / 12000) * (2 * Math.PI / 180) : Math.sin(orbitClock / 4800) * 0.074;
+    const pitch = grid ? 0 : Math.sin(orbitClock / 6600) * 0.034;
+    const eased = progress * progress * (3 - 2 * progress);
+    points.rotation.y = startRotation.y + (yaw - startRotation.y) * eased;
+    points.rotation.x = startRotation.x + (pitch - startRotation.x) * eased;
+    points.position.y = Math.sin(orbitClock * tau / 9600) * 1.9 * worldPerPixel;
+    brightness.value = 1 + Math.sin(orbitClock * tau / 10800) * 0.054;
   }
 
   function draw() {
@@ -120,18 +150,25 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     geometry.getAttribute('dotColor').needsUpdate = true;
   }
 
+  function advance(now: number) {
+    if (!transition) {
+      poseAt(1);
+      return;
+    }
+    const elapsed = Math.min(sceneDuration, Math.max(0, now - transition.startedAt));
+    blend(elapsed / sceneDuration);
+    poseAt(elapsed / sceneDuration);
+    transition.update(elapsed);
+    if (elapsed === sceneDuration) transition = null;
+  }
+
   function animate(now: number) {
     raf = 0;
     if (document.hidden || reduced.matches) return;
     const delta = lastFrame ? Math.min(now - lastFrame, 48) : 0;
     lastFrame = now;
-    if (elapsed < morphDuration) {
-      elapsed = Math.min(elapsed + delta, morphDuration);
-      blend(elapsed / morphDuration);
-    }
     orbitClock += delta;
-    points.rotation.y = Math.sin(orbitClock / 4800) * 0.074;
-    points.rotation.x = Math.sin(orbitClock / 6600) * 0.034;
+    advance(now);
     draw();
     raf = requestAnimationFrame(animate);
   }
@@ -149,19 +186,29 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     lastFrame = 0;
   }
 
+  function settle() {
+    if (transition) {
+      blend(1);
+      const current = transition;
+      transition = null;
+      current.update(sceneDuration);
+    }
+    poseAt(1);
+    draw();
+  }
+
   function syncVisibility() {
     if (document.hidden) stopLoop();
-    else if (reduced.matches) draw();
-    else startLoop();
+    else {
+      settle();
+      startLoop();
+    }
   }
 
   function syncMotion() {
     if (reduced.matches) {
       stopLoop();
-      elapsed = morphDuration;
-      points.rotation.set(0, 0, 0);
-      blend(1);
-      draw();
+      settle();
     } else {
       orbitClock = 0;
       startLoop();
@@ -175,24 +222,27 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     if (!width || !height) return;
     if (capacity !== (compact.matches ? compactPoints : desktopPoints)) {
       const previousCount = capacity;
-      const previousPositions = positions;
-      const previousColors = colors;
       capacity = compact.matches ? compactPoints : desktopPoints;
-      target = makeCloud(game, capacity);
-      positions = new Float32Array(capacity * 3);
-      colors = new Float32Array(capacity * 3);
-      for (let i = 0; i < capacity; i++) {
-        const from = Math.floor(i / capacity * previousCount) * 3;
-        positions.set(previousPositions.subarray(from, from + 3), i * 3);
-        colors.set(previousColors.subarray(from, from + 3), i * 3);
+      target = loadCloud();
+      positions = target.positions.slice();
+      colors = target.colors.slice();
+      if (transition) {
+        const resample = (source: Float32Array) => {
+          const buffer = new Float32Array(capacity * 3);
+          for (let i = 0; i < capacity; i++) {
+            const from = Math.floor(i / capacity * previousCount) * 3;
+            buffer.set(source.subarray(from, from + 3), i * 3);
+          }
+          return buffer;
+        };
+        startPositions = resample(startPositions);
+        startColors = resample(startColors);
       }
-      startPositions = positions.slice();
-      startColors = colors.slice();
-      elapsed = reduced.matches ? morphDuration : 0;
       createAttributes();
-      if (reduced.matches) blend(1);
+      advance(performance.now());
     }
     const { viewWidth, viewHeight } = frame(width, height);
+    worldPerPixel = viewHeight / height;
     camera.left = -viewWidth / 2;
     camera.right = viewWidth / 2;
     camera.top = viewHeight / 2;
@@ -210,6 +260,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   const lose = (event: Event) => {
     event.preventDefault();
     stopLoop();
+    settle();
     onLoss();
   };
   canvas.addEventListener('webglcontextlost', lose);
@@ -222,18 +273,17 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   startLoop();
 
   return {
-    select(next: LobbyGameId) {
-      if (game === next) return;
+    select(next: LobbyGameId, timing: SceneTransition) {
+      startRotation.x = points.rotation.x;
+      startRotation.y = points.rotation.y;
       game = next;
-      target = makeCloud(game, capacity);
+      target = loadCloud();
       startPositions = positions.slice();
       startColors = colors.slice();
-      elapsed = reduced.matches ? morphDuration : 0;
-      if (reduced.matches) {
-        blend(1);
-        draw();
-      }
+      transition = timing;
+      if (reduced.matches || document.hidden) settle();
     },
+    settle,
     dispose() {
       stopLoop();
       observe.disconnect();
@@ -251,10 +301,11 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
 function StaticCloud({ game }: { game: LobbyGameId }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = ref.current!;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    const compact = window.matchMedia(compactQuery);
     const draw = () => {
       const { width, height } = canvas.getBoundingClientRect();
       if (!width || !height) return;
@@ -262,10 +313,12 @@ function StaticCloud({ game }: { game: LobbyGameId }) {
       canvas.width = width * ratio;
       canvas.height = height * ratio;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const count = width > 500 ? 5200 : compactPoints;
+      const count = compact.matches ? compactPoints : desktopPoints;
       const { positions, colors } = makeCloud(game, count);
       const scale = height / frame(width, height).viewHeight;
-      for (let i = 0; i < count; i++) {
+      const order = Array.from({ length: count }, (_, i) => i);
+      order.sort((a, b) => positions[a * 3 + 2]! - positions[b * 3 + 2]!);
+      for (const i of order) {
         const at = i * 3;
         const radius = 0.42 + 0.55 * dotSeed(i);
         ctx.fillStyle = 'rgba(' + Math.round(colors[at]! * 281) + ',' +
@@ -277,14 +330,18 @@ function StaticCloud({ game }: { game: LobbyGameId }) {
     };
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
+    compact.addEventListener('change', draw);
     draw();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      compact.removeEventListener('change', draw);
+    };
   }, [game]);
 
   return <canvas ref={ref} />;
 }
 
-export default function LobbyPointCloud({ game }: { game: LobbyGameId }) {
+export default function LobbyPointCloud({ game, ref }: { game: LobbyGameId; ref?: Ref<PointCloudControl> }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof createStage> | null>(null);
@@ -310,9 +367,13 @@ export default function LobbyPointCloud({ game }: { game: LobbyGameId }) {
     };
   }, [fallback]);
 
-  useEffect(() => {
-    stage.current?.select(game);
-  }, [game]);
+  useImperativeHandle(ref, () => ({
+    select(next, transition) {
+      if (stage.current) stage.current.select(next, transition);
+      else transition.update(sceneDuration);
+    },
+    settle() { stage.current?.settle(); },
+  }), []);
 
   return <div className="point-cloud" ref={host} aria-hidden="true" data-renderer={fallback ? 'static' : 'webgl'}>
     {fallback ? <StaticCloud game={game} /> : <canvas ref={canvas} />}

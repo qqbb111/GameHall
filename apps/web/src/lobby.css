@@ -110,6 +110,9 @@
   min-height: 430px;
 }
 :where(.point-lobby, .point-lobby-backdrop) .stage-copy { z-index: 1; padding: 25px 0 28px 6px; }
+.point-lobby .game-copy-stack { display: grid; }
+.point-lobby .game-copy-layer { grid-area: 1 / 1; min-width: 0; }
+.point-lobby .game-copy-layer[aria-hidden="true"] { pointer-events: none; user-select: none; }
 :where(.point-lobby, .point-lobby-backdrop) .game-category {
   gap: 10px;
   color: var(--gold);

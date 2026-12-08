@@ -1,8 +1,10 @@
 import type { LobbyGameId } from './lobby-games';
+import { cardGlyphs } from './lobby-card-glyphs';
 
 type Vector = [x: number, y: number, z: number];
 type Tone = [r: number, g: number, b: number];
-type Dot = { position: Vector; color: Tone };
+type Feature = 'outline' | 'glyph' | 'surface' | 'landmark';
+type Dot = { position: Vector; color: Tone; feature?: Feature };
 type Transform = (v: Vector) => Vector;
 export type Cloud = { positions: Float32Array; colors: Float32Array };
 
@@ -16,6 +18,8 @@ const tau = 2 * Math.PI;
 
 const vector = (x: number, y: number, z = 0): Vector => [x, y, z];
 const tone = (color: Tone, amount: number): Tone => [color[0] * amount, color[1] * amount, color[2] * amount];
+const axes = [0, 1, 2] as const;
+const subtract = (a: Vector, b: Vector): Vector => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const lerp = (a: Vector, b: Vector, t: number): Vector =>
   [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -36,6 +40,8 @@ class Drawing {
   private seed = 0x417b3257;
   private transform: Transform = (v) => v;
 
+  constructor(readonly compact: boolean) {}
+
   random() {
     this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
     return this.seed / 4294967296;
@@ -48,22 +54,42 @@ class Drawing {
     this.transform = parent;
   }
 
-  point(position: Vector, color: Tone, jitter = 0.016) {
+  detail(position: Vector, color: Tone, feature: Feature, jitter = 0.008) {
     const scatter = () => (this.random() - 0.5) * jitter;
     this.dots.push({
       position: this.transform([position[0] + scatter(), position[1] + scatter(), position[2] + scatter()]),
-      color: tone(color, 0.60 + this.random() * 0.40),
+      color: tone(color, 0.87 + this.random() * 0.13),
+      feature,
     });
   }
 
-  line(a: Vector, b: Vector, count: number, color: Tone, jitter = 0.025) {
-    for (let i = 0; i < count; i++) this.point(lerp(a, b, (i + this.random()) / count), color, jitter);
+  contour(path: Vector[], color: Tone, spacing = 0.015) {
+    const segments = path.map((a, i) => {
+      const b = path[(i + 1) % path.length]!;
+      return { a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) };
+    });
+    const length = segments.reduce((sum, segment) => sum + segment.length, 0);
+    const count = Math.ceil(length / spacing);
+    let segment = 0;
+    let traversed = 0;
+    for (let i = 0; i < count; i++) {
+      const distance = (i + 0.5) * length / count;
+      while (distance > traversed + segments[segment]!.length) {
+        traversed += segments[segment++]!.length;
+      }
+      const { a, b, length: segmentLength } = segments[segment]!;
+      this.detail(lerp(a, b, (distance - traversed) / segmentLength), color, 'outline', 0.005);
+    }
+  }
+
+  line(a: Vector, b: Vector, count: number, color: Tone, feature: Feature = 'outline') {
+    for (let i = 0; i < count; i++) this.detail(lerp(a, b, (i + 0.5) / count), color, feature, 0.005);
   }
 
   triangle(a: Vector, b: Vector, c: Vector, count: number, color: Tone) {
     for (let i = 0; i < count; i++) {
       const across = Math.sqrt(this.random());
-      this.point(lerp(a, lerp(b, c, this.random()), across), color);
+      this.detail(lerp(a, lerp(b, c, this.random()), across), color, 'surface', 0.006);
     }
   }
 
@@ -72,61 +98,82 @@ class Drawing {
     this.triangle(a, d, c, Math.ceil(count / 2), color);
   }
 
-  block(center: Vector, [width, height, depth]: Vector, color: Tone, fill: number, outline: number) {
+  facesCamera(a: Vector, b: Vector, c: Vector, center: Vector) {
+    const u = subtract(b, a);
+    const v = subtract(c, a);
+    const normal = vector(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    const outward = axes.reduce<number>((sum, axis) => sum + normal[axis] * (a[axis] - center[axis]), 0);
+    const depth = this.transform(normal)[2] - this.transform(vector(0, 0))[2];
+    return depth * Math.sign(outward) > 0.00001;
+  }
+
+  block(center: Vector, [width, height, depth]: Vector, color: Tone, fill: number, outline: number,
+    edgeFeature: Feature = 'outline') {
     const [x, y, z] = center;
-    const coordinate = (i: number) => vector(
+    const corners = Array.from({ length: 8 }, (_, i) => vector(
       x + (i & 1 ? 0.5 : -0.5) * width,
       y + (i & 2 ? 0.5 : -0.5) * height,
       z + (i & 4 ? 0.5 : -0.5) * depth,
-    );
-    const faces = [[4, 5, 7, 6, 0.64], [0, 4, 6, 2, 0.37], [2, 3, 7, 6, 0.82], [1, 3, 7, 5, 0.46]] as const;
-    for (const [a, b, c, d, light] of faces) {
-      this.rectangle(coordinate(a), coordinate(b), coordinate(c), coordinate(d), fill, tone(color, light));
-    }
-    for (let i = 0; i < 8; i++) {
-      for (const axis of [1, 2, 4]) {
-        if (!(i & axis)) this.line(coordinate(i), coordinate(i | axis), outline, color);
+    ));
+    const faces = [
+      [0.44, [4, 5, 7, 6]], [0.34, [0, 4, 6, 2]], [0.56, [2, 3, 7, 6]],
+      [0.40, [1, 3, 7, 5]], [0.37, [0, 1, 3, 2]], [0.30, [0, 1, 5, 4]],
+    ] as const;
+    const edges = new Set<number>();
+    for (const [shade, face] of faces) {
+      const [a, b, c, d] = face;
+      const [firstCorner, secondCorner, thirdCorner, fourthCorner] = [corners[a]!, corners[b]!, corners[c]!, corners[d]!];
+      if (!this.facesCamera(firstCorner, secondCorner, thirdCorner, center)) continue;
+      this.rectangle(firstCorner, secondCorner, thirdCorner, fourthCorner, fill, tone(color, shade));
+      for (let j = 0; j < face.length; j++) {
+        const first = face[j]!, next = face[(j + 1) % face.length]!;
+        const key = Math.min(first, next) * 8 + Math.max(first, next);
+        if (edges.has(key)) continue;
+        edges.add(key);
+        this.line(corners[first]!, corners[next]!, outline, tone(color, 0.91), edgeFeature);
       }
     }
   }
 
-  ring(center: Vector, radius: number, count: number, color: Tone) {
-    const [x, y, z] = center;
-    for (let i = 0; i < count; i++) {
-      const angle = tau * (i + this.random()) / count;
-      this.point(vector(x + radius * Math.cos(angle), y, z + radius * Math.sin(angle)), color, 0.024);
-    }
+  ring(center: Vector, radius: number, count: number, color: Tone, feature: Feature = 'outline') {
+    for (const point of circlePath(center, radius, false, count)) this.detail(point, color, feature, 0.004);
   }
 
   disk(center: Vector, radius: number, height: number, count: number, face: Tone, rim: Tone) {
     const [x, y, z] = center;
-    for (let i = 0; i < count; i++) {
-      const angle = this.random() * tau;
-      const r = radius * Math.sqrt(this.random());
-      const px = r * Math.cos(angle);
-      const pz = r * Math.sin(angle);
-      const lift = height * Math.sqrt(1 - (r / radius) ** 2);
-      this.point(vector(x + px, y + lift, z + pz), tone(face, 0.86 - px * 0.14 - pz * 0.17));
+    const rimPoints = this.compact ? 28 : 68;
+    this.ring(center, radius, rimPoints, rim, 'landmark');
+    for (const [angle, radial] of diskSamples(this, count)) {
+      const r = radius * radial;
+      const px = r * Math.cos(angle), pz = r * Math.sin(angle);
+      const lift = height * Math.sqrt(1 - radial ** 2);
+      this.detail(vector(x + px, y + lift, z + pz), tone(face, 0.81 - px * 0.14 - pz * 0.17), 'glyph');
     }
-    this.ring(center, radius, Math.ceil(count / 3), rim);
-    this.ring(vector(x, y - height * 0.5, z), radius * 0.96, Math.ceil(count / 6), tone(rim, 0.66));
   }
 }
 
-function board(d: Drawing, size: number, divisions: number, intersections: boolean) {
-  d.block(vector(0, -0.20, 0), vector(size, 0.40, size), amber, 310, 95);
-  d.block(vector(0, -0.43, 0), vector(size * 0.98, 0.09, size * 0.98), gold, 85, 70);
-  const inset = size / 2 - 0.11;
-  for (const v of [-inset, inset]) {
-    d.line(vector(-inset, 0.025, v), vector(inset, 0.025, v), 125, gold);
-    d.line(vector(v, 0.025, -inset), vector(v, 0.025, inset), 125, gold);
+function diskSamples(d: Drawing, count: number): [angle: number, radial: number][] {
+  // Stratify both axes, then shuffle the radial strata to avoid visible spiral bands.
+  const strata = Array.from({ length: count }, (_, i) => i);
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(d.random() * (i + 1));
+    [strata[i], strata[j]] = [strata[j]!, strata[i]!];
   }
-  const playable = size / 2 - 0.34;
+  return strata.map((stratum, i) => [tau * (i + d.random()) / count, Math.sqrt((stratum + d.random()) / count)]);
+}
+
+function board(d: Drawing, size: number, divisions: number, intersections: boolean) {
+  d.block(vector(0, -0.17, 0), vector(size, 0.34, size), amber, d.compact ? 88 : 410, d.compact ? 21 : 78);
+  d.block(vector(0, -0.39, 0), vector(size * 0.98, 0.09, size * 0.98), tone(gold, 0.72),
+    d.compact ? 22 : 65, d.compact ? 13 : 49);
+  const playable = size / 2 - 0.29;
   const lines = intersections ? divisions - 1 : divisions;
+  const samples = d.compact ? 19 : 54;
   for (let i = 0; i <= lines; i++) {
     const p = (2 * i / lines - 1) * playable;
-    d.line(vector(-playable, 0.03, p), vector(playable, 0.03, p), 145, amber, 0.048);
-    d.line(vector(p, 0.03, -playable), vector(p, 0.03, playable), 145, amber, 0.048);
+    const color = tone(gold, i === 0 || i === lines ? 0.77 : 0.58);
+    d.line(vector(-playable, 0.026, p), vector(playable, 0.026, p), samples, color, 'landmark');
+    d.line(vector(p, 0.026, -playable), vector(p, 0.026, playable), samples, color, 'landmark');
   }
   return (cell: number) => (2 * (cell + Number(!intersections) / 2) / lines - 1) * playable;
 }
@@ -140,7 +187,7 @@ function gomoku(d: Drawing) {
       d.disk(vector(cell(x), 0.10, cell(z)), 0.165, 0.087, 298, slate, silver);
     }
     for (const x of [3, 7, 11]) {
-      for (const z of [3, 7, 11]) d.ring(vector(cell(x), 0.035, cell(z)), 0.035, 30, gold);
+      for (const z of [3, 7, 11]) d.ring(vector(cell(x), 0.035, cell(z)), 0.038, d.compact ? 10 : 24, gold);
     }
   });
 }
@@ -155,130 +202,241 @@ function reversi(d: Drawing) {
   });
 }
 
-const glyphs = {
-  A: [[[0, 0], [0.5, 1], [1, 0]], [[0.25, 0.42], [0.75, 0.42]]],
-  K: [[[0, 0], [0, 1]], [[1, 1], [0, 0.5], [1, 0]]],
-  '8': [[[0.5, 0.50], [0.09, 0.62], [0.03, 0.82], [0.23, 0.98], [0.75, 0.98], [0.94, 0.82], [0.91, 0.63], [0.5, 0.5], [0.11, 0.39], [0, 0.20], [0.21, 0.02], [0.78, 0.02], [1, 0.19], [0.9, 0.39], [0.5, 0.5]]],
-  '7': [[[0, 1], [1, 1], [0.25, 0]]],
-  '3': [[[0, 0.95], [0.74, 0.98], [0.95, 0.79], [0.74, 0.57], [0.39, 0.54], [0.77, 0.51], [1, 0.28], [0.88, 0.11], [0.66, 0.02], [0.12, 0.04], [0, 0.15]]],
-  '2': [[[0, 0.80], [0.15, 0.96], [0.78, 0.98], [1, 0.81], [0.96, 0.65], [0, 0.15], [0, 0], [1, 0]]],
-} satisfies Record<string, [number, number][][]>;
+type CardGlyph = keyof typeof cardGlyphs;
+type Suit = 'spade' | 'diamond' | 'heart' | 'club';
+type Card = {
+  transform: Transform;
+  rank: Exclude<CardGlyph, Suit>;
+  suit: Suit;
+  color: Tone;
+};
 
-type CardRank = keyof typeof glyphs;
-
-function rank(d: Drawing, value: CardRank, x: number, y: number, size: number, color: Tone) {
-  for (const path of glyphs[value]) {
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1]!;
-      const b = path[i]!;
-      const start = vector(x + a[0] * size * 0.67, y + a[1] * size, 0.075);
-      const end = vector(x + b[0] * size * 0.67, y + b[1] * size, 0.075);
-      d.line(start, end, Math.ceil(140 * Math.hypot(end[0] - start[0], end[1] - start[1])), color, 0.032);
+function glyph(d: Drawing, token: CardGlyph, [x, y, z]: Vector, height: number, count: number, color: Tone) {
+  const paths = cardGlyphs[token];
+  const width = Math.max(...paths.flatMap((path) => path.map(([px]) => px)));
+  // Even-odd scanlines keep holes open and reserve samples for fine strokes without rejection.
+  const rows = 56;
+  const spans: { y: number; left: number; length: number }[] = [];
+  let total = 0;
+  for (let row = 0; row < rows; row++) {
+    const rowY = (row + 0.5) / rows;
+    const intersections: number[] = [];
+    for (const path of paths) {
+      for (let i = 0; i < path.length; i++) {
+        const [ax, ay] = path[i]!, [bx, by] = path[(i + 1) % path.length]!;
+        if ((ay > rowY) !== (by > rowY)) intersections.push(ax + (rowY - ay) / (by - ay) * (bx - ax));
+      }
     }
+    intersections.sort((a, b) => a - b);
+    for (let i = 0; i < intersections.length; i += 2) {
+      const length = intersections[i + 1]! - intersections[i]!;
+      spans.push({ y: rowY, left: intersections[i]!, length });
+      total += length;
+    }
+  }
+  let traversed = 0;
+  let index = 0;
+  for (let i = 0; i < count; i++) {
+    const distance = (i + 0.15 + d.random() * 0.7) * total / count;
+    while (distance > traversed + spans[index]!.length) traversed += spans[index++]!.length;
+    const span = spans[index]!;
+    const px = span.left + distance - traversed - width / 2;
+    const py = span.y - 0.5 + (d.random() - 0.5) / rows;
+    d.detail(vector(x + px * height, y + py * height, z), color, 'glyph', 0.005);
   }
 }
 
-function suit(d: Drawing, type: 'spade' | 'diamond' | 'heart' | 'club', center: Vector, size: number, color: Tone) {
-  const [x, y, z] = center;
-  const diamond = (u: number, v: number) => Math.abs(u) + Math.abs(v) * 0.75 < 0.73;
-  const heart = (u: number, v: number) => {
-    const a = u * 1.2, b = v * 1.14 + 0.13;
-    return (a * a + b * b - 1) ** 3 - a * a * b ** 3 < 0;
+function roundedRectangle(width: number, height: number, radius: number, z = 0): Vector[] {
+  const path: Vector[] = [];
+  for (const [index, [sx, sy]] of ([[1, 1], [-1, 1], [-1, -1], [1, -1]] as const).entries()) {
+    for (let i = 0; i <= 8; i++) {
+      const angle = (index + i / 8) * tau / 4;
+      path.push(vector(
+        sx * (width / 2 - radius) + radius * Math.cos(angle),
+        sy * (height / 2 - radius) + radius * Math.sin(angle), z,
+      ));
+    }
+  }
+  return path;
+}
+
+function insideRoundRect(x: number, y: number, width: number, height: number, radius: number) {
+  const dx = Math.max(0, Math.abs(x) - width / 2 + radius);
+  const dy = Math.max(0, Math.abs(y) - height / 2 + radius);
+  return dx * dx + dy * dy <= radius * radius;
+}
+
+const cardWidth = 1.73;
+const cardHeight = 2.51;
+const cardRadius = 0.15;
+
+function hidesCardPoint(transform: Transform) {
+  const origin = transform(vector(0, 0, 0.017));
+  const xAxis = subtract(transform(vector(1, 0, 0.017)), origin);
+  const yAxis = subtract(transform(vector(0, 1, 0.017)), origin);
+  const determinant = xAxis[0] * yAxis[1] - yAxis[0] * xAxis[1];
+  return ([x, y, z]: Vector) => {
+    const dx = x - origin[0], dy = y - origin[1];
+    const localX = (dx * yAxis[1] - dy * yAxis[0]) / determinant;
+    const localY = (dy * xAxis[0] - dx * xAxis[1]) / determinant;
+    const faceZ = origin[2] + localX * xAxis[2] + localY * yAxis[2];
+    const orbitMargin = 0.085 * Math.max(0, faceZ - z) + 0.012;
+    return faceZ > z + 0.01 && insideRoundRect(localX, localY,
+      cardWidth + orbitMargin * 2, cardHeight + orbitMargin * 2, cardRadius + orbitMargin);
   };
-  const circle = (u: number, v: number, a: number, b: number) => (u - a) ** 2 + (v - b) ** 2 < 0.35 ** 2;
-  for (let i = 0; i < 2500; i++) {
-    const u = d.random() * 2 - 1, v = d.random() * 2 - 1;
-    const stem = v < -0.12 && v > -0.72 && Math.abs(u) < 0.10 + (-v) ** 3 * 0.38;
-    const inside = type === 'diamond' ? diamond(u, v)
-      : type === 'heart' ? heart(u, v)
-      : type === 'spade' ? (v > -0.4 && heart(u, -v)) || stem
-      : circle(u, v, 0, 0.34) || circle(u, v, -0.27, -0.03) || circle(u, v, 0.27, -0.03) || stem;
-    if (inside) d.point(vector(x + u * size, y + v * size, z), color, 0.024);
+}
+
+function cards(d: Drawing, entries: Card[], numbersOnly = false) {
+  const occluders = entries.map(({ transform }) => hidesCardPoint(transform));
+  for (const [i, { transform, rank, suit, color }] of entries.entries()) {
+    const first = d.dots.length;
+    d.group(transform, () => {
+      d.contour(roundedRectangle(cardWidth, cardHeight, cardRadius, 0.017), color, 0.011);
+      for (let j = 0; j < 1250; j++) {
+        const x = (d.random() - 0.5) * (cardWidth - 0.09), y = (d.random() - 0.5) * (cardHeight - 0.09);
+        if (insideRoundRect(x, y, cardWidth - 0.105, cardHeight - 0.105, cardRadius)) {
+          d.detail(vector(x, y), tone(color, 0.27 - y * 0.028), 'surface', 0.004);
+        }
+      }
+      if (numbersOnly) {
+        glyph(d, rank, vector(-0.11, 0.13, 0.035), 0.95, 790, color);
+        glyph(d, suit, vector(-0.10, -0.63, 0.035), 0.27, 205, tone(color, 0.83));
+      } else {
+        glyph(d, rank, vector(-0.53, 0.88, 0.035), 0.43, 340, color);
+        glyph(d, suit, vector(-0.53, 0.52, 0.035), 0.18, 118, tone(color, 0.84));
+        glyph(d, suit, vector(0.04, -0.18, 0.035), 0.99, 900, color);
+      }
+    });
+    const frontCards = occluders.slice(i + 1);
+    if (frontCards.length) {
+      let visible = first;
+      for (let point = first; point < d.dots.length; point++) {
+        const dot = d.dots[point]!;
+        if (!frontCards.some((hides) => hides(dot.position))) d.dots[visible++] = dot;
+      }
+      d.dots.length = visible;
+    }
   }
 }
 
-function card(d: Drawing, value: CardRank, kind: 'spade' | 'diamond' | 'heart' | 'club', color: Tone, numbersOnly = false) {
-  const width = 1.70, height = 2.53, radius = 0.12;
-  const hw = width / 2, hh = height / 2;
-  const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
-  for (const [index, [sx, sy]] of corners.entries()) {
-    for (let i = 0; i < 38; i++) {
-      const angle = index * tau / 4 + i / 38 * tau / 4;
-      d.point(vector(sx * (hw - radius) + radius * Math.cos(angle), sy * (hh - radius) + radius * Math.sin(angle), 0.045), color, 0.025);
+function circlePath(center: Vector, radius: number, vertical: boolean, count = 72) {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = tau * i / count;
+    const along = radius * Math.sin(angle);
+    return vector(center[0] + radius * Math.cos(angle),
+      center[1] + (vertical ? along : 0), center[2] + (vertical ? 0 : along));
+  });
+}
+
+function chipStack(d: Drawing, x: number, z: number, layers: number, color: Tone) {
+  const radius = 0.40;
+  const step = 0.113;
+  const thickness = 0.074;
+  const top = (layers - 1) * step + thickness;
+  for (let i = 0; i < layers; i++) {
+    const y = i * step;
+    const edge = tone(color, i === layers - 1 ? 1.0 : 0.83);
+    d.contour(circlePath(vector(x, y, z), radius * 0.975, false), tone(edge, 0.59), 0.020);
+    d.contour(circlePath(vector(x, y + thickness, z), radius, false), edge, 0.015);
+    for (let j = 0; j < 116; j++) {
+      const angle = (j + d.random()) * tau / 116;
+      d.detail(vector(x + radius * Math.cos(angle), y + thickness * d.random(), z + radius * Math.sin(angle)),
+        tone(edge, 0.45 + 0.18 * Math.max(0, Math.sin(angle))), 'surface');
     }
-    d.line(vector(sx * hw, -hh + radius, 0.045), vector(sx * hw, hh - radius, 0.045), 112, color, 0.025);
-    d.line(vector(-hw + radius, sy * hh, 0.045), vector(hw - radius, sy * hh, 0.045), 100, color, 0.025);
   }
-  d.rectangle(vector(-hw + 0.1, -hh + 0.1), vector(hw - 0.1, -hh + 0.1),
-    vector(hw - 0.1, hh - 0.1), vector(-hw + 0.1, hh - 0.1), 350, tone(color, 0.30));
-  rank(d, value, -0.68, 0.68, 0.45, color);
-  if (numbersOnly) {
-    rank(d, value, -0.26, -0.39, 0.78, color);
-    suit(d, kind, vector(0.30, -0.83, 0.075), 0.13, tone(color, 0.80));
-  } else {
-    suit(d, kind, vector(0.03, -0.13, 0.075), 0.58, color);
-    suit(d, kind, vector(-0.54, 0.55, 0.075), 0.12, tone(color, 0.72));
+  for (let i = 0; i < 400; i++) {
+    const angle = i * 2.399963;
+    const r = radius * 0.96 * Math.sqrt((i + 0.5) / 400);
+    d.detail(vector(x + r * Math.cos(angle), top + 0.004, z + r * Math.sin(angle)),
+      tone(color, 0.65 - (r / radius) * 0.20), 'surface', 0.011);
   }
+  d.contour(circlePath(vector(x, top + 0.008, z), radius * 0.74, false), tone(color, 0.83), 0.015);
 }
 
 function holdem(d: Drawing) {
-  d.group(pose(vector(-0.73, 0.43, -0.30), -0.09, -0.24, 0.27), () => card(d, 'A', 'spade', ivory));
-  d.group(pose(vector(0.84, 0.47, 0.12), -0.10, 0.21, -0.20), () => card(d, 'K', 'heart', gold));
-  d.group(pose(vector(0.18, -1.12, 0.51), 0.55, -0.15), () => {
-    for (const [x, z, count] of [[-1.34, 0.31, 4], [0.17, 0.66, 7], [1.45, 0.33, 3]] as const) {
-      for (let i = 0; i < count; i++) {
-        const y = i * 0.105;
-        d.ring(vector(x, y, z), 0.395, 155, i % 2 ? amber : gold);
-        for (let tick = 0; tick < 9; tick++) {
-          const angle = tick * tau / 9;
-          const px = x + 0.397 * Math.cos(angle), pz = z + 0.397 * Math.sin(angle);
-          d.line(vector(px, y - 0.015, pz), vector(px, y + 0.085, pz), 9, ivory);
-        }
-      }
-      d.disk(vector(x, count * 0.105, z), 0.39, 0.036, 210, amber, ivory);
-      d.ring(vector(x, count * 0.105 + 0.03, z), 0.29, 115, gold);
-    }
+  cards(d, [
+    { transform: pose(vector(-0.83, 0.52, -0.22), -0.09, -0.19, 0.22), rank: 'A', suit: 'spade', color: ivory },
+    { transform: pose(vector(0.83, 0.52, 0.13), -0.10, 0.17, -0.16), rank: 'K', suit: 'heart', color: gold },
+  ]);
+  d.group(pose(vector(0.16, -1.31, 0.57), 0.58, -0.15), () => {
+    chipStack(d, -1.37, 0.34, 4, gold);
+    chipStack(d, 0.11, 0.61, 6, ivory);
+    chipStack(d, 1.48, 0.26, 3, gold);
   });
 }
 
 function twentyFour(d: Drawing) {
-  const cards = [['8', 'diamond'], ['3', 'club'], ['7', 'heart'], ['2', 'spade']] as const;
-  for (const [i, [value, suit]] of cards.entries()) {
+  const faces = [['8', 'diamond'], ['3', 'club'], ['7', 'heart'], ['2', 'spade']] as const;
+  cards(d, faces.map(([rank, suit], i) => {
     const x = i - 1.5;
-    d.group(pose(vector(x * 1.21, 0.25 - x * x * 0.17, i * 0.13), -0.1, x * 0.15, -x * 0.17),
-      () => card(d, value, suit, i % 2 ? ivory : gold, true));
-  }
+    return {
+      transform: pose(vector(x * 1.345, 0.02 - x * x * 0.13, i * 0.22), -0.08, x * 0.115, -x * 0.162),
+      rank, suit, color: i % 2 ? ivory : gold,
+    };
+  }), true);
 }
 
-function connectFour(d: Drawing) {
-  d.group(pose(vector(0, 0.04), -0.12, -0.30, -0.055), () => {
-    const space = 0.64, width = 4.72, height = 4.04, radius = 0.224;
-    d.block(vector(0, -height / 2 - 0.12, 0.02), vector(width + 0.34, 0.20, 0.79), gold, 180, 93);
-    const punched = (x: number, y: number) => {
-      const dx = x - space * Math.round(x / space);
-      const dy = y - space * (Math.round(y / space - 0.5) + 0.5);
-      return Math.abs(x) < space * 3.45 && Math.abs(y) < space * 2.94 && Math.hypot(dx, dy) < radius;
-    };
-    for (let i = 0; i < 5700; i++) {
-      const x = width * (d.random() - 0.5), y = height * (d.random() - 0.5);
-      if (!punched(x, y)) d.point(vector(x, y, 0.14), tone(jade, 0.58), 0.022);
+function connectFour(d: Drawing, count: number) {
+  const compact = count <= 2500;
+  d.group(pose(vector(0, 0.04), 0, -Math.PI * 8 / 180), () => {
+    const space = 0.64, width = 4.74, height = 4.08, radius = 0.223;
+    const front = 0.18, back = -0.12;
+    const face = tone(jade, 0.58);
+    d.contour(roundedRectangle(width, height, 0.14, front), tone(gold, compact ? 1 : 0.87), compact ? 0.040 : 0.021);
+    if (!compact) {
+      d.contour(roundedRectangle(width - 0.15, height - 0.15, 0.09, front + 0.005), tone(jade, 0.78), 0.036);
+      d.contour(roundedRectangle(width, height, 0.14, back), tone(amber, 0.63), 0.031);
     }
-    const corners = [vector(-width / 2, -height / 2, 0.15), vector(width / 2, -height / 2, 0.15),
-      vector(width / 2, height / 2, 0.15), vector(-width / 2, height / 2, 0.15)];
-    for (let i = 0; i < 4; i++) d.line(corners[i]!, corners[(i + 1) % 4]!, 225, amber);
+    const punched = (x: number, y: number) => {
+      const dx = x - space * Math.max(-3, Math.min(3, Math.round(x / space)));
+      const dy = y - space * (Math.max(-3, Math.min(2, Math.round(y / space - 0.5))) + 0.5);
+      return Math.hypot(dx, dy) < radius + 0.019;
+    };
+    for (let i = 0; i < (compact ? 420 : 4400); i++) {
+      const x = width * (d.random() - 0.5), y = height * (d.random() - 0.5);
+      if (insideRoundRect(x, y, width, height, 0.14) && !punched(x, y)) {
+        d.detail(vector(x, y, front), face, 'surface', 0.012);
+      }
+    }
+    const foot = roundedRectangle(width + 0.29, 0.17, 0.075, 0.34);
+    const footPath = (depth: number) => foot.map(([x, y, z]) => vector(x, y - height / 2 - 0.06, z + depth));
+    if (!compact) d.contour(footPath(-0.58), tone(amber, 0.84), 0.025);
+    d.contour(footPath(0), gold, compact ? 0.052 : 0.018);
+    for (let i = 0; i < (compact ? 42 : 380); i++) {
+      d.detail(vector((d.random() - 0.5) * (width + 0.22), -height / 2 + 0.025, -0.24 + 0.58 * d.random()),
+        tone(amber, 0.65), 'surface');
+    }
     const warm = new Set(['0,0', '1,1', '2,2', '3,3', '2,0', '5,0', '6,0']);
     const bright = new Set(['1,0', '2,1', '3,0', '3,1', '3,2', '4,0', '5,1']);
     for (let row = 0; row < 6; row++) {
       for (let col = 0; col < 7; col++) {
+        const x = (col - 3) * space, y = (row - 2.5) * space;
         const key = [col, row].join(',');
-        d.group(pose(vector((col - 3) * space, (row - 2.5) * space, 0.14), Math.PI / 2), () => {
-          d.ring(vector(0, 0, 0), radius, 125, tone(silver, 0.72));
-          d.ring(vector(0, -0.075, 0), radius * 0.9, 47, tone(jade, 0.58));
-          if (warm.has(key) || bright.has(key)) {
-            const color = warm.has(key) ? gold : silver;
-            d.disk(vector(0, 0.02, 0), radius * 0.85, 0.022, 220, color, color);
+        const occupied = warm.has(key) || bright.has(key);
+        if (compact) {
+          const rim = circlePath(vector(x, y, front + 0.006), radius, true, 32);
+          const rimColor = tone(silver, occupied ? 0.74 : 0.93);
+          for (const point of rim) d.detail(point, rimColor, 'landmark', 0.004);
+        } else {
+          d.contour(circlePath(vector(x, y, front + 0.006), radius, true), tone(silver, 0.70), 0.022);
+        }
+        if (occupied) {
+          const color = warm.has(key) ? gold : ivory;
+          if (!compact) d.contour(circlePath(vector(x, y, front - 0.030), radius * 0.81, true), tone(color, 0.96), 0.021);
+          const samples = compact ? 45 : 235;
+          for (const [angle, radial] of diskSamples(d, samples)) {
+            const r = radius * 0.78 * radial;
+            d.detail(vector(x + r * Math.cos(angle), y + r * Math.sin(angle), front - 0.035),
+              tone(color, (compact ? 0.98 : 0.78) - 0.15 * r / radius), 'glyph', 0.006);
           }
-        });
+        } else {
+          for (let i = 0; i < (compact ? 5 : 73); i++) {
+            const angle = (0.38 + d.random()) * Math.PI;
+            const z = front - 0.025 - (front - back - 0.045) * d.random();
+            d.detail(vector(x + radius * Math.cos(angle), y + radius * Math.sin(angle), z),
+              tone(jade, 0.49 + z * 0.44), 'surface', 0.012);
+          }
+        }
       }
     }
   });
@@ -293,20 +451,37 @@ function gem(d: Drawing, size: number, color: Tone, density: number) {
   const belt = makeRing(1, 0.06, 0);
   const tip = vector(0, -0.98 * size, 0);
   const top = vector(0, 0.49 * size, 0);
+  const vertices = [...crown, ...belt, tip, top];
+  const edges = new Map<number, { first: number; next: number; faces: number }>();
+  function facet(indices: [number, number, number], amount: number, shade: number) {
+    const [firstIndex, secondIndex, thirdIndex] = indices;
+    const a = vertices[firstIndex]!, b = vertices[secondIndex]!, c = vertices[thirdIndex]!;
+    if (!d.facesCamera(a, b, c, vector(0, 0))) return;
+    d.triangle(a, b, c, Math.round(density * amount), tone(color, shade));
+    for (let j = 0; j < indices.length; j++) {
+      const first = indices[j]!, next = indices[(j + 1) % indices.length]!;
+      if (first === 17 || next === 17) continue;
+      const key = Math.min(first, next) * vertices.length + Math.max(first, next);
+      const existing = edges.get(key);
+      if (existing) existing.faces++;
+      else edges.set(key, { first, next, faces: 1 });
+    }
+  }
   for (let i = 0; i < 8; i++) {
     const j = (i + 1) % 8;
-    const light = [0.74, 0.60, 0.45, 0.54, 0.79, 0.48, 0.47, 0.70][i]!;
-    const crownStart = crown[i]!, crownEnd = crown[j]!;
-    const beltStart = belt[i]!, beltEnd = belt[j]!;
-    d.triangle(top, crownStart, crownEnd, Math.round(density * 0.44), tone(color, 0.72));
-    d.triangle(crownStart, beltStart, beltEnd, density, tone(color, light));
-    d.triangle(crownStart, crownEnd, beltEnd, Math.round(density * 0.7), tone(color, light * 0.75));
-    d.triangle(beltStart, beltEnd, tip, density, tone(color, light * 0.70));
-    d.line(crownStart, crownEnd, Math.ceil(density * 0.32), color);
-    d.line(crownStart, beltStart, Math.ceil(density * 0.38), color);
-    d.line(crownStart, beltEnd, Math.ceil(density * 0.33), tone(color, 0.80));
-    d.line(beltStart, beltEnd, Math.ceil(density * 0.48), color);
-    d.line(beltStart, tip, Math.ceil(density * 0.56), color);
+    const light = [0.68, 0.51, 0.40, 0.53, 0.68, 0.43, 0.39, 0.59][i]!;
+    facet([17, i, j], 0.58, 0.56);
+    facet([i, i + 8, j + 8], 1, light);
+    facet([i, j, j + 8], 0.76, light * 0.78);
+    facet([i + 8, j + 8, 16], 1, light * 0.65);
+  }
+  for (const { first, next, faces } of edges.values()) {
+    const a = vertices[first]!, b = vertices[next]!;
+    const length = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const silhouette = faces === 1 && !(first < 8 && next < 8);
+    const major = silhouette || (first < 8) === (next < 8);
+    const count = Math.ceil(length * (d.compact ? 23 : 57));
+    d.line(a, b, count, tone(color, silhouette ? 1 : major ? 0.84 : 0.69), silhouette ? 'landmark' : 'outline');
   }
 }
 
@@ -327,12 +502,16 @@ function dotsAndBoxes(d: Drawing) {
       for (let y = 0; y < 5; y++) {
         const key = [x, y].join(',');
         const h = horizontal.has(key), v = vertical.has(key);
-        if (x < 5) d.line(point(x, y), point(x + 1, y), h ? 205 : 21, h ? gold : slate, h ? 0.045 : 0.015);
-        if (y < 4) d.line(point(x, y), point(x, y + 1), v ? 205 : 21, v ? silver : slate, v ? 0.045 : 0.015);
-        const origin = point(x, y, 0.024);
-        for (let i = 0; i < 105; i++) {
-          const a = d.random() * tau, r = 0.074 * Math.sqrt(d.random());
-          d.point(vector(origin[0] + r * Math.cos(a), origin[1] + r * Math.sin(a), origin[2]), ivory);
+        const placed = d.compact ? 42 : 119;
+        const missing = d.compact ? 10 : 26;
+        if (x < 5) d.line(point(x, y), point(x + 1, y), h ? placed : missing,
+          h ? gold : tone(silver, 0.42), h ? 'landmark' : 'outline');
+        if (y < 4) d.line(point(x, y), point(x, y + 1), v ? placed : missing,
+          v ? silver : tone(silver, 0.42), v ? 'landmark' : 'outline');
+        const origin = point(x, y, 0.025);
+        for (const [angle, radial] of diskSamples(d, d.compact ? 22 : 80)) {
+          const r = 0.075 * radial;
+          d.detail(vector(origin[0] + r * Math.cos(angle), origin[1] + r * Math.sin(angle), origin[2]), ivory, 'landmark');
         }
       }
     }
@@ -340,23 +519,29 @@ function dotsAndBoxes(d: Drawing) {
       const [a, b] = point(x, y);
       const margin = 0.09;
       d.rectangle(vector(a + margin, b + margin), vector(a + step - margin, b + margin),
-        vector(a + step - margin, b + step - margin), vector(a + margin, b + step - margin), 180, tone(gold, 0.46));
+        vector(a + step - margin, b + step - margin), vector(a + margin, b + step - margin), d.compact ? 94 : 295, tone(gold, 0.29));
     }
   });
 }
 
 function pawn(d: Drawing, x: number, z: number, color: Tone) {
-  const levels = [[0.0, 0.33], [0.08, 0.35], [0.16, 0.31], [0.23, 0.23], [0.39, 0.16], [0.61, 0.12],
-    [0.70, 0.16], [0.78, 0.18], [0.86, 0.242], [1.02, 0.252], [1.16, 0.19], [1.25, 0.04]] as const;
+  const levels: [number, number][] = [[0.0, 0.33], [0.08, 0.35], [0.16, 0.31], [0.23, 0.23], [0.39, 0.16], [0.61, 0.12],
+    [0.70, 0.16], [0.78, 0.18], [0.86, 0.242], [1.02, 0.252], [1.16, 0.19], [1.25, 0.04]];
   for (let i = 1; i < levels.length; i++) {
     const [bottom, r0] = levels[i - 1]!, [top, r1] = levels[i]!;
     for (let j = 0; j < 222; j++) {
       const t = d.random(), a = d.random() * tau;
       const r = r0 + (r1 - r0) * t;
-      d.point(vector(x + r * Math.cos(a), bottom + (top - bottom) * t, z + r * Math.sin(a)), tone(color, 0.78 + 0.18 * Math.cos(a + 1.8)));
+      d.detail(vector(x + r * Math.cos(a), bottom + (top - bottom) * t, z + r * Math.sin(a)),
+        tone(color, 0.71 + 0.16 * Math.cos(a + 1.8)), 'glyph');
+    }
+    for (const angle of [0.48, 0.48 + Math.PI]) {
+      d.line(vector(x + r0 * Math.cos(angle), bottom, z + r0 * Math.sin(angle)),
+        vector(x + r1 * Math.cos(angle), top, z + r1 * Math.sin(angle)),
+        d.compact ? 5 : 13, tone(color, 0.93), 'landmark');
     }
   }
-  d.ring(vector(x, 0.085, z), 0.35, 154, color);
+  d.ring(vector(x, 0.085, z), 0.35, d.compact ? 30 : 76, color, 'landmark');
 }
 
 function quoridor(d: Drawing) {
@@ -365,7 +550,7 @@ function quoridor(d: Drawing) {
     pawn(d, -1.15, 0.49, ivory);
     pawn(d, 1.32, -1.08, jade);
     for (const [x, z, alongX] of [[-0.74, -0.60, 1], [0.98, 0.24, 0], [0.12, 1.17, 1], [-1.40, -0.84, 0], [0.11, -1.48, 1]] as const) {
-      d.block(vector(x, 0.23, z), vector(alongX ? 1.0 : 0.095, 0.47, alongX ? 0.095 : 1.0), gold, 158, 38);
+      d.block(vector(x, 0.23, z), vector(alongX ? 1.0 : 0.095, 0.47, alongX ? 0.095 : 1.0), gold, 158, d.compact ? 10 : 31, 'landmark');
     }
   });
 }
@@ -373,15 +558,24 @@ function quoridor(d: Drawing) {
 function crate(d: Drawing, center: Vector, size: number, color: Tone) {
   const [x, y, z] = center;
   const w = size / 2;
-  d.block(center, [size, size, size], color, 365, 128);
-  for (const sign of [-1, 1]) {
-    const v = vector(x + sign * w, y + w * 0.84, z + w * 0.86);
-    d.line(v, vector(x + sign * w, y - w * 0.84, z - w * 0.86), 134, color, 0.046);
-    d.line(vector(x + sign * w, y - w * 0.84, z + w * 0.86), vector(x + sign * w, y + w * 0.84, z - w * 0.86), 134, color, 0.046);
-    d.line(vector(x + w * 0.84, y + sign * w * 0.84, z + w), vector(x - w * 0.84, y - sign * w * 0.84, z + w), 151, color, 0.047);
+  d.block(center, [size, size, size], color, 365, d.compact ? 15 : 48, 'landmark');
+  const braces: [Vector, Vector, Vector, Vector][] = [
+    [vector(x - w, y - w, z + w), vector(x + w, y - w, z + w),
+      vector(x + w, y + w, z + w), vector(x - w, y + w, z + w)],
+    [vector(x + w, y - w, z + w), vector(x + w, y - w, z - w),
+      vector(x + w, y + w, z - w), vector(x + w, y + w, z + w)],
+    [vector(x - w, y - w, z - w), vector(x - w, y - w, z + w),
+      vector(x - w, y + w, z + w), vector(x - w, y + w, z - w)],
+  ];
+  for (const [a, b, c, e] of braces) {
+    if (!d.facesCamera(a, b, c, center)) continue;
+    const samples = d.compact ? 23 : 61;
+    d.line(lerp(a, c, 0.10), lerp(a, c, 0.90), samples, tone(color, 0.88), 'landmark');
+    d.line(lerp(b, e, 0.10), lerp(b, e, 0.90), samples, tone(color, 0.80), 'landmark');
   }
-  for (const offset of [-0.42, 0.42]) {
-    d.line(vector(x - w * 0.88, y + w, z + offset * w), vector(x + w * 0.88, y + w, z + offset * w), 145, tone(color, 0.81));
+  for (const offset of [-0.37, 0.37]) {
+    d.line(vector(x - w * 0.86, y + w, z + offset * w), vector(x + w * 0.86, y + w, z + offset * w),
+      d.compact ? 17 : 73, tone(color, 0.70));
   }
 }
 
@@ -394,30 +588,61 @@ function sokoban(d: Drawing) {
     crate(d, vector(0.40, -0.05, -0.40), 1.43, amber);
     crate(d, vector(-1.14, 1.39, -0.28), 1.43, ivory);
     crate(d, vector(1.54, -0.20, 0.91), 1.16, gold);
-    d.ring(vector(-0.22, -0.75, 1.12), 0.31, 154, silver);
+    d.ring(vector(-0.22, -0.75, 1.12), 0.31, d.compact ? 42 : 120, silver, 'landmark');
   });
 }
 
 function lightsOut(d: Drawing) {
   d.group(pose(vector(0, 0), 0.83, 0.32, -0.10), () => {
-    d.block(vector(0, -0.25, 0), vector(4.95, 0.44, 4.95), amber, 260, 128);
-    d.block(vector(0, -0.49, 0), vector(4.91, 0.075, 4.91), gold, 180, 112);
+    d.block(vector(0, -0.23, 0), vector(4.90, 0.36, 4.90), amber, d.compact ? 100 : 430, d.compact ? 35 : 122);
+    d.block(vector(0, -0.47, 0), vector(4.88, 0.09, 4.88), tone(gold, 0.76),
+      d.compact ? 30 : 94, d.compact ? 26 : 88);
     const on = new Set(['0,1', '1,1', '1,2', '2,1', '2,2', '3,2', '3,3', '4,3']);
     for (let x = 0; x < 5; x++) {
       for (let z = 0; z < 5; z++) {
         const lit = on.has([x, z].join(','));
         const px = (x - 2) * 0.91, pz = (z - 2) * 0.91;
-        d.block(vector(px, 0.09 + (lit ? 0.09 : 0), pz), vector(0.75, lit ? 0.34 : 0.18, 0.75),
-          lit ? gold : jade, lit ? 82 : 37, lit ? 29 : 19);
-        d.disk(vector(px, lit ? 0.36 : 0.19, pz), 0.23, 0.035, lit ? 289 : 85,
-          lit ? ivory : slate, lit ? ivory : jade);
-        if (lit) d.ring(vector(px, 0.36, pz), 0.28, 88, gold);
+        const height = lit ? 0.21 : 0.12;
+        const half = 0.355;
+        const capRadius = lit ? 0.238 : 0.183;
+        const frameColor = lit ? tone(gold, 0.88) : tone(silver, 0.74);
+        const samplePerSide = d.compact ? 8 : 21;
+        const corners = [vector(px - half, height, pz - half), vector(px + half, height, pz - half),
+          vector(px + half, height, pz + half), vector(px - half, height, pz + half)] as const;
+        for (let side = 0; side < 4; side++) {
+          d.line(corners[side]!, corners[(side + 1) % 4]!, samplePerSide, frameColor, 'landmark');
+        }
+        // Two facing sides suggest thickness. All the top-face edges have their own budget.
+        const [a, , c, e] = corners;
+        const lower = ([tx, , tz]: Vector) => vector(tx, -0.022, tz);
+        const sideSamples = d.compact ? 13 : 80;
+        const panelColor = tone(frameColor, 0.44);
+        d.rectangle(c, e, lower(e), lower(c), sideSamples, panelColor);
+        d.rectangle(e, a, lower(a), lower(e), sideSamples, tone(panelColor, 0.80));
+        const topSamples = d.compact ? 21 : 154;
+        for (let i = 0; i < topSamples; i++) {
+          const dx = (2 * d.random() - 1) * half;
+          const dz = (2 * d.random() - 1) * half;
+          if (Math.hypot(dx, dz) > capRadius + 0.025) {
+            d.detail(vector(px + dx, height, pz + dz), tone(panelColor, 0.78), 'surface');
+          }
+        }
+        const capColor = lit ? ivory : tone(jade, 0.91);
+        const capY = height + 0.043;
+        const rimPoints = d.compact ? (lit ? 28 : 18) : (lit ? 62 : 45);
+        d.ring(vector(px, capY, pz), capRadius, rimPoints, capColor, 'landmark');
+        const capSamples = d.compact ? (lit ? 39 : 18) : (lit ? 147 : 76);
+        for (const [angle, radial] of diskSamples(d, capSamples)) {
+          const r = capRadius * 0.94 * radial;
+          d.detail(vector(px + r * Math.cos(angle), capY + 0.018 * (1 - radial ** 2), pz + r * Math.sin(angle)),
+            tone(capColor, lit ? 0.91 - radial * 0.14 : 0.43), 'glyph');
+        }
       }
     }
   });
 }
 
-const drawGame: Record<LobbyGameId, (drawing: Drawing) => void> = {
+const drawGame: Record<LobbyGameId, (drawing: Drawing, count: number) => void> = {
   gomoku, 'texas-holdem': holdem, 'connect-four': connectFour, splendor, reversi,
   'dots-and-boxes': dotsAndBoxes, 'twenty-four': twentyFour, quoridor, sokoban, 'lights-out': lightsOut,
 };
@@ -437,24 +662,66 @@ function spatialIndex(position: Vector) {
   return interleave(x) | (interleave(y) << 1);
 }
 
+const features = ['outline', 'glyph', 'surface'] as const;
+
+const featureRatios: Record<LobbyGameId, readonly [number, number]> = {
+  gomoku: [0.28, 0.49],
+  'texas-holdem': [0.38, 0.31],
+  'connect-four': [0.43, 0.30],
+  splendor: [0.39, 0],
+  reversi: [0.27, 0.49],
+  'dots-and-boxes': [0.25, 0],
+  'twenty-four': [0.26, 0.42],
+  quoridor: [0.18, 0.54],
+  sokoban: [0.34, 0],
+  'lights-out': [0.17, 0.49],
+};
+
+function reserveFeatures(dots: Dot[], count: number, [outline, glyph]: readonly [number, number]) {
+  const landmarks = dots.filter((dot) => dot.feature === 'landmark');
+  if (landmarks.length >= count) {
+    return Array.from({ length: count }, (_, i) => landmarks[Math.floor((i + 0.5) * landmarks.length / count)]!);
+  }
+  const pools = features.map((feature) => dots.filter((dot) => dot.feature === feature));
+  const remainingBudget = count - landmarks.length;
+  const budget: Vector = [Math.round(remainingBudget * outline), Math.round(remainingBudget * glyph), 0];
+  budget[2] = remainingBudget - budget[0] - budget[1];
+  const quotas = pools.map((pool, i) => Math.min(pool.length, budget[i]!));
+  let remaining = remainingBudget - quotas.reduce((sum, value) => sum + value, 0);
+  for (const i of [2, 0, 1]) {
+    const available = Math.min(remaining, pools[i]!.length - quotas[i]!);
+    quotas[i] = quotas[i]! + available;
+    remaining -= available;
+  }
+  // Each pool is in drawing order, so systematic sampling preserves the spacing
+  // of repeated rims and contours before the final spatial sort for morphing.
+  return landmarks.concat(pools.flatMap((pool, i) => {
+    const quota = quotas[i]!;
+    return Array.from({ length: quota }, (_, j) => pool[Math.floor((j + 0.5) * pool.length / quota)]!);
+  }));
+}
+
 export function makeCloud(game: LobbyGameId, count: number): Cloud {
   const key = game + '/' + count;
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const drawing = new Drawing();
-  drawGame[game](drawing);
+  const drawing = new Drawing(count <= 2500);
+  drawGame[game](drawing, count);
   const min: Vector = [Infinity, Infinity, Infinity];
   const max: Vector = [-Infinity, -Infinity, -Infinity];
   for (const { position } of drawing.dots) {
-    for (const axis of [0, 1, 2] as const) {
+    for (const axis of axes) {
       min[axis] = Math.min(min[axis], position[axis]);
       max[axis] = Math.max(max[axis], position[axis]);
     }
   }
   const center = vector((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
   const scale = Math.min(6.66 / (max[0] - min[0]), 4.85 / (max[1] - min[1]));
-  const sorted = drawing.dots.map(({ position, color }) => {
+  const ratios = game === 'connect-four' && count <= 2500
+    ? [0.26, 0.545] as const : featureRatios[game];
+  const dots = reserveFeatures(drawing.dots, count, ratios);
+  const sorted = dots.map(({ position, color }) => {
     const p = vector((position[0] - center[0]) * scale, (position[1] - center[1]) * scale, (position[2] - center[2]) * scale);
     return { p, color, index: spatialIndex(p) };
   }).sort((a, b) => a.index - b.index);
@@ -462,7 +729,7 @@ export function makeCloud(game: LobbyGameId, count: number): Cloud {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const dot = sorted[Math.floor((i + drawing.random()) / count * sorted.length)]!;
+    const dot = sorted[i]!;
     positions.set(dot.p, i * 3);
     colors.set(dot.color, i * 3);
   }

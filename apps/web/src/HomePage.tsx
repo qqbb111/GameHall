@@ -1,5 +1,5 @@
 import { ArrowRight, BookOpen, Clock, LoaderCircle, LogIn, Users, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameId } from '@gamehall/protocol';
 import { BrandMark } from './BrandMark';
@@ -7,12 +7,14 @@ import { readRememberedNickname } from './client-preferences';
 import type { GameHallClient } from './gamehall-client';
 import { readLightsOutHomeAttempt } from './lights-out-progress';
 import { isLocalPuzzle, lobbyGames, type LobbyGameId } from './lobby-games';
+import type { PointCloudControl } from './LobbyPointCloud';
+import { copyDeparture, copyEntrance, sceneDuration, settledCopy, type CopyFrame } from './lobby-transition';
 import { parseRoomCodeInput, removeRoomQueryFromAddress } from './room-code';
 import { readSokobanHomeAttempt } from './sokoban-progress';
 import type { PracticeGameId } from './solo-navigation';
 import './lobby.css';
 
-const PointCloud = lazy<ComponentType<{ game: LobbyGameId }>>(
+const PointCloud = lazy<ComponentType<{ game: LobbyGameId; ref?: Ref<PointCloudControl> }>>(
   () => import('./LobbyPointCloud').catch(() => ({ default: () => null })),
 );
 const nicknameSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
@@ -21,6 +23,8 @@ const codeErrorText = '请输入完整的 6 位邀请码';
 
 type RoomAction = { kind: 'create'; gameId: GameId; nickname: string } | { kind: 'join'; roomCode: string; nickname: string };
 type HomeDialog = 'rules' | 'join';
+type VisibleCopy = { index: number; frames: CopyFrame[] };
+type SceneSelection = { index: number; from: VisibleCopy | null; changed: boolean };
 
 function validNickname(value: string) {
   const length = [...nicknameSegmenter.segment(value.trim())].length;
@@ -40,6 +44,34 @@ function GameMeta({ game }: { game: (typeof lobbyGames)[number] }) {
   </div>;
 }
 
+function GameCopy({ index, outgoing, ref }: { index: number; outgoing?: boolean; ref: Ref<HTMLDivElement> }) {
+  const game = lobbyGames[index]!;
+  return <div className="game-copy-layer" ref={ref} aria-hidden={outgoing} inert={outgoing}>
+    <div className="game-category">
+      <span className="game-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+      <span className="category-divider" aria-hidden="true" />
+      <span>{game.category}</span>
+    </div>
+    <div className="game-description" aria-live={outgoing ? undefined : 'polite'} aria-atomic={outgoing ? undefined : true}>
+      <h1 tabIndex={outgoing ? undefined : -1} className={game.id === 'twenty-four' ? 'mixed-title' : undefined}>{game.name}</h1>
+      <p>{game.description}</p>
+      <GameMeta game={game} />
+    </div>
+  </div>;
+}
+
+function copyParts(layer: HTMLDivElement | null) {
+  return [...(layer?.querySelectorAll<HTMLElement>('.game-category, .game-description > *') ?? [])];
+}
+
+function drawCopy(parts: HTMLElement[], frames: CopyFrame[]) {
+  parts.forEach((part, i) => {
+    const { y, opacity } = frames[i]!;
+    part.style.transform = y ? 'translateY(' + y + 'px)' : '';
+    part.style.opacity = String(opacity);
+  });
+}
+
 function ConnectingNotice() {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -56,7 +88,18 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
   initialGame?: LobbyGameId;
   onSelectGame?: (gameId: LobbyGameId) => void;
 }) {
-  const [selected, setSelected] = useState(() => lobbyGames.findIndex((game) => game.id === initialGame));
+  const [selection, setSelection] = useState<SceneSelection>(() => ({
+    index: lobbyGames.findIndex((game) => game.id === initialGame),
+    from: null,
+    changed: false,
+  }));
+  const selected = selection.index;
+  const selectedRef = useRef(selected);
+  const visibleCopy = useRef<VisibleCopy | null>({ index: selected, frames: settledCopy() });
+  const cloud = useRef<PointCloudControl>(null);
+  const incomingCopy = useRef<HTMLDivElement>(null);
+  const outgoingCopy = useRef<HTMLDivElement>(null);
+  const departing = selection.from?.index === selected ? null : selection.from;
   const game = lobbyGames[selected]!;
   const local = isLocalPuzzle(game.id);
   const [nickname, setNickname] = useState(readRememberedNickname);
@@ -77,6 +120,26 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
   const composing = useRef(false);
   const online = client.connection === 'online';
   const roomClosed = online && client.error?.event === 'room:closed' ? client.error.message : null;
+
+  useLayoutEffect(() => {
+    if (!selection.changed) return;
+    const incoming = copyParts(incomingCopy.current);
+    const outgoing = copyParts(outgoingCopy.current);
+    const returning = selection.from?.index === selected ? selection.from.frames : undefined;
+    const update = (elapsed: number) => {
+      const arrival = copyEntrance(elapsed, returning);
+      drawCopy(incoming, arrival);
+      const departure = departing && copyDeparture(elapsed, departing.frames);
+      if (departure) drawCopy(outgoing, departure);
+      visibleCopy.current = arrival.some((part) => part.opacity > 0) ? { index: selected, frames: arrival }
+        : departing && departure?.some((part) => part.opacity > 0) ? { index: departing.index, frames: departure }
+          : null;
+    };
+    if (cloud.current) {
+      update(0);
+      cloud.current.select(game.id, { startedAt: performance.now(), update });
+    } else update(sceneDuration);
+  }, [selection, selected, game.id, departing]);
 
   const dialogOpen = dialog !== null;
   useLayoutEffect(() => {
@@ -137,6 +200,7 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
 
   function openDialog(next: HomeDialog, origin: HTMLElement) {
     if (pendingRequest.current || composing.current) return;
+    cloud.current?.settle();
     modalTrigger.current = origin;
     setRoomError(null);
     setJoinError(false);
@@ -144,14 +208,16 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
   }
 
   function selectGame(index: number) {
-    if (pendingRequest.current || index === selected) return;
-    setSelected(index);
+    if (pendingRequest.current || index === selectedRef.current) return;
+    selectedRef.current = index;
+    setSelection({ index, from: visibleCopy.current, changed: true });
     setRoomError(null);
     onSelectGame?.(lobbyGames[index]!.id);
   }
 
   function enterGame() {
     if (pendingRequest.current || composing.current) return;
+    cloud.current?.settle();
     if (isLocalPuzzle(game.id)) {
       onPractice?.(game.id, 'card:' + game.id);
     } else if (online) {
@@ -232,15 +298,9 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
       <main className="lobby-main" id="top">
         <section className="stage" aria-label="当前游戏">
           <div className="stage-copy">
-            <div className="game-category">
-              <span className="game-number" aria-hidden="true">{String(selected + 1).padStart(2, '0')}</span>
-              <span className="category-divider" aria-hidden="true" />
-              <span>{game.category}</span>
-            </div>
-            <div className="game-description" aria-live="polite" aria-atomic="true">
-              <h1 tabIndex={-1} className={game.id === 'twenty-four' ? 'mixed-title' : undefined}>{game.name}</h1>
-              <p>{game.description}</p>
-              <GameMeta game={game} />
+            <div className="game-copy-stack">
+              <GameCopy index={selected} ref={incomingCopy} />
+              {departing && <GameCopy index={departing.index} outgoing ref={outgoingCopy} />}
             </div>
             <div className="game-actions">
               <button className="button primary play-button" type="button" aria-label={label + '：' + game.name}
@@ -265,7 +325,7 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
             </div>
           </div>
           <div className="stage-art">
-            <Suspense fallback={null}><PointCloud game={game.id} /></Suspense>
+            <Suspense fallback={null}><PointCloud game={game.id} ref={cloud} /></Suspense>
           </div>
         </section>
 
