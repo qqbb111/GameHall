@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyTexasHoldemAction } from '@gamehall/game-core';
 import type { GameHallClient } from './gamehall-client';
+import { createPokerPractice, readPokerPractice, savePokerPractice } from './poker-practice';
 import type { SoloWorkerRequest, SoloWorkerResponse } from './solo-ai.worker';
 import { pushPracticeAddress, readPracticeAddress } from './solo-navigation';
 
@@ -87,6 +89,31 @@ describe('practice browser navigation with real board', () => {
     expect(screen.getByRole('heading', { name: '德州扑克' })).toHaveFocus();
   });
 
+  it('本机等待房明确开局时不续接德州终局，刷新练习路由时保留当前结算', () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    const saved = createPokerPractice({ count: 1, difficulty: 'normal', advice: false }, () => .4);
+    const shove = applyTexasHoldemAction(saved.state, 0, { type: 'allIn' });
+    if (!shove.ok) throw new Error(shove.error.message);
+    const complete = applyTexasHoldemAction(shove.state, 1, { type: 'call' });
+    if (!complete.ok || complete.state.phase !== 'finished') throw new Error('bad finish fixture');
+    const finished = { ...saved, revision: 3, state: complete.state };
+    savePokerPractice(finished);
+    window.history.replaceState(null, '', '/?practice=texas-holdem');
+    mocks.useClient.mockReturnValue({ room: null });
+    const direct = render(<App />);
+    expect(screen.getByRole('button', { name: '结算明细' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '返回等待房' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
+    expect(readPokerPractice()).toMatchObject({ revision: 1, state: { phase: 'preflop' } });
+    expect(screen.queryByRole('button', { name: '结算明细' })).not.toBeInTheDocument();
+    direct.unmount();
+    savePokerPractice(finished);
+    render(<App />);
+    expect(readPracticeAddress().fromLocalWaiting).toBe(true);
+    expect(screen.getByRole('button', { name: '结算明细' })).toBeVisible();
+    expect(readPokerPractice()).toEqual(finished);
+  });
+
   it('推箱子离线入口、直达地址与浏览器前进后退保留原参数及入口焦点', async () => {
     mocks.realLobby = true;
     vi.stubGlobal('scrollTo', vi.fn());
@@ -168,7 +195,7 @@ describe('practice browser navigation with real board', () => {
     window.history.replaceState(null, '', '/?room=ABC234&practice=dots-and-boxes#board');
     mocks.useClient.mockReturnValue({ loading: true, room: null } as unknown as GameHallClient);
     render(<App />);
-    expect(await screen.findByRole('heading', { name: '与电脑练习 · 点格棋' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '点格棋' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '开始练习' }));
     expect(screen.getByRole('group', { name: '4乘4点、3乘3格子的点格棋棋盘' })).toBeInTheDocument();
     act(() => { window.history.replaceState(null, '', '/?room=ABC234#board'); window.dispatchEvent(new PopStateEvent('popstate')); });

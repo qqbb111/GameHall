@@ -33,6 +33,34 @@ function selectKeyboard() { fireEvent.click(screen.getByRole('button', { name: '
 function availableCards() { return within(screen.getByRole('group', { name: '可用数字' })).getAllByRole('button'); }
 
 describe('24 点单人流程', () => {
+  it('等待房开局续接未完成题组，遇到已结算题组先设置新组，直达仍可查看结果', async () => {
+    const existing = newTwentyFourProgress('challenge', pack);
+    const savedChallenge = await writeTwentyFourProgress(existing, null, () => true);
+    if (savedChallenge.kind !== 'saved') throw new Error('seed failed');
+    const fromWaiting = <TwentyFourPracticePage resumeUnfinishedOnly onExit={vi.fn()} />;
+    const resuming = render(fromWaiting);
+    expect(await screen.findByRole('heading', { name: '第 1 / 10 题' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '继续' })).toBeEnabled();
+    resuming.unmount();
+
+    const complete = { ...existing, phase: 'finished' as const, finishReason: 'time' as const, remainingMs: 0 };
+    const result = await writeTwentyFourProgress(complete, savedChallenge.token, () => true);
+    if (result.kind !== 'saved') throw new Error('seed failed');
+    const setup = render(fromWaiting);
+    expect(await screen.findByRole('button', { name: '开始练习' })).toBeEnabled();
+    expect(screen.queryByRole('heading', { name: '本组结算' })).not.toBeInTheDocument();
+    expect(await readTwentyFourSnapshot()).toMatchObject({ kind: 'valid', token: result.token, progress: complete });
+    setup.unmount();
+
+    const reopened = render(<TwentyFourPracticePage onExit={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: '本组结算' })).toBeVisible();
+    reopened.unmount();
+    render(fromWaiting);
+    fireEvent.click(await screen.findByRole('button', { name: '开始练习' }));
+    expect(await screen.findByRole('heading', { name: '第 1 / 10 题' })).toBeVisible();
+    await waitFor(async () => expect(await readTwentyFourSnapshot()).toMatchObject({ kind: 'valid', progress: { mode: 'practice', phase: 'playing' } }));
+  });
+
   it('明确开始、继续与下一题后聚焦可操作目标，恢复通知不抢焦点', async () => {
     render(<TwentyFourPracticePage onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });

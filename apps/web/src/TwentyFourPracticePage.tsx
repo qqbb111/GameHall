@@ -34,8 +34,9 @@ function ConflictPreview({ title, progress }: { title: string; progress: TwentyF
   </section>;
 }
 
-export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareExitRef }: PracticeControls) {
+export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareExitRef, resumeUnfinishedOnly }: PracticeControls) {
   const [booted, setBooted] = useState(false);
+  const [unfinishedOnly] = useState(resumeUnfinishedOnly);
   const [mode, setMode] = useState<TwentyFourMode>('practice');
   const [progress, setProgress] = useState<TwentyFourProgress | null>(null);
   const [editorRevision, setEditorRevision] = useState(0);
@@ -97,13 +98,15 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
         conflictRef.current = shared; setConflict(shared);
       }
       const loaded = draft?.progress ?? (shared.kind === 'valid' ? shared.progress : null);
-      if (loaded) { progressRef.current = loaded; setProgress(loaded); setMode(loaded.mode); }
+      if (loaded) {
+        if (!unfinishedOnly || loaded.phase !== 'finished') { progressRef.current = loaded; setProgress(loaded); setMode(loaded.mode); }
+      }
       else if (shared.kind === 'invalid') { conflictRef.current = shared; setConflict(shared); setSaveNotice('共享存档无法通过校验，请开始新题组或选择覆盖。'); }
       else if (shared.kind === 'unavailable') setSaveNotice('共享存档暂不可用；练习会尝试保存在当前标签。');
       setBooted(true);
     })();
     return () => { active = false; packGenerator.cancel(); };
-  }, []);
+  }, [unfinishedOnly]);
 
   const markConflict = useCallback((snapshot: Snapshot) => {
     if (conflictRef.current) return;

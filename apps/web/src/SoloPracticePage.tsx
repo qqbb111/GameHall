@@ -172,11 +172,12 @@ function resultText(state: SoloState): string {
 }
 
 export function SoloPracticePage({ gameId, onExit, session, sessionLoading = false, refreshSession,
-  inviteCode, returning, prepareExitRef, initialDifficulty }: PracticeControls & {
+  inviteCode, returning, prepareExitRef, initialDifficulty, resumeUnfinishedOnly }: PracticeControls & {
   gameId: SoloGameId; initialDifficulty?: PracticeDifficulty | undefined;
   session?: { socketProof: string } | null; sessionLoading?: boolean; refreshSession?: () => void;
 }) {
   const [boot, setBoot] = useState<Awaited<ReturnType<typeof bootProgress>> | null>(null);
+  const [unfinishedOnly] = useState(resumeUnfinishedOnly);
   const bootReadyRef = useRef(false);
   const [difficulty, setDifficulty] = useState<PracticeDifficulty>(initialDifficulty ?? 'easy');
   const [starter, setStarter] = useState<SoloStarter>('human');
@@ -341,7 +342,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       if (!active || bootReadyRef.current) return;
       bootReadyRef.current = true;
       const progress = loaded.progress;
-      if (progress) {
+      if (progress && (!unfinishedOnly || progress.state.phase !== 'finished')) {
         history.current = [...progress.history];
         trace.current = [...(progress.trace ?? [])];
         gomokuMoves.current = [...(progress.gomokuMoves ?? [])];
@@ -349,7 +350,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
         stateRef.current = progress.state;
         activeDifficultyRef.current = progress.difficulty;
         activeStarterRef.current = progress.starter;
-        setDifficulty(progress.state.phase === 'finished' ? initialDifficulty ?? progress.difficulty : progress.difficulty);
+        setDifficulty(progress.difficulty);
         setStarter(progress.starter);
         setActiveDifficulty(progress.difficulty);
         setActiveStarter(progress.starter);
@@ -367,7 +368,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       setBoot(loaded);
     });
     return () => { active = false; };
-  }, [gameId, initialDifficulty, updateHistoryActions]);
+  }, [gameId, unfinishedOnly, updateHistoryActions]);
 
   const showConflict = useCallback((snapshot: SoloSnapshot) => {
     conflictRef.current = snapshot;
@@ -1023,7 +1024,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       saveNotice={saveNotice} inviteCode={inviteCode} returning={returning} onExit={exit} />{restartDialog}</>;
   }
   return <><main className="practice-shell solo-shell" inert={returning} ref={shellRef}>
-    <PracticeHeader gameId={gameId} title={`与电脑练习 · ${name}`} onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
+    <PracticeHeader gameId={gameId} title={name} onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
     {!boot ? <section className="solo-setup" aria-label="读取练习"><p role="status">正在读取上次练习…</p></section> : <>
     {saveNotice && !state && <p className="solo-save-note" role="status">{saveNotice}</p>}
     {storageNotices}

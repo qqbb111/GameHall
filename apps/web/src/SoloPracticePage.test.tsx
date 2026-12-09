@@ -968,6 +968,45 @@ describe('local computer practice', () => {
     expect(screen.getByRole('grid', { name: /已投放 0 枚棋子/ })).toBeInTheDocument();
   });
 
+  it('等待房只自动恢复未完成棋局，完成局保留到确认开始新盘', async () => {
+    let state = createConnectFourState(0);
+    const history: ConnectFourState[] = [];
+    for (const col of [0, 0, 1, 1, 2, 2, 3]) {
+      history.push(state);
+      const moved = applyConnectFourAction(state, state.turn, { type: 'drop', col });
+      if (!moved.ok) throw new Error('bad finished fixture');
+      state = moved.state;
+    }
+    const previous: SoloProgress = { gameId: 'connect-four', state: history[6]!, history: [history[4]!], difficulty: 'easy', starter: 'human' };
+    await saveShared(previous);
+    const exercise = <SoloPracticePage gameId="connect-four" resumeUnfinishedOnly initialDifficulty="thoughtful" onExit={vi.fn()} />;
+    const unfinished = render(exercise);
+    expect(await screen.findByRole('grid', { name: /已投放 6 枚棋子/ })).toBeVisible();
+    expect(screen.getByText('你先手 · 轻松')).toBeVisible();
+    expect(screen.getByRole('button', { name: '悔棋' })).toBeEnabled();
+    unfinished.unmount();
+
+    const finished = { ...previous, state };
+    await saveShared(finished);
+    const snapshot = await readSharedSoloSnapshot('connect-four');
+    const waiting = render(exercise);
+    expect(await screen.findByRole('button', { name: '开始练习' })).toBeEnabled();
+    expect(screen.getByRole('heading', { name: '四子连线' })).toBeVisible();
+    expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+    expect(await readSharedSoloSnapshot('connect-four')).toEqual(snapshot);
+    waiting.unmount();
+
+    const reopened = render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
+    expect(await screen.findByRole('grid', { name: /已投放 7 枚棋子/ })).toBeVisible();
+    reopened.unmount();
+    render(exercise);
+    fireEvent.click(await screen.findByRole('button', { name: '开始练习' }));
+    expect(screen.getByRole('grid', { name: /已投放 0 枚棋子/ })).toBeVisible();
+    await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid',
+      progress: { difficulty: 'thoughtful', history: [], state: { moveCount: 0, phase: 'playing' } } }));
+  });
+
   it('四子提示只预览合法列，取消不落子；采用后按玩家落子并恢复焦点', async () => {
     await start();
     const originalSave = window.localStorage.getItem(soloProgressKey('connect-four'));
@@ -1357,8 +1396,14 @@ describe('local computer practice', () => {
     expect(screen.getByText(/已保存：5 步/)).toBeInTheDocument();
     const firstAdopt = screen.getByRole('button', { name: '接着已保存的练习' });
     firstAdopt.focus();
-    fireEvent.click(firstAdopt);
-    expect(await screen.findByText('另一窗口又更新了，请按新预览选择。')).toBeInTheDocument();
+    const reread = vi.spyOn(sharedStore, 'readSharedSoloSnapshot');
+    await act(async () => {
+      fireEvent.click(firstAdopt);
+      expect(reread).toHaveBeenCalledExactlyOnceWith(gameId);
+      expect(await reread.mock.results[0]!.value).toMatchObject({ read: { kind: 'valid', progress: latest } });
+    });
+    expect(screen.getByText('另一窗口又更新了，请按新预览选择。')).toBeInTheDocument();
+    reread.mockRestore();
     await waitFor(() => expect(screen.getByRole('button', { name: '接着已保存的练习' })).toHaveFocus());
     expect(screen.getByText(/已保存：6 步/)).toBeInTheDocument();
     expect(screen.getByText(/当前棋盘：4 步/)).toBeInTheDocument();

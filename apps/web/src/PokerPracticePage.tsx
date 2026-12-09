@@ -16,8 +16,11 @@ import { usePokerWorker } from './usePokerWorker';
 
 const noSnapshots: PokerSnapshot[] = [];
 
-export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRef, initialConfig }: PracticeControls & { initialConfig?: PokerPracticeConfig | undefined }) {
-  const [match, setMatch] = useState(() => readPokerPractice() ?? createPokerPractice(initialConfig));
+export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRef, initialConfig, resumeUnfinishedOnly }: PracticeControls & { initialConfig?: PokerPracticeConfig | undefined }) {
+  const [match, setMatch] = useState(() => {
+    const saved = readPokerPractice();
+    return saved && (!resumeUnfinishedOnly || saved.state.phase !== 'finished') ? saved : createPokerPractice(initialConfig);
+  });
   const [table, setTable] = useState(1);
   const [observing, setObserving] = useState(false);
   const [settings, setSettings] = useState(initialConfig ?? match.config);

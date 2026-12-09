@@ -11,6 +11,7 @@ export type PracticeControls = {
   inviteCode?: string | undefined;
   returning?: boolean | undefined;
   prepareExitRef?: Ref<() => void> | undefined;
+  resumeUnfinishedOnly?: boolean | undefined;
 };
 
 export type RoomPracticeBinding = {

@@ -80,7 +80,7 @@ describe('poker practice', () => {
     const saved = createPokerPractice(config, () => .2);
     const moved = { ...saved, revision: 2, state: step(saved.state, 0, { type: 'call' }) };
     savePokerPractice(moved);
-    render(<PokerPracticePage initialConfig={{ count: 6, difficulty: 'easy', advice: true }} onExit={vi.fn()} />);
+    render(<PokerPracticePage resumeUnfinishedOnly initialConfig={{ count: 6, difficulty: 'easy', advice: true }} onExit={vi.fn()} />);
     expect(readPokerPractice()).toEqual(moved);
     expect(worker.requests[0]?.level).toBe(practiceBotLevel(config, moved.state.turn!));
   });
@@ -235,6 +235,25 @@ describe('poker practice', () => {
     expect(actions.getByRole('button', { name: '再开一局' })).toBeEnabled();
     expect(actions.getAllByRole('button')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /准备下一手|继续观战|暂停观战/ })).toBeNull();
+  });
+
+  it('starts a new configured table from the waiting room and keeps the finished match as a valid backup', () => {
+    const start = createPokerPractice({ count: 1, difficulty: 'normal', advice: false }, () => .4);
+    const state = step(step(start.state, 0, { type: 'allIn' }), 1, { type: 'call' });
+    expect(state.phase).toBe('finished');
+    const finished = { ...start, revision: 3, state };
+    savePokerPractice(finished);
+    const configured: PokerPracticeConfig = { count: 2, difficulty: 'mixed', botLevels: ['hard', 'easy'], advice: true };
+    const direct = render(<PokerPracticePage initialConfig={configured} onExit={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '结算明细' })).toBeEnabled();
+    expect(readPokerPractice()).toEqual(finished);
+    direct.unmount();
+    const { container } = render(<PokerPracticePage resumeUnfinishedOnly initialConfig={configured} onExit={vi.fn()} />);
+    expect(container.querySelectorAll('.poker-seat')).toHaveLength(3);
+    expect(readPokerPractice()).toMatchObject({ config: configured, revision: 1, state: { phase: 'preflop', handNumber: 1 } });
+    expect(screen.queryByRole('button', { name: '结算明细' })).not.toBeInTheDocument();
+    localStorage.setItem(pokerPracticeKey, 'invalid');
+    expect(readPokerPractice()).toEqual(finished);
   });
 
   it('recovers the previous hand if the settlement in the primary save is malformed', () => {

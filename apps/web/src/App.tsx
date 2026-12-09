@@ -218,7 +218,8 @@ export function App() {
   if (practiceGame === 'lights-out') return <LightsOutPracticePage onExit={exitPractice} />;
   if (practiceGame) {
     const returning = practiceStatus !== null && 'pending' in practiceStatus;
-    const props: PracticeControls = { onExit: exitPractice, inviteCode: binding?.code, prepareExitRef: preparePracticeExit, returning };
+    const props: PracticeControls = { onExit: exitPractice, inviteCode: binding?.code, prepareExitRef: preparePracticeExit, returning,
+      resumeUnfinishedOnly: practiceRoute.source === 'push' && Boolean(binding || practiceRoute.fromLocalWaiting) };
     const error = practiceStatus && 'error' in practiceStatus ? practiceStatus.error : null;
     const reconnecting = Boolean(error && (client.connection === 'connecting'
       || (client.connection === 'online' && !matchedRoom && client.session?.reconnectableRoomCode === binding?.code)));
