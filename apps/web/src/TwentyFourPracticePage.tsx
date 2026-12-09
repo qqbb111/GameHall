@@ -1,5 +1,6 @@
 import { PracticeHeader } from './PracticeHeader';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { PracticeControls } from './solo-navigation';
 import { validateTwentyFourExpression } from '@gamehall/game-core';
 import { TwentyFourAnswer } from './TwentyFourAnswer';
 import { decodeAnswerDraft, formatOperand, replayCombinations, twentyFourCardLabel, type AnswerMode } from './twenty-four-combinations';
@@ -33,7 +34,7 @@ function ConflictPreview({ title, progress }: { title: string; progress: TwentyF
   </section>;
 }
 
-export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoom: boolean; onExit: () => void }) {
+export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareExitRef }: PracticeControls) {
   const [booted, setBooted] = useState(false);
   const [mode, setMode] = useState<TwentyFourMode>('practice');
   const [progress, setProgress] = useState<TwentyFourProgress | null>(null);
@@ -96,7 +97,7 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
         conflictRef.current = shared; setConflict(shared);
       }
       const loaded = draft?.progress ?? (shared.kind === 'valid' ? shared.progress : null);
-      if (loaded) { progressRef.current = loaded; setProgress(loaded); setMode(loaded.mode); setSaveNotice(draft ? '已恢复本标签的练习，计时已暂停' : '已恢复上次练习，计时已暂停'); }
+      if (loaded) { progressRef.current = loaded; setProgress(loaded); setMode(loaded.mode); }
       else if (shared.kind === 'invalid') { conflictRef.current = shared; setConflict(shared); setSaveNotice('共享存档无法通过校验，请开始新题组或选择覆盖。'); }
       else if (shared.kind === 'unavailable') setSaveNotice('共享存档暂不可用；练习会尝试保存在当前标签。');
       setBooted(true);
@@ -357,7 +358,16 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [restartOpen]);
-  function exit() { choiceGeneration.current++; sharedReadGeneration.current++; pause(); generator.current.cancel(); generation.current++; onExit(); }
+  function prepareExit() {
+    choiceGeneration.current++;
+    sharedReadGeneration.current++;
+    pause();
+    generator.current.cancel();
+    generation.current++;
+    setGenerating(false);
+  }
+  useImperativeHandle(prepareExitRef, () => prepareExit);
+  function exit() { if (!prepareExitRef) prepareExit(); onExit(); }
   async function adoptShared() {
     const observed = conflictRef.current;
     if (!observed || observed.kind !== 'valid') return;
@@ -441,9 +451,8 @@ export function TwentyFourPracticePage({ recoveredRoom, onExit }: { recoveredRoo
   const stats = progress ? answerSummary(progress) : null;
   const answer = progress?.answers[progress.index];
   const canOperate = !!progress && running && !conflict && progress.phase !== 'finished';
-  return <main className="practice-shell solo-shell twenty-four-practice">
-    <PracticeHeader gameId="twenty-four" title="24 点 · 单人练习" onBack={exit} backLabel={recoveredRoom && booted ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
-    {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
+  return <main className="practice-shell solo-shell twenty-four-practice" inert={returning}>
+    <PracticeHeader gameId="twenty-four" title="24 点 · 单人练习" onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
     {!booted ? <section className="solo-setup"><p role="status">正在读取上次练习…</p></section> : <>
       {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}
       {unsaved && <p className="solo-save-note is-warning" role="status">浏览器无法保存当前草稿；刷新后可能丢失本次进度。</p>}

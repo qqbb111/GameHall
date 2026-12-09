@@ -1,5 +1,6 @@
 import { PracticeHeader } from './PracticeHeader';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import type { PracticeControls } from './solo-navigation';
 import { createPortal } from 'react-dom';
 import {
   applyConnectFourAction, applyDotsAndBoxesAction, applyGomokuAction, applyReversiAction, createConnectFourState, createDotsAndBoxesState, createGomokuState, createReversiState, legalReversiMoves,
@@ -170,13 +171,14 @@ function resultText(state: SoloState): string {
   return state.turn === 0 ? '轮到你' : '电脑正在思考…';
 }
 
-export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessionLoading = false, refreshSession }: {
-  gameId: SoloGameId; recoveredRoom: boolean; onExit: () => void;
+export function SoloPracticePage({ gameId, onExit, session, sessionLoading = false, refreshSession,
+  inviteCode, returning, prepareExitRef, initialDifficulty }: PracticeControls & {
+  gameId: SoloGameId; initialDifficulty?: PracticeDifficulty | undefined;
   session?: { socketProof: string } | null; sessionLoading?: boolean; refreshSession?: () => void;
 }) {
   const [boot, setBoot] = useState<Awaited<ReturnType<typeof bootProgress>> | null>(null);
   const bootReadyRef = useRef(false);
-  const [difficulty, setDifficulty] = useState<PracticeDifficulty>('easy');
+  const [difficulty, setDifficulty] = useState<PracticeDifficulty>(initialDifficulty ?? 'easy');
   const [starter, setStarter] = useState<SoloStarter>('human');
   const [activeDifficulty, setActiveDifficulty] = useState<PracticeDifficulty>('easy');
   const [activeStarter, setActiveStarter] = useState<SoloStarter>('human');
@@ -218,8 +220,8 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
   const rapfiWorker = useRef<Worker | null>(null);
   const gomoku = state?.kind === 'gomoku' ? state : null;
   const hell = activeDifficulty === 'hell';
-  const localEvaluation = useGomokuEvaluation(hell ? gomoku : null, rapfiWorker, practiceGame, gomokuMoves);
-  const remoteEvaluation = useSoloGomokuRates(hell ? null : gomoku, gomokuMoves, practiceGame, session, sessionLoading, refreshSession);
+  const localEvaluation = useGomokuEvaluation(hell && !returning ? gomoku : null, rapfiWorker, practiceGame, gomokuMoves);
+  const remoteEvaluation = useSoloGomokuRates(hell || returning ? null : gomoku, gomokuMoves, practiceGame, session, sessionLoading, refreshSession);
   const evaluation = hell ? localEvaluation : remoteEvaluation;
   const [loadingEngine, setLoadingEngine] = useState(false);
   const requestGeneration = useRef(0);
@@ -347,7 +349,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
         stateRef.current = progress.state;
         activeDifficultyRef.current = progress.difficulty;
         activeStarterRef.current = progress.starter;
-        setDifficulty(progress.difficulty);
+        setDifficulty(progress.state.phase === 'finished' ? initialDifficulty ?? progress.difficulty : progress.difficulty);
         setStarter(progress.starter);
         setActiveDifficulty(progress.difficulty);
         setActiveStarter(progress.starter);
@@ -361,12 +363,11 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
       setConflict(loaded.conflict);
       setLocalOnly(loaded.shared.read.kind === 'unavailable' && !!progress);
       setUnsaved(loaded.shared.read.kind === 'unavailable' && !loaded.draft && loaded.legacy?.read.kind !== 'valid' && !!progress);
-      setSaveNotice(loaded.draft ? '已恢复本标签上次练习' : loaded.shared.read.kind === 'valid'
-        || loaded.legacy?.read.kind === 'valid' ? '已恢复上次练习' : loaded.shared.read.kind === 'invalid' ? '上次练习没能恢复，可以开始新一局。' : null);
+      if (!progress && loaded.shared.read.kind === 'invalid') setSaveNotice('上次练习没能恢复，可以开始新一局。');
       setBoot(loaded);
     });
     return () => { active = false; };
-  }, [gameId, updateHistoryActions]);
+  }, [gameId, initialDifficulty, updateHistoryActions]);
 
   const showConflict = useCallback((snapshot: SoloSnapshot) => {
     conflictRef.current = snapshot;
@@ -564,6 +565,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
   }
 
   useEffect(() => {
+    if (returning) return;
     if (!state || state.phase !== 'playing') {
       discardWorker(rapfiWorker.current, rapfiWorker);
       return;
@@ -657,7 +659,7 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
         workerRef.current = null;
       }
     };
-  }, [state, gameId, activeDifficulty, retry, persist]);
+  }, [state, gameId, activeDifficulty, retry, persist, returning]);
 
   useEffect(() => {
     if (!round) return;
@@ -944,11 +946,13 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
     }
   }
 
-  function exit() {
+  function prepareExit() {
     cancelComputer();
     cancelHint();
-    onExit();
+    discardWorker(rapfiWorker.current, rapfiWorker);
   }
+  useImperativeHandle(prepareExitRef, () => prepareExit);
+  function exit() { if (!prepareExitRef) prepareExit(); onExit(); }
 
   const name = names[gameId];
   const hint = hintState.kind === 'ready' ? hintState.hint : null;
@@ -1016,12 +1020,11 @@ export function SoloPracticePage({ gameId, recoveredRoom, onExit, session, sessi
       settingsChanged={!!board && (difficulty !== activeDifficulty || starter !== activeStarter)}
       startAction={startAction}
       notices={(unsaved || conflict || board && (shareLimited || localOnly)) && storageNotices}
-      saveNotice={saveNotice} recoveredRoom={recoveredRoom} onExit={exit} />{restartDialog}</>;
+      saveNotice={saveNotice} inviteCode={inviteCode} returning={returning} onExit={exit} />{restartDialog}</>;
   }
-  return <><main className="practice-shell solo-shell" ref={shellRef}>
-    <PracticeHeader gameId={gameId} title={`与电脑练习 · ${name}`} onBack={exit} backLabel={recoveredRoom && boot ? undefined : recoveredRoom ? '返回对局' : '返回大厅'} />
+  return <><main className="practice-shell solo-shell" inert={returning} ref={shellRef}>
+    <PracticeHeader gameId={gameId} title={`与电脑练习 · ${name}`} onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
     {!boot ? <section className="solo-setup" aria-label="读取练习"><p role="status">正在读取上次练习…</p></section> : <>
-    {recoveredRoom && <div className="solo-recovered" role="status">已恢复你的好友房。<button className="ui-button" type="button" onClick={exit}>返回对局</button></div>}
     {saveNotice && !state && <p className="solo-save-note" role="status">{saveNotice}</p>}
     {storageNotices}
     {!state ? <section className="solo-setup" aria-label="练习设置">

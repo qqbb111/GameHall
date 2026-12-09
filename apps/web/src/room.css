@@ -150,8 +150,6 @@
   .connection-badge svg { display: none; }
   .room-heading { gap: var(--space-2); }
   .room-shell:not(.room-status-waiting) .room-heading { min-height: 56px; }
-  .room-leave { width: 44px; }
-  .room-leave > span { display: none; }
   .player-avatar { display: none; }
   .pause-banner { flex-wrap: wrap; }
 }

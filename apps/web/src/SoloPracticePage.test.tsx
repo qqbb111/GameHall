@@ -42,13 +42,13 @@ class FakeWorker extends EventTarget {
 }
 
 async function start(gameId: 'connect-four' | 'reversi' | 'dots-and-boxes' | 'gomoku' = 'connect-four', onExit = vi.fn()) {
-  const view = render(<SoloPracticePage gameId={gameId} recoveredRoom={false} onExit={onExit} />);
+  const view = render(<SoloPracticePage gameId={gameId} onExit={onExit} />);
   fireEvent.click(await screen.findByRole('button', { name: '开始练习' }));
   return { ...view, onExit };
 }
 
 async function startHell() {
-  const view = render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+  const view = render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
   fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
   fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
   return view;
@@ -218,8 +218,8 @@ describe('local computer practice', () => {
     act(() => pending.reply({ action: { type: 'place', row: 7, col: 9 } }));
     expect(screen.getByRole('gridcell', { name: /第 8 行第 8 列，空位/ })).toBeInTheDocument();
     view.unmount();
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
-    expect(await screen.findByText('已恢复上次练习')).toBeInTheDocument();
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
+    expect(await screen.findByRole('grid')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '悔棋' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '恢复悔棋' }));
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
@@ -236,7 +236,7 @@ describe('local computer practice', () => {
     vi.stubGlobal('fetch', fetchOdds);
     const refreshSession = vi.fn();
     const proof = 'A'.repeat(43);
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} session={{ socketProof: proof }} refreshSession={refreshSession} />);
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} session={{ socketProof: proof }} refreshSession={refreshSession} />);
     fireEvent.click(await screen.findByRole('radio', { name: difficulty }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     const odds = screen.getByRole('group', { name: '预计胜率' });
@@ -316,10 +316,10 @@ describe('local computer practice', () => {
       .mockResolvedValueOnce(Response.json({ error: 'SESSION_REQUIRED' }, { status: 401 }));
     vi.stubGlobal('fetch', fetchOdds);
     const refreshSession = vi.fn();
-    const exercise = (proof: string) => <SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()}
+    const exercise = (proof: string) => <SoloPracticePage gameId="gomoku" onExit={vi.fn()}
       session={{ socketProof: proof }} refreshSession={refreshSession} />;
     const { rerender } = render(exercise('A'.repeat(43)));
-    expect(await screen.findByText('已恢复上次练习')).toBeVisible();
+    expect(await screen.findByRole('grid')).toBeVisible();
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     expect(FakeWorker.instances).toHaveLength(0);
     expect(refreshSession).not.toHaveBeenCalled();
@@ -354,8 +354,8 @@ describe('local computer practice', () => {
     await saveShared({ ...conflictPractice('gomoku', 2), difficulty: 'hell' });
     const fetchOdds = vi.fn();
     vi.stubGlobal('fetch', fetchOdds);
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} session={{ socketProof: 'A'.repeat(43) }} />);
-    expect(await screen.findByText('已恢复上次练习')).toBeVisible();
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} session={{ socketProof: 'A'.repeat(43) }} />);
+    expect(await screen.findByRole('grid')).toBeVisible();
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     await waitFor(() => {
       expect(FakeWorker.instances).toHaveLength(1);
@@ -403,7 +403,7 @@ describe('local computer practice', () => {
   });
 
   it('五子棋电脑先手执黑，旧回包在重新开始后不能改写新棋局', async () => {
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '执白 后手' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(screen.getByText('你').closest('.practice-seat')).toHaveTextContent('白方');
@@ -438,7 +438,7 @@ describe('local computer practice', () => {
 
   it.each([false, true])('开局只渲染执子与难度选项，开始后才创建棋盘（窄屏=%s）', async narrow => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: narrow && !query.includes('orientation') }));
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     expect(screen.getByRole('radio', { name: '执黑 先手' })).toBeChecked();
     expect(screen.queryByRole('grid', { hidden: true })).toBeNull();
@@ -478,7 +478,7 @@ describe('local computer practice', () => {
 
   it('地狱引擎跨回合复用，悔棋时取消搜索并忽略迟到结果', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(screen.getByText('地狱练习')).toBeVisible();
@@ -507,7 +507,7 @@ describe('local computer practice', () => {
   });
 
   it.each(['提示', '电脑落子'])('慢速网络中的%s与评估共用实际下载进度，停止收包 60 秒才超时', async purpose => {
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
@@ -530,7 +530,7 @@ describe('local computer practice', () => {
   });
 
   it('连续落子复用没有收到新字节的模型，原有下载期限仍然生效', async () => {
-    render(<SoloPracticePage gameId="gomoku" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -588,13 +588,17 @@ describe('local computer practice', () => {
     expect(grid.querySelector('.is-hint')).toBeNull();
   });
 
-  it.each([true, false])('手机设置在极矮窗口将辅助操作移到顶栏（极矮=%s）', async short => {
+  it.each([true, false])('手机设置和房间选项使用独立入口（极矮=%s）', async short => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 700px') && (!query.includes('max-height') || short) }));
     await start('gomoku');
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     const rail = screen.getByRole('complementary');
-    const tools = short ? screen.getByRole('navigation', { name: '练习操作' }) : rail;
-    expect(tools).toContainElement(screen.getByRole('button', { name: '玩法规则' }));
+    expect(within(rail).queryByRole('button', { name: '玩法规则' })).not.toBeInTheDocument();
+    const more = screen.getByRole('button', { name: '房间选项' });
+    const dialog = document.getElementById(more.getAttribute('aria-controls')!) as HTMLDialogElement;
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    fireEvent.click(more);
+    expect(within(dialog).getByRole('button', { name: '玩法规则' })).toBeVisible();
     expect(rail).toContainElement(screen.getByRole('button', { name: '开启新一局' }));
   });
 
@@ -816,7 +820,7 @@ describe('local computer practice', () => {
       { type: 'drawEdge', orientation: 'V', row: 0, col: 0 },
     ];
     await saveShared(dotsProgress(1, edges));
-    render(<SoloPracticePage gameId="dots-and-boxes" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="dots-and-boxes" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '竖边，第 1 行第 2 列，可画' });
     fireEvent.click(screen.getByRole('button', { name: '竖边，第 1 行第 2 列，可画' }));
     expect(screen.getByText('你获得 1 分，还能继续画边')).toBeInTheDocument();
@@ -838,7 +842,7 @@ describe('local computer practice', () => {
       { type: 'drawEdge', orientation: 'V', row: 0, col: 0 },
     ];
     await saveShared(dotsProgress(0, edges));
-    render(<SoloPracticePage gameId="dots-and-boxes" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="dots-and-boxes" onExit={vi.fn()} />);
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     act(() => FakeWorker.instances[0]!.reply({ action: { type: 'drawEdge', orientation: 'V', row: 0, col: 1 } }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
@@ -858,7 +862,7 @@ describe('local computer practice', () => {
     const saved = dotsProgress(0, [vertical]);
     expect(writeSoloDraft({ progress: current, baseToken: null })).toBe(true);
     await saveShared(saved);
-    const { container } = render(<SoloPracticePage gameId="dots-and-boxes" recoveredRoom={false} onExit={vi.fn()} />);
+    const { container } = render(<SoloPracticePage gameId="dots-and-boxes" onExit={vi.fn()} />);
     expect(await screen.findByText('另一窗口更新了这款练习')).toBeInTheDocument();
     expect(screen.getByText(/两盘有 2 条边或方格归属不同/)).toBeInTheDocument();
     expect(screen.getByText(/差异位置：横边第 1 行第 1 列、竖边第 1 行第 1 列/)).toBeInTheDocument();
@@ -957,7 +961,7 @@ describe('local computer practice', () => {
     }
     expect(finished.phase).toBe('finished');
     await saveShared({ gameId: 'connect-four', state: finished, history: [], difficulty: 'easy', starter: 'human' });
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 7 枚棋子/ });
     fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -1056,7 +1060,7 @@ describe('local computer practice', () => {
       fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
       fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     } else if (cancel === 'restart') fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
-    else { fireEvent.click(screen.getAllByRole('button', { name: '返回大厅' })[0]!); unmount(); expect(onExit).toHaveBeenCalledOnce(); }
+    else { fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!); unmount(); expect(onExit).toHaveBeenCalledOnce(); }
     expect(old.terminated).toBe(true);
     act(() => old.reply({ hint: { action: { type: 'drop', col: 3 }, reason: '过期' } }));
     expect(screen.queryByText(/过期/)).not.toBeInTheDocument();
@@ -1094,7 +1098,7 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '投放第 3 列' }));
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(3));
     const exited = FakeWorker.instances[2]!;
-    fireEvent.click(screen.getAllByRole('button', { name: '返回大厅' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!);
     unmount();
     act(() => exited.reply({ action: { type: 'drop', col: 4 } }));
     expect(exited.terminated).toBe(true);
@@ -1134,7 +1138,7 @@ describe('local computer practice', () => {
   });
 
   it('黑白棋电脑先手使用合法落子，玩家随后可落子且练习不需服务端', async () => {
-    render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
     fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
@@ -1147,7 +1151,7 @@ describe('local computer practice', () => {
 
   it('Worker 启动失败不会一直显示思考，用户能重试同一局', async () => {
     vi.stubGlobal('Worker', class { constructor() { throw new Error('unavailable'); } });
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
     fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
@@ -1197,7 +1201,7 @@ describe('local computer practice', () => {
       fireEvent.click(screen.getByRole('button', { name: '清空并重新开始' }));
     }
     else {
-      fireEvent.click(screen.getAllByRole('button', { name: '返回大厅' })[0]!);
+      fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!);
       unmount();
       expect(onExit).toHaveBeenCalledOnce();
     }
@@ -1205,7 +1209,7 @@ describe('local computer practice', () => {
     if (cancel === 'exit') {
       act(() => vi.advanceTimersByTime(1_000));
       vi.useRealTimers();
-      render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+      render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
       expect(await screen.findByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
     } else act(() => vi.advanceTimersByTime(1_000));
     expect(screen.getByRole('grid', { name: cancel === 'exit' ? /已投放 1 枚棋子/ : /已投放 0 枚棋子/ })).toBeInTheDocument();
@@ -1219,9 +1223,9 @@ describe('local computer practice', () => {
     const old = FakeWorker.instances[0]!;
     first.unmount();
     expect(old.terminated).toBe(true);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 1 枚棋子/ });
-    expect(screen.getByText('已恢复上次练习')).toBeInTheDocument();
+    expect(screen.queryByText('已恢复上次练习')).not.toBeInTheDocument();
     expect(await screen.findByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(2));
     act(() => old.reply({ action: { type: 'drop', col: 2 } }));
@@ -1238,7 +1242,7 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('gridcell', { name: '第 3 行第 4 列，空位，可落子' }));
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(1));
     first.unmount();
-    render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: '8乘8黑白棋棋盘' });
     expect(screen.queryByRole('button', { name: '开始练习' })).not.toBeInTheDocument();
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(2));
@@ -1252,7 +1256,7 @@ describe('local computer practice', () => {
   });
 
   it('pagehide 不重写共享存档，本标签草稿保留实际先手/难度；坏记录退回设置', async () => {
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
     fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
     fireEvent.click(screen.getByRole('radio', { name: '认真' }));
@@ -1262,7 +1266,7 @@ describe('local computer practice', () => {
     act(() => window.dispatchEvent(new Event('pagehide')));
     expect(await shared('connect-four')).toEqual({ kind: 'empty' });
     window.localStorage.setItem(soloProgressKey('reversi'), '{broken');
-    render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
     expect(screen.getByText('上次练习没能恢复，可以开始新一局。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '开始练习' })).toBeInTheDocument();
@@ -1284,7 +1288,7 @@ describe('local computer practice', () => {
       state = result.state;
     }
     expect(saveSoloProgress({ gameId: 'connect-four', state, history: [], starter: 'human', difficulty: 'easy' })).toBe(true);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 7 枚棋子/ });
     expect(screen.getByRole('grid', { name: /已投放 7 枚棋子/ })).toBeInTheDocument();
     expect(screen.getByText('你赢了！')).toBeInTheDocument();
@@ -1298,7 +1302,7 @@ describe('local computer practice', () => {
     const old = reversiProgress(7);
     const newer = reversiProgress(9, 'thoughtful');
     expect(saveSoloProgress(old)).toBe(true);
-    const first = render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: '8乘8黑白棋棋盘' });
     expect(screen.getByRole('grid', { name: '8乘8黑白棋棋盘' })).toBeInTheDocument();
     expect(screen.getByText('你先手 · 轻松')).toBeInTheDocument();
@@ -1320,11 +1324,11 @@ describe('local computer practice', () => {
     expect((readSoloDraft('reversi')?.progress.state as ReversiState | undefined)?.moveCount).toBe(8);
     expect(await shared('reversi')).toEqual({ kind: 'valid', progress: newer });
     act(() => window.dispatchEvent(new Event('pagehide')));
-    fireEvent.click(screen.getAllByRole('button', { name: '返回大厅' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!);
     first.unmount();
     expect(await shared('reversi')).toEqual({ kind: 'valid', progress: newer });
 
-    render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByText(/当前棋盘：8 步/);
     expect(screen.getByText(/当前棋盘：8 步/)).toBeInTheDocument();
     expect(screen.getByText(/已保存：9 步/)).toBeInTheDocument();
@@ -1347,7 +1351,7 @@ describe('local computer practice', () => {
     const latest = conflictPractice(gameId, 6);
     expect(writeSoloDraft({ progress: local, baseToken: null })).toBe(true);
     await saveShared(shown);
-    render(<SoloPracticePage gameId={gameId} recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId={gameId} onExit={vi.fn()} />);
     await screen.findByText(/已保存：5 步/);
     await saveShared(latest);
     expect(screen.getByText(/已保存：5 步/)).toBeInTheDocument();
@@ -1375,7 +1379,7 @@ describe('local computer practice', () => {
     const shown = conflictPractice(gameId, 5);
     expect(writeSoloDraft({ progress: local, baseToken: null })).toBe(true);
     await saveShared(shown);
-    render(<SoloPracticePage gameId={gameId} recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId={gameId} onExit={vi.fn()} />);
     await screen.findByText(/已保存：5 步/);
     const snapshot = await readSharedSoloSnapshot(gameId);
     let release!: (value: SoloSnapshot) => void;
@@ -1397,7 +1401,7 @@ describe('local computer practice', () => {
     const shown = conflictPractice('connect-four', 5);
     expect(writeSoloDraft({ progress: local, baseToken: null })).toBe(true);
     await saveShared(shown);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByText(/已保存：5 步/);
     const latest = await readSharedSoloSnapshot('connect-four');
     let release!: (value: SoloSnapshot) => void;
@@ -1406,7 +1410,7 @@ describe('local computer practice', () => {
     const adopt = screen.getByRole('button', { name: '接着已保存的练习' });
     adopt.focus();
     fireEvent.click(adopt);
-    const headerExit = screen.getByRole('button', { name: '返回大厅' });
+    const headerExit = screen.getByRole('button', { name: '返回等待房' });
     headerExit.focus();
     await act(async () => { release(latest); await delayed; });
     await waitFor(() => expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument());
@@ -1419,7 +1423,7 @@ describe('local computer practice', () => {
     const shown = conflictPractice('connect-four', 5);
     expect(writeSoloDraft({ progress: local, baseToken: null })).toBe(true);
     await saveShared(shown);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByText(/已保存：5 步/);
     let release!: (value: SoloSnapshot) => void;
     const delayed = new Promise<SoloSnapshot>((resolve) => { release = resolve; });
@@ -1428,7 +1432,7 @@ describe('local computer practice', () => {
     adopt.focus();
     fireEvent.click(adopt);
     expect(adopt).toBeDisabled();
-    const headerExit = screen.getByRole('button', { name: '返回大厅' });
+    const headerExit = screen.getByRole('button', { name: '返回等待房' });
     if (moved) headerExit.focus();
     await act(async () => { release({ read: { kind: 'unavailable' }, token: null }); await delayed; });
     expect(screen.getByText('共享进度暂不可读取，请稍后重试。')).toBeInTheDocument();
@@ -1455,7 +1459,7 @@ describe('local computer practice', () => {
     const saved = play([6, 3, 6, 3]);
     expect(writeSoloDraft({ progress: current, baseToken: null })).toBe(true);
     await saveShared(saved);
-    const { container } = render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    const { container } = render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByText('另一窗口更新了这款练习');
     expect(screen.getByText(/当前棋盘：4 步.*最近第 4 列/)).toBeInTheDocument();
     expect(screen.getByText(/已保存：4 步.*最近第 4 列/)).toBeInTheDocument();
@@ -1490,7 +1494,7 @@ describe('local computer practice', () => {
     expect((saved.state as ConnectFourState).board[5 * 7 + 2]).toBe(0);
     expect(writeSoloDraft({ progress: current, baseToken: null })).toBe(true);
     await saveShared(saved);
-    const { container } = render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    const { container } = render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByText('另一窗口更新了这款练习');
     expect(screen.getByText(/两盘有 2 格棋子归属或颜色不同/)).toBeInTheDocument();
     const previews = container.querySelectorAll('.solo-conflict-preview');
@@ -1504,7 +1508,7 @@ describe('local computer practice', () => {
     const saved: SoloProgress = { gameId: 'reversi', state: createReversiState(1), history: [], difficulty: 'thoughtful', starter: 'computer' };
     expect(writeSoloDraft({ progress: current, baseToken: null })).toBe(true);
     await saveShared(saved);
-    const { container, unmount } = render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    const { container, unmount } = render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByText('另一窗口更新了这款练习');
     const colorChanged = (current.state as ReversiState).board.findIndex((cell, index) => cell !== null && (saved.state as ReversiState).board[index] !== null && cell !== (saved.state as ReversiState).board[index]);
     expect(colorChanged).toBeGreaterThanOrEqual(0);
@@ -1514,7 +1518,7 @@ describe('local computer practice', () => {
     unmount();
 
     vi.spyOn(sharedStore, 'readSharedSoloSnapshot').mockResolvedValue({ read: { kind: 'invalid' }, token: 'idb:00000000-0000-0000-0000-000000000000' });
-    const second = render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    const second = render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByText('另一窗口更新了这款练习');
     expect(screen.getByText('共享记录损坏，不能显示棋盘；请确认当前局面后再保存。')).toBeInTheDocument();
     expect(second.container.querySelector('.solo-conflict-preview')).toBeNull();
@@ -1529,7 +1533,7 @@ describe('local computer practice', () => {
     if (!second.ok) throw new Error('bad fixture');
     const wrap = (state: typeof initial): SoloProgress => ({ gameId: 'connect-four', state, history: [], difficulty: 'easy', starter: 'human' });
     expect(saveSoloProgress(wrap(initial))).toBe(true);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 0 枚棋子/ });
     await saveShared(wrap(first.state));
     await screen.findByText(/已保存：1 步/);
@@ -1550,7 +1554,7 @@ describe('local computer practice', () => {
     const newer = applyConnectFourAction(initial, 0, { type: 'drop', col: 3 });
     if (!newer.ok) throw new Error('bad fixture');
     expect(saveSoloProgress({ gameId: 'connect-four', state: initial, history: [], difficulty: 'easy', starter: 'human' })).toBe(true);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 0 枚棋子/ });
     await saveShared({ gameId: 'connect-four', state: newer.state, history: [initial], difficulty: 'easy', starter: 'human' });
     await screen.findByText(/已保存：1 步/);
@@ -1577,7 +1581,7 @@ describe('local computer practice', () => {
     const newer = applyConnectFourAction(initial, 0, { type: 'drop', col: 3 });
     if (!newer.ok) throw new Error('bad fixture');
     expect(saveSoloProgress({ gameId: 'connect-four', state: initial, history: [], difficulty: 'easy', starter: 'human' })).toBe(true);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 0 枚棋子/ });
     await saveShared({ gameId: 'connect-four', state: newer.state, history: [initial], difficulty: 'easy', starter: 'human' });
     await screen.findByText(/已保存：1 步/);
@@ -1624,7 +1628,7 @@ describe('local computer practice', () => {
       await secondHold;
       return actualWrite(...args);
     });
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 0 枚棋子/ });
     fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
     await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 1 } } }));
@@ -1655,7 +1659,7 @@ describe('local computer practice', () => {
       else await secondHold;
       return { kind: 'unavailable' };
     });
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 0 枚棋子/ });
     fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
     await waitFor(() => expect(requests).toBe(1));
@@ -1685,7 +1689,7 @@ describe('local computer practice', () => {
     expect((readSoloDraft('connect-four')?.progress.state as ConnectFourState | undefined)?.moveCount).toBe(1);
     await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 1 } } }));
     first.unmount();
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     expect(await screen.findByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
     expect(screen.queryByText(/只保存在当前标签/)).not.toBeInTheDocument();
   });
@@ -1699,7 +1703,7 @@ describe('local computer practice', () => {
     expect(writeSoloDraft({ progress: { gameId: 'connect-four', state: human.state, history: [initial], difficulty: 'easy', starter: 'human' }, baseToken })).toBe(true);
     const workingIndexedDB = indexedDB;
     vi.stubGlobal('indexedDB', undefined);
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     expect(await screen.findByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
     expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument();
     expect(screen.getByText(/只保存在当前标签/)).toBeInTheDocument();
@@ -1736,8 +1740,9 @@ describe('local computer practice', () => {
     expect(screen.getByText(/这盘仍保存在当前标签/)).toBeInTheDocument();
     expect(screen.queryByText('当前浏览器无法保存，刷新后会重新开始。')).not.toBeInTheDocument();
     first.unmount();
-    render(<SoloPracticePage gameId={gameId} recoveredRoom={false} onExit={vi.fn()} />);
-    expect(await screen.findByText('已恢复本标签上次练习')).toBeInTheDocument();
+    render(<SoloPracticePage gameId={gameId} onExit={vi.fn()} />);
+    await screen.findByText('轮到你');
+    expect(screen.queryByText('已恢复本标签上次练习')).not.toBeInTheDocument();
     expect(readSoloDraft(gameId)?.progress.state).toEqual(draft?.progress.state);
     blocked.mockRestore();
     const retry = screen.getByRole('button', { name: '重试保存' });
@@ -1763,7 +1768,7 @@ describe('local computer practice', () => {
     retry.focus();
     fireEvent.click(retry);
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
-    const headerExit = screen.getByRole('button', { name: '返回大厅' });
+    const headerExit = screen.getByRole('button', { name: '返回等待房' });
     if (choice === 'other-focus') headerExit.focus();
     else fireEvent.pointerDown(document.body);
     await act(async () => { release(); });
@@ -1777,9 +1782,9 @@ describe('local computer practice', () => {
     const progress: SoloProgress = { gameId: 'reversi', state: createReversiState(0), history: [], difficulty: 'easy', starter: 'human' };
     expect(saveSoloProgress(progress)).toBe(true);
     vi.stubGlobal('indexedDB', undefined);
-    render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     expect(await screen.findByRole('grid', { name: '8乘8黑白棋棋盘' })).toBeInTheDocument();
-    expect(screen.getByText('已恢复上次练习')).toBeInTheDocument();
+    expect(screen.queryByText('已恢复上次练习')).not.toBeInTheDocument();
     expect(screen.getByText(/只保存在当前标签/)).toBeInTheDocument();
   });
 
@@ -1790,7 +1795,7 @@ describe('local computer practice', () => {
     expect(saveSoloProgress({ gameId: 'connect-four', state: initial, history: [], difficulty: 'easy', starter: 'human' })).toBe(true);
     const baseToken = (await readSharedSoloSnapshot('connect-four')).token;
     expect(writeSoloDraft({ progress: { gameId: 'connect-four', state: human.state, history: [initial], difficulty: 'easy', starter: 'human' }, baseToken })).toBe(true);
-    render(<StrictMode><SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} /></StrictMode>);
+    render(<StrictMode><SoloPracticePage gameId="connect-four" onExit={vi.fn()} /></StrictMode>);
     expect(await screen.findByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
     await waitFor(async () => expect(FakeWorker.instances.filter((item) => !item.terminated)).toHaveLength(1));
     expect(FakeWorker.instances).toHaveLength(1);
@@ -1818,7 +1823,7 @@ describe('local computer practice', () => {
     await vi.waitFor(async () => { committed = await readSharedSoloSnapshot('connect-four'); expect(committed.token).not.toBe(base.token); });
     expect(readSoloDraft('connect-four')?.pendingToken).toBe(committed.token);
     first.unmount();
-    render(<SoloPracticePage gameId="connect-four" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 1 枚棋子/ });
     expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument();
     expect(writes).toHaveLength(1);

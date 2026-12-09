@@ -1,9 +1,10 @@
 import { BrandMark } from './BrandMark';
-import { ArrowLeft, Ellipsis } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyTexasHoldemAction, fallbackPokerAction, observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemAction } from '@gamehall/game-core';
-import { GameGuide } from './GameGuide';
-import { ThemeToggle } from './Theme';
+import { RoomHeader } from './RoomHeader';
+import { RoomOptions } from './RoomOptions';
+import type { PracticeControls } from './solo-navigation';
 import { PokerAdvice } from './PokerAdvice';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pokerDifficultyNames, type PokerDifficulty } from './poker-labels';
@@ -15,11 +16,11 @@ import { usePokerWorker } from './usePokerWorker';
 
 const noSnapshots: PokerSnapshot[] = [];
 
-export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: boolean; onExit: () => void }) {
-  const [match, setMatch] = useState(() => readPokerPractice() ?? createPokerPractice());
+export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRef, initialConfig }: PracticeControls & { initialConfig?: PokerPracticeConfig | undefined }) {
+  const [match, setMatch] = useState(() => readPokerPractice() ?? createPokerPractice(initialConfig));
   const [table, setTable] = useState(1);
   const [observing, setObserving] = useState(false);
-  const [settings, setSettings] = useState(match.config);
+  const [settings, setSettings] = useState(initialConfig ?? match.config);
   const [storageFailed, setStorageFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const options = useRef<HTMLButtonElement>(null);
@@ -27,7 +28,9 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   const evaluate = usePokerWorker();
   const [retry, retryAdvice] = useState(0);
   const [advice, setAdvice] = useState<{ revision: number; table: number; retry: number; decision: PokerDecision | undefined }>();
-  const { state: matchState, revision: matchRevision, config: { difficulty: botDifficulty } } = match;
+  const { state: matchState, revision: matchRevision, config } = match;
+  const stopBot = useRef<(() => void) | null>(null);
+  const stopAdvice = useRef<AbortController | null>(null);
   const latest = useMemo(() => ({ view: texasHoldemDefinition.viewFor(match.state, 0, 0), version: match.revision }), [match.revision, match.state]);
   const presentation = usePokerPresentation(latest, noSnapshots, String(table), true, match.revision === 1);
   const { view } = latest;
@@ -45,7 +48,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   }, [match]);
 
   useEffect(() => {
-    if (presentation.locked || paused) return;
+    if (presentation.locked || paused || returning) return;
     const state = matchState;
     const revision = matchRevision;
     const actor = state.phase === 'hand-complete' ? state.players.find(({ seat, eliminated }) =>
@@ -54,7 +57,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
     const observation = observePokerTurn(texasHoldemDefinition.viewFor(state, actor, 0));
     const controller = new AbortController();
     let decision: PokerDecision | undefined;
-    if (observation) void evaluate(observation, practiceBotLevel(botDifficulty, actor), controller.signal).then((value) => {
+    if (observation) void evaluate(observation, practiceBotLevel(config, actor), controller.signal).then((value) => {
       if (!controller.signal.aborted) decision = value;
     });
     const timer = window.setTimeout(() => {
@@ -68,20 +71,28 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
       });
       controller.abort();
     }, 600 + Math.floor(Math.random() * 401));
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [botDifficulty, evaluate, matchRevision, matchState, paused, presentation.locked]);
+    const cancel = () => { window.clearTimeout(timer); controller.abort(); };
+    stopBot.current = cancel;
+    return () => { cancel(); stopBot.current = null; };
+  }, [config, evaluate, matchRevision, matchState, paused, presentation.locked, returning]);
 
   const canRequest = match.config.advice && view.turn === 0;
   useEffect(() => {
-    if (!canRequest) return;
+    if (!canRequest || returning) return;
     const observation = observePokerTurn(view);
     if (!observation) return;
     const controller = new AbortController();
+    stopAdvice.current = controller;
     void evaluate(observation, 'hard', controller.signal).then((decision) => {
       if (!controller.signal.aborted) setAdvice({ decision, revision: latest.version, retry, table });
     });
-    return () => controller.abort();
-  }, [canRequest, evaluate, latest.version, retry, table, view]);
+    return () => { controller.abort(); stopAdvice.current = null; };
+  }, [canRequest, evaluate, latest.version, retry, returning, table, view]);
+
+  useImperativeHandle(prepareExitRef, () => () => {
+    stopBot.current?.();
+    stopAdvice.current?.abort();
+  }, []);
 
   function start(config: PokerPracticeConfig) {
     setObserving(false);
@@ -100,9 +111,8 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   }
 
   const currentAdvice = advice && advice.revision === latest.version && advice.table === table && advice.retry === retry ? advice : undefined;
-  const returnLabel = recoveredRoom ? '返回房间' : '返回大厅';
-  const optionsButton = <button ref={options} className="ui-button is-quiet" type="button" aria-label="牌桌选项" aria-haspopup="dialog"
-    onClick={() => { setSettings(match.config); dialog.current?.showModal(); }}><Ellipsis size={19} aria-hidden="true" /></button>;
+  const optionsButton = <button ref={options} className="ui-button is-quiet" type="button" aria-label="新一局设置" title="新一局设置" aria-haspopup="dialog"
+    onClick={() => dialog.current?.showModal()}><SlidersHorizontal size={19} aria-hidden="true" /></button>;
   const advicePanel = <>
     {match.config.advice && <PokerAdvice key={`${table}:${latest.version}`}
       canRequest={canRequest} failed={Boolean(currentAdvice && !currentAdvice.decision)} decision={presentation.locked ? undefined : currentAdvice?.decision}
@@ -111,7 +121,7 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   </>;
   const settled = view.phase === 'hand-complete' || finished;
   const endedActions = <>
-    <button className="ui-button is-primary" type="button" onClick={() => start(match.config)}>再开一局</button>
+    <button className="ui-button is-primary" type="button" onClick={() => start(settings)}>再开一局</button>
     {eliminated && !finished && <button className={settled ? 'ui-button' : 'poker-text-button'} type="button" onClick={() => setObserving(!observing)}>
       {observing ? '暂停观战' : '继续观战'}
     </button>}
@@ -119,20 +129,17 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
   const endedControls = !presentation.locked && (eliminated || finished)
     ? settled ? endedActions : <div className="poker-practice-result-actions">{endedActions}</div>
     : observing && !finished ? <button className="poker-text-button" type="button" onClick={() => setObserving(false)}>暂停观战</button> : undefined;
-  return <div className="room-shell friend-room poker-room poker-practice" data-compact={narrow || undefined} data-mobile={narrow || undefined} data-desktop-chat-closed="true">
-    <header className="room-topbar friend-room-topbar">
-      <div className="room-topbar-left">
+  return <div className="room-shell friend-room poker-room poker-practice" data-compact={narrow || undefined} data-mobile={narrow || undefined} data-desktop-chat-closed="true" inert={returning}>
+    <RoomHeader className="room-topbar friend-room-topbar" titleClass="room-topbar-left" actionsClass="room-utilities" title={
         <span className="brand">
           <BrandMark /><strong>GameHall</strong>
         </span>
-      </div>
-      <div className="room-utilities">
-        <GameGuide gameId="texas-holdem" practice />
-        <ThemeToggle />
+      } actions={<>
         {optionsButton}
-        <button className="ui-button is-quiet poker-practice-back" type="button" onClick={onExit}><ArrowLeft size={17} aria-hidden="true" />{returnLabel}</button>
-      </div>
-    </header>
+        <RoomOptions gameId="texas-holdem" practice inviteCode={inviteCode} />
+        <button className="ui-button is-quiet room-return-trigger" type="button" onClick={onExit} disabled={returning}
+          aria-label="返回等待房" title="返回等待房"><ArrowLeft size={17} aria-hidden="true" /></button>
+      </>} />
     <main className="room-layout">
       <section className="room-main">
         <div className="game-stage">
@@ -145,12 +152,18 @@ export function PokerPracticePage({ recoveredRoom, onExit }: { recoveredRoom: bo
         </div>
       </section>
     </main>
-    <dialog ref={dialog} className="ui-dialog poker-practice-settings" aria-label="牌桌选项" onClose={() => options.current?.focus({ preventScroll: true })}>
-      <h2>牌桌选项</h2>
-      <label>电脑玩家<select className="ui-input" value={settings.count} onChange={(event) => setSettings({ ...settings, count: Number(event.target.value) as PokerPracticeConfig['count'] })}>
+    <dialog ref={dialog} className="ui-dialog poker-practice-settings" aria-label="新一局设置" onClose={() => options.current?.focus({ preventScroll: true })}>
+      <h2>新一局设置</h2>
+      <label>电脑玩家<select className="ui-input" value={settings.count} onChange={(event) => {
+        const count = Number(event.target.value) as PokerPracticeConfig['count'];
+        setSettings({ ...settings, count, botLevels: settings.botLevels ? Array.from({ length: count }, (_, index) =>
+          practiceBotLevel(settings, pokerPracticeCounts[index]!)) : undefined });
+      }}>
         {pokerPracticeCounts.map((count) => <option key={count} value={count}>{count} 位</option>)}
       </select></label>
-      <label>难度<select className="ui-input" value={settings.difficulty} onChange={(event) => setSettings({ ...settings, difficulty: event.target.value as PokerDifficulty })}>
+      <label>难度<select className="ui-input" value={settings.botLevels ? 'configured' : settings.difficulty}
+        onChange={(event) => setSettings({ ...settings, difficulty: event.target.value as PokerDifficulty, botLevels: undefined })}>
+        {settings.botLevels && <option value="configured" disabled>等待房难度</option>}
         {Object.entries(pokerDifficultyNames).map(([difficulty, name]) => <option key={difficulty} value={difficulty}>{name}</option>)}
       </select></label>
       <label>显示建议<input type="checkbox" checked={settings.advice} onChange={(event) => {

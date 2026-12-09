@@ -16,7 +16,7 @@ vi.mock('./HomePage', () => ({ HomePage: ({ onPractice, onFriendEntry }: {
   <button data-practice-game="lights-out" data-practice-origin="card:lights-out" onClick={() => onPractice('lights-out', 'card:lights-out')}>进入连灯</button>
 </main> }));
 vi.mock('./RoomPage', () => ({ RoomPage: () => <main><h1>room</h1></main> }));
-vi.mock('./SoloPracticePage', () => ({ SoloPracticePage: ({ gameId, recoveredRoom, onExit }: { gameId: string; recoveredRoom: boolean; onExit: () => void }) => <main><h1 tabIndex={-1}>solo {gameId}</h1>{recoveredRoom && <p>recovered</p>}<button onClick={onExit}>exit</button></main> }));
+vi.mock('./SoloPracticePage', () => ({ SoloPracticePage: ({ gameId, onExit }: { gameId: string; onExit: () => void }) => <main><h1 tabIndex={-1}>solo {gameId}</h1><button onClick={onExit}>exit</button></main> }));
 vi.mock('./SokobanPracticePage', () => ({ SokobanPracticePage: ({ onExit }: { onExit: () => void }) => <main><h1 tabIndex={-1}>sokoban</h1><button onClick={onExit}>exit sokoban</button></main> }));
 vi.mock('./LightsOutPracticePage', () => ({ LightsOutPracticePage: ({ onExit }: { onExit: () => void }) => <main><h1 tabIndex={-1}>lights-out</h1><button onClick={onExit}>exit lights-out</button></main> }));
 
@@ -106,17 +106,17 @@ describe('App nickname persistence', () => {
     const room = { roomId: 'late', members: [], mySeat: 0 };
     mocks.useClient.mockReturnValue({ loading: false, room } as unknown as GameHallClient);
     rerender(<App />);
-    expect(screen.getByText('recovered')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'solo connect-four' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'room' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'exit' }));
-    expect(screen.getByRole('heading', { name: 'room' })).toBeInTheDocument();
-    expect(window.location.search).toBe('?room=ABC234&theme=dark');
+    expect(screen.getByRole('heading', { name: '四子连线 · 本机等待房' })).toBeVisible();
+    expect(window.location.search).toBe('?room=ABC234&theme=dark&practice=connect-four');
     act(() => { window.history.replaceState({ forwarded: true }, '', '/?room=ABC234&theme=dark&practice=connect-four#top'); window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(screen.getByRole('heading', { name: 'solo connect-four' })).toBeInTheDocument();
-    expect(screen.getByText('recovered')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'room' })).not.toBeInTheDocument();
   });
 
-  it('直接练习链接可刷新进入，返回时仅移除 practice；未知值回首页', () => {
+  it('直接练习链接可刷新进入，再退回本机等待房；未知值回首页', () => {
     vi.stubGlobal('scrollTo', vi.fn());
     const back = vi.spyOn(window.history, 'back');
     window.history.replaceState({ source: 'external' }, '', '/?room=ZZZ234&practice=reversi&theme=dark#board');
@@ -124,11 +124,10 @@ describe('App nickname persistence', () => {
     const { rerender } = render(<App />);
     expect(screen.getByRole('heading', { name: 'solo reversi' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'exit' }));
-    expect(screen.getByRole('heading', { name: 'home' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'home' })).toHaveFocus();
-    expect(window.location.search).toBe('?room=ZZZ234&theme=dark');
+    expect(screen.getByRole('heading', { name: '黑白棋 · 本机等待房' })).toHaveFocus();
+    expect(window.location.search).toBe('?room=ZZZ234&practice=reversi&theme=dark');
     expect(window.location.hash).toBe('#board');
-    expect(window.history.state).toEqual({ source: 'external' });
+    expect(window.history.state).toMatchObject({ source: 'external' });
     expect(back).not.toHaveBeenCalled();
     act(() => { window.history.replaceState(null, '', '/?practice=unknown'); window.dispatchEvent(new PopStateEvent('popstate')); });
     rerender(<App />);
@@ -147,7 +146,7 @@ describe('App nickname persistence', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'practice' }));
     expect(scrollTo).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'exit' }));
+    act(() => window.history.back());
     expect(screen.getByRole('heading', { name: 'home' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'practice' })).toHaveFocus();
     expect(scrollTo).toHaveBeenCalledOnce();
@@ -222,11 +221,11 @@ describe('App nickname persistence', () => {
     mocks.useClient.mockReturnValue({ loading: false, room: null } as unknown as GameHallClient);
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'practice' }));
-    fireEvent.click(screen.getByRole('button', { name: 'exit' }));
+    act(() => window.history.back());
     expect(screen.getByRole('button', { name: 'practice' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'practice' }));
     mocks.hideOrigin = true;
-    fireEvent.click(screen.getByRole('button', { name: 'exit' }));
+    act(() => window.history.back());
     expect(screen.getByRole('button', { name: 'practice' })).toHaveFocus();
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });

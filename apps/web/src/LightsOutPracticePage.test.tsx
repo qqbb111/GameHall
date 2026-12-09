@@ -13,7 +13,7 @@ describe('连灯解谜单人页面', () => {
   afterEach(() => { vi.restoreAllMocks(); window.sessionStorage.clear(); window.localStorage.clear(); });
 
   it('棋格亮暗有名称和形状；方向键只在棋格内移焦，Enter / 空格各翻转一次，Tab 可离开', () => {
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(cells()).toHaveLength(9);
     expect(cells()[0]).toHaveAccessibleName('第 1 行第 1 列，亮灯，点击翻转');
     expect(cells()[0]).toHaveTextContent('*');
@@ -34,7 +34,7 @@ describe('连灯解谜单人页面', () => {
   });
 
   it('提示仅标一格不代走；快速点击、撤销、刷新继续与通关best保留', () => {
-    const mounted = render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const mounted = render(<LightsOutPracticePage onExit={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     expect(screen.getByText(/提示不会自动点击/)).toBeInTheDocument();
     expect(screen.getByRole('grid', { name: /点击 0 次/ })).toBeInTheDocument();
@@ -50,7 +50,7 @@ describe('连灯解谜单人页面', () => {
     expect(screen.queryByText('本关灯光已熄灭！')).not.toBeInTheDocument();
     expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('2 次');
     mounted.unmount();
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(screen.getByRole('grid', { name: /点击 1 次/ })).toBeInTheDocument();
     expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('2 次');
   });
@@ -58,8 +58,8 @@ describe('连灯解谜单人页面', () => {
   it('进行中切关与重试需确认；Esc 恢复原焦点，空局与通关后切关直接进行', () => {
     const focusedScroll: Element[] = [];
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { focusedScroll.push(this); });
-    render(<LightsOutPracticePage recoveredRoom={true} onExit={vi.fn()} />);
-    expect(screen.getByText(/好友房已恢复/)).toBeInTheDocument();
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '返回大厅' })).toBeVisible();
     choose(2);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '对角回声 · 第 2 关' })).toHaveFocus();
@@ -93,7 +93,7 @@ describe('连灯解谜单人页面', () => {
 
   it('256次有界点击达到上限时自然停住，撤销和重开仍可用', () => {
     window.sessionStorage.setItem(LIGHTS_OUT_ATTEMPT_KEY, JSON.stringify({ version: 1, levelId: first.id, history: Array(256).fill(0) }));
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     fireEvent.click(cells()[0]!);
     expect(screen.getByText(/点击已到上限/)).toBeInTheDocument();
     expect(screen.getByRole('grid', { name: /点击 256 次/ })).toBeInTheDocument();
@@ -108,19 +108,19 @@ describe('连灯解谜单人页面', () => {
     const last = lightsOutLevels[11]!;
     const lastWin = solveLightsOut(last, last.initial)!;
     window.sessionStorage.setItem(LIGHTS_OUT_ATTEMPT_KEY, JSON.stringify({ version: 1, levelId: last.id, history: lastWin }));
-    const initial = render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const initial = render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('本关灯光已熄灭！')).toBeInTheDocument();
     expect(screen.queryByText('十二关都已通关！')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '从第一关再玩' })).toBeInTheDocument();
     initial.unmount();
     writeLightsOutBests(Object.fromEntries(lightsOutLevels.slice(0, 11).map((level) => [level.id, solveLightsOut(level, level.initial)!])));
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('十二关都已通关！')).toBeInTheDocument();
   });
 
   it('写失败时留住本页已知通关，恢复后手动重试；其他标签更优成绩不降级', () => {
     const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     for (const index of solution) fireEvent.click(cells()[index]!);
     expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('2 次');
     expect(screen.getByText(/成绩暂时无法保存/)).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe('连灯解谜单人页面', () => {
     const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
     try {
       Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('storage blocked'); } });
-      render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+      render(<LightsOutPracticePage onExit={vi.fn()} />);
       expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('暂不可读');
       expect(screen.getByText(/成绩暂时无法读取/)).toBeInTheDocument();
     } finally {
@@ -168,7 +168,7 @@ describe('连灯解谜单人页面', () => {
     window.localStorage.setItem(key, JSON.stringify({ version: 1, levelId: first.id, history: solution }));
     const localArea = window.localStorage;
     const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     const retry = screen.getByRole('button', { name: '重新开始' });
     retry.focus();
     try {
@@ -188,7 +188,7 @@ describe('连灯解谜单人页面', () => {
 
   it('可读但无效的候选只显示记录警告，不能把未通关误标成不可读', () => {
     window.localStorage.setItem('gamehall:lights-out:best:v1:corrupt', '{bad');
-    render(<LightsOutPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('尚未通关');
     expect(screen.getByText(/部分连灯解谜成绩无效/)).toBeInTheDocument();
   });

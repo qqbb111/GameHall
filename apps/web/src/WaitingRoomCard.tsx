@@ -1,10 +1,20 @@
 import { Bot, UserRound } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
-import { pokerLevels, supportsBoardBots, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
+import { pokerLevels, supportsBoardBots, type GameId, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
 import { TEXAS_HOLDEM_SEATS, type PokerLevel } from '@gamehall/game-core';
 import { GameArtwork } from './GameArtwork';
 import bowls from './assets/gomoku/stone-bowls.webp';
 import { pokerBotName, pokerDifficultyNames } from './poker-labels';
+
+export function WaitingRoomArtwork({ gameId }: { gameId: GameId }) {
+  return <div className="waiting-art" aria-hidden="true">
+    {gameId === 'gomoku' ? <>
+      <span className="waiting-bowl" style={{ backgroundImage: `url(${bowls})` }} />
+      <div className="waiting-board"><div className="waiting-board-grid"><i /><i /><i /><i /><i /></div></div>
+      <span className="waiting-bowl is-light" style={{ backgroundImage: `url(${bowls})` }} />
+    </> : <GameArtwork kind={gameId} />}
+  </div>;
+}
 
 export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, action, pokerControls, boardControls }: {
   room: RoomSnapshot;
@@ -20,7 +30,8 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
   const boardBots = supportsBoardBots(room.gameId);
   const singleHuman = room.members.length === 1;
   const hasBot = Boolean(room.botSeats?.length || room.boardBotSeats?.length);
-  const note = singleHuman && hasBot ? '你将与电脑对弈。'
+  const note = room.practiceSeat != null ? '本机对局结束后可以一起开局。'
+    : singleHuman && hasBot ? '你将与电脑对弈。'
     : singleHuman && (poker || boardBots) ? '邀请好友或添加电脑入座。'
     : singleHuman && room.gameId === 'twenty-four' ? '邀请好友抢答，或独自练习。'
     : singleHuman ? '把邀请链接发给好友，一起对弈。'
@@ -28,13 +39,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
     : multiplayer ? '成员准备且在线后，由房主开局。' : '双方点击准备后立即开局。';
   return <section className="waiting-panel" aria-labelledby="waiting-title" data-multiplayer={multiplayer || undefined}
     data-poker={poker || undefined}>
-    <div className="waiting-art" aria-hidden="true">
-      {room.gameId === 'gomoku' ? <>
-        <span className="waiting-bowl" style={{ backgroundImage: `url(${bowls})` }} />
-        <div className="waiting-board"><div className="waiting-board-grid"><i /><i /><i /><i /><i /></div></div>
-        <span className="waiting-bowl is-light" style={{ backgroundImage: `url(${bowls})` }} />
-      </> : <GameArtwork kind={room.gameId} />}
-    </div>
+    <WaitingRoomArtwork gameId={room.gameId} />
     <div className="waiting-intro" role="status">
       <h1 id="waiting-title" ref={headingRef} tabIndex={-1}>{title}</h1>
       <p>{note}</p>
@@ -50,7 +55,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
         const host = multiplayer && room.hostSeat === seat;
         const online = !!member?.online;
         const state = bot ? 'bot' : !member ? 'empty' : !online ? 'offline' : member.ready ? 'ready' : 'online';
-        const label = pokerBot ? pokerDifficultyNames[pokerBot.level] : boardBot ? '已入席'
+        const label = member && room.practiceSeat === seat ? '本机对局中' : pokerBot ? pokerDifficultyNames[pokerBot.level] : boardBot ? '已入席'
           : !member ? '好友待入席' : host ? online ? '房主' : '房主已离线' : !online ? '暂时离线' : member.ready ? '已准备' : '未准备';
         return <div className="waiting-seat" data-state={state} key={seat}>
           <span className="waiting-avatar" aria-hidden="true">{member ? Array.from(member.nickname)[0] : bot ? <Bot size={18} /> : <UserRound size={18} />}<i /></span>

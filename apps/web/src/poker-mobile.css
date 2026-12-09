@@ -542,7 +542,7 @@
   [data-mobile-table] .poker-wager-inline { row-gap: 2px; }
 }
 @media (orientation: landscape) and (max-height: 370px) {
-  .room-shell.friend-room.poker-room:has([data-mobile-table]) { --room-top-height: calc(40px + env(safe-area-inset-top)); }
+  .room-shell.friend-room.poker-room:has([data-mobile-table]) { --room-top-height: calc(46px + env(safe-area-inset-top)); }
 }
 [data-mobile-table] .poker-actions[data-keyboard-open] {
   z-index: 8;

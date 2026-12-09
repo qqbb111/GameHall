@@ -99,20 +99,6 @@
   color: var(--ink);
   font: 650 24px/1 var(--font-heading);
 }
-.room-shell.friend-room > .friend-room-topbar .room-leave {
-  position: relative;
-  flex: none;
-  padding-inline: 10px;
-}
-.room-shell.friend-room > .friend-room-topbar .room-leave::before {
-  content: '';
-  position: absolute;
-  inset-block: 7px;
-  inset-inline-start: -4px;
-  width: 1px;
-  background: var(--line);
-  pointer-events: none;
-}
 .room-shell.friend-room > .friend-room-topbar .connection-badge {
   margin: 0;
   white-space: nowrap;
@@ -330,7 +316,6 @@
 .poker-practice-settings { position: fixed; inset: 0; margin: auto; }
 .poker-practice-settings > label { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-block: 9px; }
 .poker-practice-settings :is(select, input) { accent-color: var(--primary); }
-.room-shell.friend-room.poker-practice .poker-practice-back { display: inline-flex; gap: 5px; padding-inline: 6px; }
 .room-shell.friend-room.poker-practice:not([data-compact]) > .room-layout,
 .room-shell.friend-room.poker-practice > .friend-room-topbar { grid-template-columns: minmax(0, 1fr) auto; }
 .room-shell.friend-room.poker-room .game-stage { min-height: 0; }
@@ -350,7 +335,6 @@
   min-width: 72px; min-height: 44px; padding: 0 10px; border: 0; background: transparent;
   color: var(--ink); font-size: .875rem; font-weight: 650;
 }
-.friend-room-topbar .gomoku-options-trigger { width: 44px; }
 .friend-room-topbar .room-chat-toggle { position: relative; width: 44px; padding-inline: 0; }
 .friend-room-topbar .room-chat-toggle i {
   position: absolute; inset: 8px 8px auto auto; width: 5px; aspect-ratio: 1; border-radius: 50%;

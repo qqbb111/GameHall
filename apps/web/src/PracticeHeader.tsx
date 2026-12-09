@@ -1,15 +1,14 @@
 import { ArrowLeft } from 'lucide-react';
-import { GameGuide } from './GameGuide';
-import { ThemeToggle } from './Theme';
 import type { GuideGame } from './GameGuide';
+import { RoomHeader } from './RoomHeader';
+import { RoomOptions } from './RoomOptions';
 
-export function PracticeHeader({ title, gameId, backLabel, onBack }: { title: string; gameId: GuideGame; backLabel: string | undefined; onBack: () => void }) {
-  return <header className="practice-header">
-    <h1 tabIndex={-1}>{title}</h1>
-    <div className="practice-header-actions">
-      <GameGuide gameId={gameId} practice />
-      <ThemeToggle />
-      {backLabel && <button className="ui-button practice-back" type="button" onClick={onBack} aria-label={backLabel} title={backLabel}><ArrowLeft size={16} aria-hidden="true" /><span>{backLabel}</span></button>}
-    </div>
-  </header>;
+export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, returning }: {
+  title: string; gameId: GuideGame; backLabel: string; onBack: () => void; inviteCode?: string | undefined; returning?: boolean | undefined;
+}) {
+  return <RoomHeader className="practice-header" title={<h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
+    <RoomOptions gameId={gameId} practice inviteCode={inviteCode} />
+    <button className="ui-button is-quiet room-return-trigger practice-back" type="button" disabled={returning}
+      onClick={onBack} aria-label={backLabel} title={backLabel}><ArrowLeft size={17} aria-hidden="true" /></button>
+  </>} />;
 }

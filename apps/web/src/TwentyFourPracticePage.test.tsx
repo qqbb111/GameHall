@@ -21,7 +21,7 @@ beforeEach(() => { vi.stubGlobal('Worker', PackWorkerMock); window.sessionStorag
 afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 async function start(mode: 'practice' | 'challenge' = 'practice', answer: 'cards' | 'keyboard' = 'keyboard') {
-  render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+  render(<TwentyFourPracticePage onExit={vi.fn()} />);
   await screen.findByRole('button', { name: '开始练习' });
   if (mode === 'challenge') fireEvent.click(screen.getByLabelText('60 秒挑战'));
   fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
@@ -34,7 +34,7 @@ function availableCards() { return within(screen.getByRole('group', { name: '可
 
 describe('24 点单人流程', () => {
   it('明确开始、继续与下一题后聚焦可操作目标，恢复通知不抢焦点', async () => {
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     startButton.focus();
     fireEvent.click(startButton);
@@ -58,18 +58,18 @@ describe('24 点单人流程', () => {
     expect(screen.getByRole('button', { name: '下一题' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: '下一题' }));
     expect(screen.getByLabelText('输入算式')).toHaveFocus();
-    screen.getAllByRole('button', { name: '返回大厅' })[0]!.focus();
+    screen.getAllByRole('button', { name: '返回等待房' })[0]!.focus();
     fireEvent(window, new Event('focus'));
-    expect(screen.getAllByRole('button', { name: '返回大厅' })[0]).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: '返回等待房' })[0]).toHaveFocus();
   });
   it('题组异步生成期间用户移焦或页面隐藏后不抢焦点', async () => {
     let finish: ((value: typeof pack) => void) | undefined;
     vi.spyOn(PackGenerator.prototype, 'generate').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     startButton.focus();
     fireEvent.click(startButton);
-    const exitButton = screen.getByRole('button', { name: '返回大厅' });
+    const exitButton = screen.getByRole('button', { name: '返回等待房' });
     exitButton.focus();
     await act(async () => { finish?.(pack); });
     expect(exitButton).toHaveFocus();
@@ -78,7 +78,7 @@ describe('24 点单人流程', () => {
   it('生成期间点击不可聚焦空白也取消自动聚焦', async () => {
     let finish: ((value: typeof pack) => void) | undefined;
     vi.spyOn(PackGenerator.prototype, 'generate').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     startButton.focus();
     fireEvent.click(startButton);
@@ -89,7 +89,7 @@ describe('24 点单人流程', () => {
   it('题组生成完成时若页面已隐藏，不聚焦输入', async () => {
     let finish: ((value: typeof pack) => void) | undefined;
     vi.spyOn(PackGenerator.prototype, 'generate').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     const startButton = await screen.findByRole('button', { name: '开始练习' });
     startButton.focus();
     fireEvent.click(startButton);
@@ -117,7 +117,7 @@ describe('24 点单人流程', () => {
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     await waitFor(async () => expect((await readTwentyFourSnapshot()).kind).toBe('valid'));
     cleanup();
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     expect(screen.getByRole('button', { name: `合并结果 ${sum}` })).toBeDisabled();
     expect(screen.getByRole('button', { name: '撤销一步' })).toBeDisabled();
@@ -182,8 +182,8 @@ describe('24 点单人流程', () => {
     const saved = await writeTwentyFourProgress({ ...initial, remainingMs: 16_500 }, null, () => true);
     if (saved.kind !== 'saved') throw new Error('seed failed');
     const write = vi.spyOn(store, 'writeTwentyFourProgress');
-    const first = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
-    const second = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<TwentyFourPracticePage onExit={vi.fn()} />);
+    const second = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await waitFor(() => expect(within(second.container).getByText('已暂停，点击继续后作答')).toBeInTheDocument());
     const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     fireEvent(document, new Event('visibilitychange'));
@@ -201,7 +201,7 @@ describe('24 点单人流程', () => {
     const local = { ...newTwentyFourProgress('challenge', pack), draft: '(13-10)*', remainingMs: 49_500 };
     const base = await writeTwentyFourProgress(local, null, () => true);
     if (base.kind !== 'saved') throw new Error('seed failed');
-    const view = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const view = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     expect(store.readTwentyFourDraft()).toBeNull();
     const foreign = { ...local, draft: '(13-10)*7', hints: 1, remainingMs: 48_800 };
@@ -213,7 +213,7 @@ describe('24 点单人流程', () => {
     expect(store.readTwentyFourDraft()).toMatchObject({ progress: local, baseToken: base.token });
     expect(write).not.toHaveBeenCalled();
     view.unmount();
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     expect(screen.getByRole('region', { name: '当前标签预览' })).toHaveTextContent('(13-10)*');
     expect(screen.getByRole('region', { name: '当前标签预览' })).toHaveTextContent('49.5 秒');
@@ -228,7 +228,7 @@ describe('24 点单人流程', () => {
       index: 1, answers: [{ kind: 'revealed' as const, expression: null, hints: 0 }] };
     const base = await writeTwentyFourProgress(local, null, () => true);
     if (base.kind !== 'saved') throw new Error('seed failed');
-    const view = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const view = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('时间到，本组结束');
     const foreign = { ...initial, phase: 'finished' as const, finishReason: 'time' as const, remainingMs: 0 };
     const saved = await writeTwentyFourProgress(foreign, base.token, () => true);
@@ -238,7 +238,7 @@ describe('24 点单人流程', () => {
     await screen.findByText('另一窗口的 24 点进度已改变');
     expect(store.readTwentyFourDraft()).toMatchObject({ progress: local, baseToken: base.token });
     view.unmount();
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     expect(screen.getByRole('region', { name: '当前标签预览' })).toHaveTextContent('1/10 题');
     expect(screen.getByRole('region', { name: '共享存档预览' })).toHaveTextContent('0/10 题');
@@ -248,7 +248,7 @@ describe('24 点单人流程', () => {
   });
   it('未开始和已结算页面隐藏、离开、卸载不生成新存档', async () => {
     const write = vi.spyOn(store, 'writeTwentyFourProgress');
-    const empty = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const empty = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await within(empty.container).findByRole('button', { name: '开始练习' });
     const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     fireEvent(document, new Event('visibilitychange'));
@@ -263,7 +263,7 @@ describe('24 点单人流程', () => {
     const saved = await writeTwentyFourProgress(done, null, () => true);
     if (saved.kind !== 'saved') throw new Error('seed failed');
     write.mockClear();
-    const finished = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const finished = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await within(finished.container).findByText('10 题完成');
     visible.mockReturnValue('hidden');
     fireEvent(document, new Event('visibilitychange'));
@@ -295,7 +295,7 @@ describe('24 点单人流程', () => {
   it('挑战在隐藏瞬间到期只写一次终局，pagehide 与卸载不再续写', async () => {
     let clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
-    const view = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const view = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
     fireEvent.click(screen.getByLabelText('60 秒挑战'));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
@@ -331,7 +331,7 @@ describe('24 点单人流程', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
   it('刷新恢复完整题组与草稿，挑战默认暂停', async () => {
-    const first = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
     fireEvent.click(screen.getByLabelText('60 秒挑战'));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
@@ -339,7 +339,7 @@ describe('24 点单人流程', () => {
     selectKeyboard();
     fireEvent.change(screen.getByLabelText('输入算式'), { target: { value: '8+' } });
     first.unmount();
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('已暂停，点击继续后作答')).toBeInTheDocument());
     expect(screen.getByLabelText('输入算式')).toHaveValue('8+');
     expect(screen.getByRole('button', { name: '提交答案' })).toBeDisabled();
@@ -377,7 +377,7 @@ describe('24 点单人流程', () => {
     const saved = await writeTwentyFourProgress(shared, null, () => true);
     if (saved.kind !== 'saved') throw new Error('seed failed');
     writeTwentyFourDraft({ progress: { ...initial, draft: '7+', hints: 2, remainingMs: 24_500 }, baseToken: null });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     const localPreview = screen.getByRole('region', { name: '当前标签预览' });
     const sharedPreview = screen.getByRole('region', { name: '共享存档预览' });
@@ -396,7 +396,7 @@ describe('24 点单人流程', () => {
     const local = { ...initial, draft: '7+(3*' };
     const pendingToken = 'idb:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     writeTwentyFourDraft({ progress: local, baseToken: null, pendingToken });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     const sharedPreview = screen.getByRole('region', { name: '共享存档预览' });
     const second = await writeTwentyFourProgress({ ...initial, draft: '2*(9-4)+' }, first.token, () => true);
@@ -426,7 +426,7 @@ describe('24 点单人流程', () => {
     const first = await writeTwentyFourProgress(initial, null, () => true);
     if (first.kind !== 'saved') throw new Error('seed failed');
     writeTwentyFourDraft({ progress: { ...initial, draft: '本标签' }, baseToken: null });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     const newer = { ...initial, draft: '共享新版' };
     const second = await writeTwentyFourProgress(newer, first.token, () => true);
@@ -447,7 +447,7 @@ describe('24 点单人流程', () => {
     const first = await writeTwentyFourProgress(initial, null, () => true);
     if (first.kind !== 'saved') throw new Error('seed failed');
     writeTwentyFourDraft({ progress: { ...initial, draft: 'local' }, baseToken: null });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     const newer = { ...initial, draft: 'newer' };
     const second = await writeTwentyFourProgress(newer, first.token, () => true);
@@ -470,7 +470,7 @@ describe('24 点单人流程', () => {
     if (first.kind !== 'saved') throw new Error('seed failed');
     writeTwentyFourDraft({ progress: { ...initial, draft: 'local' }, baseToken: null });
     const onExit = vi.fn();
-    const view = render(<TwentyFourPracticePage recoveredRoom={false} onExit={onExit} />);
+    const view = render(<TwentyFourPracticePage onExit={onExit} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     const read = vi.spyOn(store, 'readTwentyFourSnapshot').mockResolvedValueOnce({ kind: 'unavailable', token: null })
       .mockResolvedValueOnce({ kind: 'empty', token: null });
@@ -489,7 +489,7 @@ describe('24 点单人流程', () => {
     let finish: ((snapshot: store.Snapshot) => void) | undefined;
     vi.spyOn(store, 'readTwentyFourSnapshot').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(screen.getByRole('button', { name: '接着共享进度' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '返回大厅' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!);
     view.unmount();
     await act(async () => { finish?.({ kind: 'valid', progress: { ...initial, draft: 'new' }, token: second.token }); });
     expect(onExit).toHaveBeenCalledOnce();
@@ -501,7 +501,7 @@ describe('24 点单人流程', () => {
     const saved = await writeTwentyFourProgress(shared, null, () => true);
     if (saved.kind !== 'saved') throw new Error('seed failed');
     writeTwentyFourDraft({ progress: { ...initial, draft: '本标签草稿' }, baseToken: null });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     let finishOld: ((snapshot: store.Snapshot) => void) | undefined;
     const read = vi.spyOn(store, 'readTwentyFourSnapshot')
@@ -522,7 +522,7 @@ describe('24 点单人流程', () => {
     const latest = await writeTwentyFourProgress(same, first.token, () => true);
     if (latest.kind !== 'saved') throw new Error('second save failed');
     writeTwentyFourDraft({ progress: same, baseToken: first.token });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     expect(screen.queryByText('另一窗口的 24 点进度已改变')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
@@ -538,7 +538,7 @@ describe('24 点单人流程', () => {
     const initial = newTwentyFourProgress('practice', pack);
     const saved = await writeTwentyFourProgress(initial, null, () => true);
     expect(saved.kind).toBe('saved');
-    render(<StrictMode><TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} /></StrictMode>);
+    render(<StrictMode><TwentyFourPracticePage onExit={vi.fn()} /></StrictMode>);
     await screen.findByText('已暂停，点击继续后作答');
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
     selectKeyboard();
@@ -556,7 +556,7 @@ describe('24 点单人流程', () => {
     const initial = newTwentyFourProgress('practice', pack);
     const base = await writeTwentyFourProgress(initial, null, () => true);
     if (base.kind !== 'saved') throw new Error('seed failed');
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
     selectKeyboard();
@@ -587,14 +587,14 @@ describe('24 点单人流程', () => {
     const foreign = 'idb:44444444-4444-4444-8444-444444444444';
     writeTwentyFourDraft({ progress: { ...initial, draft: '8+' }, baseToken: null, pendingToken: own });
     const read = vi.spyOn(store, 'readTwentyFourSnapshot').mockResolvedValueOnce({ kind: 'valid', progress: initial, token: own });
-    const first = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     expect(store.readTwentyFourDraft()).toMatchObject({ baseToken: own, progress: { draft: '8+' } });
     expect(screen.queryByText('另一窗口的 24 点进度已改变')).not.toBeInTheDocument();
     first.unmount();
     writeTwentyFourDraft({ progress: { ...initial, draft: '8+' }, baseToken: null, pendingToken: own });
     read.mockResolvedValueOnce({ kind: 'valid', progress: initial, token: foreign });
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('另一窗口的 24 点进度已改变');
     expect(store.readTwentyFourDraft()?.pendingToken).toBe(own);
     expect(screen.getByRole('button', { name: '继续' })).toBeDisabled();
@@ -603,7 +603,7 @@ describe('24 点单人流程', () => {
     const initial = newTwentyFourProgress('practice', pack);
     const base = await writeTwentyFourProgress(initial, null, () => true);
     if (base.kind !== 'saved') throw new Error('seed failed');
-    const first = render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     const actualWrite = store.writeTwentyFourProgress;
     const writes: Array<ReturnType<typeof writeTwentyFourProgress>> = [];
@@ -622,7 +622,7 @@ describe('24 点单人流程', () => {
     await vi.waitFor(async () => { committed = await readTwentyFourSnapshot(); expect(committed.token).not.toBe(base.token); });
     expect(store.readTwentyFourDraft()?.pendingToken).toBe(committed.token);
     first.unmount();
-    render(<TwentyFourPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<TwentyFourPracticePage onExit={vi.fn()} />);
     await screen.findByText('已暂停，点击继续后作答');
     expect(screen.getByLabelText('输入算式')).toHaveValue('8+');
     expect(screen.queryByText('另一窗口的 24 点进度已改变')).not.toBeInTheDocument();

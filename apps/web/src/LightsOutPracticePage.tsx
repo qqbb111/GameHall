@@ -18,7 +18,7 @@ function positionLabel(index: number, size: number): string {
   return `第 ${Math.floor(index / size) + 1} 行第 ${index % size + 1} 列`;
 }
 
-export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom: boolean; onExit: () => void }) {
+export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
   const [attemptLoad] = useState(readLightsOutAttempt);
   const [bestLoad] = useState(readLightsOutBests);
   const [attempt, setAttempt] = useState<LightsOutAttempt>(attemptLoad.attempt);
@@ -238,8 +238,7 @@ export function LightsOutPracticePage({ recoveredRoom, onExit }: { recoveredRoom
 
   return <>
     <main ref={shellRef} className="practice-shell">
-      <PracticeHeader gameId="lights-out" title="连灯解谜 · 十二关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
-      {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
+      <PracticeHeader gameId="lights-out" title="连灯解谜 · 十二关挑战" onBack={onExit} backLabel="返回大厅" />
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
       <div className="practice-layout">
         <nav className="practice-levels" aria-label="连灯解谜关卡选择"><div className="practice-level-summary"><strong>关卡 · 12 关</strong></div><div ref={trackRef} className="practice-level-track">{lightsOutLevels.map((item, index) => <button className="ui-button" key={item.id} type="button" aria-current={item.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: item.id })}><small>第 {index + 1} 关 · {item.size} × {item.size}</small><strong>{levelTitles[index]}</strong>{bests[item.id] && <span>已通关</span>}</button>)}</div></nav>

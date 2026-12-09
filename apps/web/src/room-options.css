@@ -1,0 +1,53 @@
+.ui-button.room-options-trigger, .ui-button.room-return-trigger {
+  inline-size: 44px;
+  flex: 0 0 44px;
+  padding-inline: 0;
+}
+.ui-dialog.room-options {
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+}
+.room-options-content { padding: 16px; }
+.room-options-content h2 { margin: 0 42px 12px 0; }
+.room-options-actions { display: grid; }
+.room-options-actions > .ui-button,
+.room-options-invite > .ui-button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px;
+  gap: 10px;
+  text-align: start;
+}
+.room-options-actions > .ui-button > small,
+.room-options-invite > .ui-button > small {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: .76rem;
+}
+.room-options-invite, .room-options-actions .room-options-leave {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.room-options-invite input { width: 100%; margin-bottom: 4px; }
+.practice-room-notice {
+  position: fixed;
+  z-index: 5;
+  inset-block-start: max(60px, calc(env(safe-area-inset-top) + 48px));
+  inset-inline-end: max(12px, env(safe-area-inset-right));
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-dialog);
+}
+.practice-room-notice > button { flex: none; }
+@media (max-width: 700px) and (orientation: portrait) {
+  .ui-dialog.room-options { inset-block-start: max(72px, calc(env(safe-area-inset-top) + 62px)); inset-block-end: auto; margin-block: 0; }
+}

@@ -6,7 +6,6 @@ import type { GameHallClient } from './gamehall-client';
 import { RoomPage } from './RoomPage';
 import { resultMessage } from './room-result';
 import { onlineGameHeading } from './online-game-heading';
-import { soloDraftKey, writeSoloDraft } from './solo-progress';
 
 const state = createTwentyFourState([
   { id: 0, suit: 'S', rank: 1 },
@@ -62,6 +61,15 @@ function finishedClient(gameId: keyof typeof finishedViews, rematchReady: [boole
     createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), returnToWaiting: vi.fn(), setRoomPractice: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
     submitGameAction: vi.fn(), requestRematch, sendMessage: vi.fn(),
   } as GameHallClient;
+}
+
+function openOptions() {
+  const trigger = screen.getByRole('button', { name: '房间选项' });
+  const dialog = document.getElementById(trigger.getAttribute('aria-controls')!) as HTMLDialogElement;
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  dialog.close = () => { dialog.removeAttribute('open'); fireEvent(dialog, new Event('close')); };
+  fireEvent.click(trigger);
+  return { dialog, trigger };
 }
 
 describe('online game turn headings', () => {
@@ -276,8 +284,12 @@ describe('RoomPage result copy', () => {
     const panel = screen.getByRole('group', { name: '观战操作' });
     expect(screen.getByText('观战中')).toBeVisible();
     expect(within(panel).getByRole('button', { name: '提议重开' })).toBeEnabled();
-    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '提议重开' })));
+    fireEvent.click(screen.getByRole('button', { name: '返回等待房' }));
+    const vote = screen.getByRole('alertdialog', { name: '重开表决' });
+    await act(async () => fireEvent.click(within(vote).getByRole('button', { name: '提议重开' })));
     expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'propose', round: 2 });
+    expect(client.returnToWaiting).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
 
     const proposal = { id: 'proposal', approvals: [0 as const] };
     client.room = { ...room, version: 2, pokerRestart: { round: 2, proposal } };
@@ -297,8 +309,10 @@ describe('RoomPage result copy', () => {
     expect(within(panel).queryByRole('button', { name: '取消重开' })).toBeNull();
     await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '拒绝' })));
     expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'reject', proposalId: proposal.id });
-    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '同意重开' })));
+    fireEvent.click(screen.getByRole('button', { name: '返回等待房' }));
+    await act(async () => fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '同意重开' })));
     expect(edit).toHaveBeenLastCalledWith('poker:restart', { action: 'approve', proposalId: proposal.id });
+    expect(client.returnToWaiting).not.toHaveBeenCalled();
 
     client.room = { ...room, mySeat: 1, version: 3, status: 'waiting', members: room.members.map((member) => ({ ...member, ready: false })) };
     client.game = null;
@@ -309,11 +323,37 @@ describe('RoomPage result copy', () => {
     expect(screen.queryByText('已准备')).toBeNull();
   });
 
+  it.each([['connect-four', 'paused', /判你负/], ['splendor', 'active', /中止，不计胜负/]] as const)(
+    '%s 使用同一结束确认，取消回焦，确认后从快照回到原等待房', async (gameId, status, consequence) => {
+      const client = playableClient(gameId);
+      client.room = { ...client.room!, status, mySeat: 1 };
+      client.returnToWaiting = vi.fn().mockResolvedValue({ ok: true });
+      const { rerender } = render(<RoomPage client={client} />);
+      const trigger = screen.getByRole('button', { name: '返回等待房' });
+      fireEvent.click(trigger);
+      const dialog = screen.getByRole('alertdialog', { name: '结束本局并返回等待房？' });
+      expect(dialog).toHaveTextContent(consequence);
+      fireEvent.click(within(dialog).getByRole('button', { name: '再想想' }));
+      expect(trigger).toHaveFocus();
+      expect(client.returnToWaiting).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'GameHall，返回等待房' }));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: '确认返回等待房' })));
+      expect(client.returnToWaiting).toHaveBeenCalledOnce();
+      expect(client.leaveRoom).not.toHaveBeenCalled();
+      expect(client.submitGameAction).not.toHaveBeenCalled();
+      client.room = { ...client.room, status: 'waiting' };
+      client.game = null;
+      rerender(<RoomPage client={client} />);
+      expect(screen.getByText(client.room.code)).toBeVisible();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    },
+  );
+
   it('璀璨宝石四座等待区由房主确认开局，中止可保留邀请码返回等待区', async () => {
     const client = finishedClient('gomoku');
     client.room = { ...client.room!, gameId: 'splendor', status: 'waiting', members: client.room!.members.map(member => ({ ...member, ready: member.seat !== 0 })) };
     client.game = null;
-    client.startRoom = vi.fn().mockResolvedValue({ ok: true }); client.reopenRoom = vi.fn().mockResolvedValue({ ok: true });
+    client.startRoom = vi.fn().mockResolvedValue({ ok: true }); client.returnToWaiting = vi.fn().mockResolvedValue({ ok: true });
     const rendered = render(<RoomPage client={client} />);
     expect(rendered.container.querySelectorAll('.waiting-seats .waiting-seat')).toHaveLength(4);
     expect(screen.queryByRole('button', { name: '准备' })).not.toBeInTheDocument();
@@ -329,14 +369,15 @@ describe('RoomPage result copy', () => {
     expect(standings).toHaveTextContent('0 分');
     expect(standings).toHaveAttribute('popover', 'auto');
     expect(screen.getByRole('button', { name: '本局分数' })).toHaveAttribute('popovertarget', standings.id);
-    const reopen = screen.getByRole('button', { name: '保留邀请码，返回等待区' });
+    const reopen = screen.getByRole('button', { name: '保留邀请码，返回等待房' });
     expect(screen.getByRole('main')).toContainElement(reopen);
     fireEvent.click(reopen);
-    await waitFor(() => expect(client.reopenRoom).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(client.returnToWaiting).toHaveBeenCalledTimes(1));
     client.room = { ...client.room!, mySeat: 1 };
     rendered.rerender(<RoomPage client={client} />);
-    expect(screen.queryByRole('button', { name: '保留邀请码，返回等待区' })).not.toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('等待房主');
+    fireEvent.click(screen.getByRole('button', { name: '保留邀请码，返回等待房' }));
+    await waitFor(() => expect(client.returnToWaiting).toHaveBeenCalledTimes(2));
+    expect(client.reopenRoom).not.toHaveBeenCalled();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -410,22 +451,23 @@ describe('RoomPage result copy', () => {
     const client = playableClient('texas-holdem');
     client.room = { ...client.room!, status: 'finished' };
     client.game = { ...client.game!, status: 'finished', view: texasHoldemDefinition.viewFor(complete.state, 0, 0) };
-    client.reopenRoom = vi.fn().mockResolvedValue({ ok: true });
+    client.returnToWaiting = vi.fn().mockResolvedValue({ ok: true });
     const rendered = render(<RoomPage client={client} />);
     const actions = screen.getByRole('group', { name: '结算操作' });
     const result = screen.getByText('你赢得了整局，共完成 1 手！', { selector: '[role="status"]' });
     expect(actions).not.toContainElement(result);
     expect(within(actions).getByRole('button', { name: '结算明细' })).toBeEnabled();
     expect(within(actions).getAllByRole('button')).toHaveLength(2);
-    fireEvent.click(within(actions).getByRole('button', { name: '保留邀请码，返回等待区' }));
-    await waitFor(() => expect(client.reopenRoom).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(actions).getByRole('button', { name: '保留邀请码，返回等待房' }));
+    await waitFor(() => expect(client.returnToWaiting).toHaveBeenCalledTimes(1));
 
     client.room = { ...client.room, mySeat: 1 };
     client.game = { ...client.game, mySeat: 1, view: texasHoldemDefinition.viewFor(complete.state, 1, 0) };
     rendered.rerender(<RoomPage client={client} />);
-    expect(within(actions).getAllByRole('button')).toHaveLength(1);
-    expect(actions).not.toHaveTextContent('等待房主');
-    expect(screen.getByText('等待房主')).toBeVisible();
+    expect(within(actions).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(within(actions).getByRole('button', { name: '保留邀请码，返回等待房' }));
+    await waitFor(() => expect(client.returnToWaiting).toHaveBeenCalledTimes(2));
+    expect(client.reopenRoom).not.toHaveBeenCalled();
   });
 
   it('五子棋结果说明谁连成五子，和棋也保留独立结果', () => {
@@ -475,11 +517,11 @@ describe('RoomPage result copy', () => {
     const heading = screen.getByRole('heading', { level: 1 });
     expect(document.documentElement.scrollTop).toBe(0);
     expect(heading).toHaveFocus();
-    const copy = screen.getByRole('button', { name: '复制六位房间码' });
-    copy.focus();
+    const options = screen.getByRole('button', { name: '房间选项' });
+    options.focus();
     client.room = { ...client.room!, version: 8 };
     rendered.rerender(<RoomPage client={client} />);
-    expect(copy).toHaveFocus();
+    expect(options).toHaveFocus();
     client.room = { ...client.room!, roomId: 'next-room', code: 'XYZ789' };
     rendered.rerender(<RoomPage client={client} />);
     expect(heading).toHaveFocus();
@@ -520,7 +562,8 @@ describe('RoomPage result copy', () => {
     client.game = null;
     render(<RoomPage client={client} />);
     expect(interval.mock.calls.some(([, delay]) => delay === 200 || delay === 1_000)).toBe(false);
-    const trigger = screen.getByRole('button', { name: '玩法规则' });
+    const options = openOptions();
+    const trigger = within(options.dialog).getByRole('button', { name: '玩法规则' });
     const guide = screen.getByLabelText<HTMLDialogElement>('五子棋玩法', { selector: 'dialog' });
     expect(trigger.closest('header')).not.toBeNull();
     expect(trigger).toHaveAttribute('aria-controls', guide.id);
@@ -539,6 +582,8 @@ describe('RoomPage result copy', () => {
     fireEvent.click(trigger);
     fireEvent.click(guide);
     expect(guide).not.toHaveAttribute('open');
+    fireEvent.click(within(options.dialog).getByRole('button', { name: '关闭房间选项' }));
+    expect(options.trigger).toHaveFocus();
     expect(screen.queryByText('五子棋怎么玩')).not.toBeInTheDocument();
   });
 
@@ -556,7 +601,7 @@ describe('RoomPage result copy', () => {
       expect(screen.queryByRole('log', { name: '房间消息记录' })).not.toBeInTheDocument();
       expect(screen.getByRole('log', { name: '对手新消息' })).toBeEmptyDOMElement();
       const options = screen.getByRole('button', { name: '房间选项' });
-      const optionsDialog = container.querySelector('dialog.gomoku-mobile-options')!;
+      const optionsDialog = container.querySelector('dialog.room-options')!;
       Object.assign(optionsDialog, {
         showModal: () => optionsDialog.setAttribute('open', ''),
         close: () => optionsDialog.removeAttribute('open'),
@@ -1188,82 +1233,81 @@ describe('RoomPage result copy', () => {
     expect(screen.getByRole('button', { name: '座位 2 添加电脑' })).toBeVisible();
   });
 
-  it('等待房只在独自等待时提供继续本机棋局，离房成功才切换', async () => {
-    const played = createConnectFourState(0);
-    const client = playableClient('connect-four');
-    const [host, friend] = client.room!.members;
-    client.room = { ...client.room!, status: 'waiting', version: 14, members: [host!] };
-    client.game = null;
-    client.leaveRoom = vi.fn().mockResolvedValueOnce({ ok: false, error: { event: 'room:leave', code: 'WAITING_ROOM_CHANGED' } })
-      .mockResolvedValue({ ok: true });
-    const onPractice = vi.fn();
-    try {
-      expect(writeSoloDraft({ progress: { gameId: 'connect-four', starter: 'human', difficulty: 'easy', state: played, history: [] }, baseToken: null })).toBe(true);
+  it.each(['gomoku', 'connect-four', 'reversi', 'dots-and-boxes', 'texas-holdem', 'twenty-four'] as const)(
+    '%s 单人从唯一开局入口进入练习，好友入座后使用联机准备', async (gameId) => {
+      const client = playableClient(gameId);
+      const [host, friend] = client.room!.members;
+      const waiting = { ...client.room!, status: 'waiting' as const, version: 8, members: [{ ...host!, ready: false }] };
+      client.room = { ...waiting, ...(gameId === 'texas-holdem' ? { botSeats: [{ seat: 1, level: 'hard' }] }
+        : gameId === 'twenty-four' ? {} : { boardBotSeats: [{ seat: 1, level: 'easy' }] }) };
+      client.game = null;
+      client.setRoomPractice = vi.fn().mockResolvedValue({ ok: true });
+      const onPractice = vi.fn();
       const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
-      const resume = await screen.findByRole('button', { name: '继续本机对局' });
-      await act(async () => fireEvent.click(resume));
-      expect(client.leaveRoom).toHaveBeenCalledExactlyOnceWith(14);
-      expect(onPractice).not.toHaveBeenCalled();
-      client.room = { ...client.room, version: 15, members: [host!, friend!] };
-      rerender(<RoomPage client={client} onPractice={onPractice} />);
       expect(screen.queryByRole('button', { name: '继续本机对局' })).not.toBeInTheDocument();
-      client.room = { ...client.room, version: 16, members: [host!] };
+      const start = gameId === 'twenty-four' ? '单人练习' : '开始游戏';
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: start })));
+      expect(client.setRoomPractice).toHaveBeenCalledExactlyOnceWith('enter');
+      expect(onPractice).toHaveBeenCalledExactlyOnceWith(gameId);
+      expect(client.leaveRoom).not.toHaveBeenCalled();
+      expect(client.startRoom).not.toHaveBeenCalled();
+      client.room = { ...waiting, members: [...waiting.members, { ...friend!, ready: false }] };
       rerender(<RoomPage client={client} onPractice={onPractice} />);
-      const reopened = await screen.findByRole('button', { name: '继续本机对局' });
-      await act(async () => fireEvent.click(reopened));
-      expect(client.leaveRoom).toHaveBeenLastCalledWith(16);
-      expect(onPractice).toHaveBeenCalledExactlyOnceWith('connect-four');
-    } finally {
-      sessionStorage.removeItem(soloDraftKey('connect-four'));
-    }
+      expect(screen.queryByRole('button', { name: '单人练习' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: gameId === 'texas-holdem' ? '等待其他成员准备' : '准备' })).toBeInTheDocument();
+    },
+  );
+
+  it('练习进入失败保留等待房，确认中防止重复操作', async () => {
+    const client = playableClient('gomoku');
+    client.room = { ...client.room!, status: 'waiting', version: 8, members: client.room!.members.slice(0, 1),
+      boardBotSeats: [{ seat: 1, level: 'easy' }] };
+    client.game = null;
+    let acknowledge!: (ack: CommandAck) => void;
+    const outcome = new Promise<CommandAck>((resolve) => { acknowledge = resolve; });
+    const error = { event: 'room:practice', commandId: null, code: 'VERSION_CONFLICT', message: '等待房已更新', retryable: true } as const;
+    client.setRoomPractice = vi.fn().mockReturnValue(outcome);
+    const onPractice = vi.fn();
+    const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
+    const start = screen.getByRole('button', { name: '开始游戏' });
+    fireEvent.click(start);
+    fireEvent.click(start);
+    expect(start).toBeDisabled();
+    expect(client.setRoomPractice).toHaveBeenCalledExactlyOnceWith('enter');
+    await act(async () => acknowledge({ ok: false, error }));
+    client.error = error;
+    rerender(<RoomPage client={client} onPractice={onPractice} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('等待房已更新');
+    expect(start).toBeEnabled();
+    expect(onPractice).not.toHaveBeenCalled();
+    expect(client.leaveRoom).not.toHaveBeenCalled();
   });
 
-  it('五子棋独自和电脑开局先核对等待房版本，失败保留房间，成功进入本机练习', async () => {
-    const client = playableClient('gomoku');
-    const [host, friend] = client.room!.members;
-    const waiting = { ...client.room!, status: 'waiting' as const, version: 8, members: [{ ...host!, ready: false }] };
-    client.room = { ...waiting, boardBotSeats: [{ seat: 1, level: 'easy' }] };
+  it('等待房练习标记占用原状态槽，锁定开局准备与配置并允许本人解除', async () => {
+    const client = playableClient('texas-holdem');
+    const [host, guest] = client.room!.members;
+    client.room = { ...client.room!, status: 'waiting', practiceSeat: 0, botSeats: [{ seat: 3, level: 'hard' }] };
     client.game = null;
-    const failure = { event: 'room:leave', commandId: null, code: 'WAITING_ROOM_CHANGED', message: '等待房已更新', retryable: true } as const;
-    let respond!: (ack: CommandAck) => void;
-    client.leaveRoom = vi.fn().mockImplementationOnce(() => new Promise<CommandAck>(resolve => { respond = resolve; })).mockResolvedValueOnce({ ok: true });
-    const onPractice = vi.fn();
-    try {
-      expect(writeSoloDraft({ progress: { gameId: 'gomoku', starter: 'human', difficulty: 'easy', state: createGomokuState(0), history: [], gomokuMoves: [] }, baseToken: null })).toBe(true);
-      const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
-      const start = screen.getByRole('button', { name: '开始游戏' });
-      fireEvent.click(start);
-      fireEvent.click(start);
-      expect(start).toBeDisabled();
-      expect(client.leaveRoom).toHaveBeenCalledExactlyOnceWith(8);
-      expect(onPractice).not.toHaveBeenCalled();
-      expect(screen.queryByRole('form', { name: '开局设置' })).not.toBeInTheDocument();
-      await act(async () => respond({ ok: false, error: failure }));
-      client.error = failure;
-      rerender(<RoomPage client={client} onPractice={onPractice} />);
-      expect(screen.getByRole('alert')).toHaveTextContent('等待房已更新');
-      expect(start).toBeEnabled();
-      expect(onPractice).not.toHaveBeenCalled();
-
-      client.room = { ...waiting, version: 9, members: [...waiting.members, { ...friend!, ready: false }] };
-      rerender(<RoomPage client={client} onPractice={onPractice} />);
-      expect(screen.getByRole('button', { name: '准备' })).toBeEnabled();
-      expect(screen.queryByRole('button', { name: '开始游戏' })).not.toBeInTheDocument();
-
-      client.room = { ...waiting, version: 10 };
-      rerender(<RoomPage client={client} onPractice={onPractice} />);
-      expect(await screen.findByRole('button', { name: '继续本机对局' })).toBeVisible();
-      client.room = { ...client.room, version: 11, boardBotSeats: [{ seat: 1, level: 'easy' }] };
-      rerender(<RoomPage client={client} onPractice={onPractice} />);
-      expect(screen.queryByRole('button', { name: '继续本机对局' })).not.toBeInTheDocument();
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始游戏' })));
-      expect(client.leaveRoom).toHaveBeenLastCalledWith(11);
-      expect(onPractice).toHaveBeenCalledExactlyOnceWith('gomoku');
-      expect(client.startRoom).not.toHaveBeenCalled();
-      expect(client.setReady).not.toHaveBeenCalled();
-    } finally {
-      sessionStorage.removeItem(soloDraftKey('gomoku'));
-    }
+    client.setRoomPractice = vi.fn().mockResolvedValue({ ok: true });
+    const { rerender } = render(<RoomPage client={client} />);
+    expect(screen.getByText('本机对局中')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: '座位 4 难度' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '允许牌桌建议' })).toBeDisabled();
+    const owner = client.room;
+    client.room = { ...owner, mySeat: 1 };
+    rerender(<RoomPage client={client} />);
+    expect(screen.getByRole('button', { name: '等待对方返回' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '准备' })).not.toBeInTheDocument();
+    client.room = owner;
+    rerender(<RoomPage client={client} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '返回等待房' })));
+    expect(client.setRoomPractice).toHaveBeenCalledExactlyOnceWith('exit');
+    expect(client.leaveRoom).not.toHaveBeenCalled();
+    client.room = { ...owner, practiceSeat: null };
+    rerender(<RoomPage client={client} />);
+    expect(screen.getByText(host!.nickname, { selector: '.waiting-name' })).toBeVisible();
+    expect(screen.getByText(guest!.nickname, { selector: '.waiting-name' })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: '座位 4 难度' })).toBeEnabled();
   });
 
   it('24 点独处时可进入单人练习，有好友入席时恢复双人准备', async () => {
@@ -1271,12 +1315,12 @@ describe('RoomPage result copy', () => {
     const [host, friend] = client.room!.members.map((member) => ({ ...member, ready: false }));
     client.room = { ...client.room!, status: 'waiting', version: 4, members: [host!] };
     client.game = null;
-    client.leaveRoom = vi.fn().mockResolvedValue({ ok: true });
+    client.setRoomPractice = vi.fn().mockResolvedValue({ ok: true });
     const onPractice = vi.fn();
     const { rerender } = render(<RoomPage client={client} onPractice={onPractice} />);
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '单人练习' })));
-    expect(client.leaveRoom).toHaveBeenCalledExactlyOnceWith(4);
+    expect(client.setRoomPractice).toHaveBeenCalledExactlyOnceWith('enter');
     expect(onPractice).toHaveBeenCalledExactlyOnceWith('twenty-four');
     client.room = { ...client.room, version: 5, members: [host!, friend!] };
     rerender(<RoomPage client={client} onPractice={onPractice} />);
@@ -1403,7 +1447,7 @@ describe('RoomPage result copy', () => {
     } as GameHallClient;
 
     render(<RoomPage client={client} />);
-    const brand = screen.getByRole('button', { name: '返回主界面并离开房间' });
+    const brand = screen.getByRole('button', { name: 'GameHall，离开房间' });
     fireEvent.click(brand);
     expect(screen.getByRole('alertdialog')).toHaveTextContent('确认离开房间');
     const close = screen.getByRole('button', { name: '关闭确认窗口' });
@@ -1416,7 +1460,7 @@ describe('RoomPage result copy', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(brand).toHaveFocus();
 
-    fireEvent.click(screen.getByRole('button', { name: '离开房间' }));
+    fireEvent.click(within(openOptions().dialog).getByRole('button', { name: '离开房间' }));
     fireEvent.click(screen.getByRole('button', { name: '确认离开' }));
     await waitFor(() => expect(leaveRoom).toHaveBeenCalledTimes(1));
   });
@@ -1424,12 +1468,12 @@ describe('RoomPage result copy', () => {
   it('确认提交等待期间 Tab 留在禁用按钮的对话框内，Escape 不提前关闭', async () => {
     let resolveLeave!: (value: { ok: true }) => void;
     const leaveRoom = vi.fn(() => new Promise<{ ok: true }>((resolve) => { resolveLeave = resolve; }));
-    const client = finishedClient('gomoku');
-    client.leaveRoom = leaveRoom;
+    const client = playableClient('gomoku');
+    client.returnToWaiting = leaveRoom;
     const rendered = render(<RoomPage client={client} />);
-    const trigger = screen.getByRole('button', { name: '离开房间' });
+    const trigger = screen.getByRole('button', { name: '返回等待房' });
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('button', { name: '确认离开' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认返回等待房' }));
     const dialog = screen.getByRole('alertdialog');
     expect(leaveRoom).toHaveBeenCalledTimes(1);
     expect(dialog.querySelectorAll('button:not(:disabled)')).toHaveLength(0);

@@ -54,10 +54,6 @@
 .poker-room-code b { color: var(--ink); font-family: var(--font-mono); letter-spacing: .05em; }
 .poker-room-utilities > .ui-button { position: relative; width: 44px; min-width: 36px; padding: 0; }
 .poker-chat-switch i { position: absolute; top: 9px; right: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--poker-accent); }
-.poker-room .gomoku-options-trigger::before { display: none; }
-.poker-room .gomoku-option-actions { display: flex; flex-wrap: wrap; margin-top: 12px; gap: 6px; }
-.poker-room .gomoku-option-actions > button { width: auto; padding-inline: 6px; }
-.poker-room .gomoku-mobile-options .invite-code { justify-content: space-between; }
 
 .poker-room > .room-layout {
   position: relative;

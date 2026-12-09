@@ -41,7 +41,7 @@ describe('Reversi practice auto-pass', () => {
   it('玩家无合法步时组件继续请求电脑第二手并显示最终结算', async () => {
     vi.stubGlobal('Worker', FakeWorker);
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
-    render(<SoloPracticePage gameId="reversi" recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '电脑先手' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));

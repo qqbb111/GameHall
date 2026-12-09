@@ -367,8 +367,6 @@ body:has(.gomoku-room) { min-height: 0; }
     color: var(--ink); font-size: .875rem; font-weight: 650; -webkit-tap-highlight-color: transparent;
   }
   .gomoku-chat-switch:active { color: var(--turn-ink); }
-  .gomoku-options-trigger { width: 44px; position: relative; }
-  .gomoku-options-trigger::before { content: ''; position: absolute; left: 0; width: 1px; height: 16px; background: var(--line); }
   .gomoku-room .room-layout { grid-template-columns: minmax(0, 1fr); }
   .gomoku-room :is(.room-main, .room-sidebar) { grid-column: 1 / -1; }
   .gomoku-room .room-main { padding: 0; }
@@ -420,12 +418,6 @@ body:has(.gomoku-room) { min-height: 0; }
   .gomoku-room .gomoku-tabs button { height: 46px; font: 550 16px/1.35 'Noto Sans SC', sans-serif; }
   .gomoku-room .gomoku-ledger { grid-template-columns: minmax(0,1fr); }
   .gomoku-room .gomoku-ledger button { height: 44px; }
-  .gomoku-mobile-options { position: fixed; inset: auto 0 0; width: min(100%, 480px); max-width: 100%; margin: 0 auto; padding: 0; border-radius: 14px 14px 0 0; }
-  .gomoku-mobile-options::backdrop { background: #0c1a1673; }
-  .gomoku-mobile-options > div { padding: 20px 20px max(16px, env(safe-area-inset-bottom)); }
-  .gomoku-room .gomoku-mobile-options .invite-code { justify-content: space-between; padding: 0; border: 0; }
-  .gomoku-option-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
-  .gomoku-option-actions > .ui-button { gap: 4px; width: 100%; padding-inline: 0; font-size: 14px; white-space: nowrap; }
   .gomoku-room .ui-backdrop:has(.gomoku-resign-sheet) { place-items: end center; padding: 0; background: #0c1a1673; }
   .gomoku-resign-sheet { width: min(100%, 480px); padding: 24px 20px max(18px, env(safe-area-inset-bottom)); border: 0; border-radius: 14px 14px 0 0; }
   .gomoku-resign-sheet .ui-dialog-actions svg { display: none; }
@@ -524,7 +516,6 @@ body:has(.gomoku-room) { min-height: 0; }
 @media (max-width: 300px) {
   .room-shell.gomoku-room .gomoku-mobile-brand .brand-mark { display: none; }
   .room-shell.gomoku-room .gomoku-mobile-brand h1 { font-size: 18px; white-space: nowrap; }
-  .room-shell.gomoku-room .gomoku-option-actions > button { flex-direction: column; gap: 2px; padding: 4px 0; }
 }
 @media (max-width: 230px) {
   .gomoku-mobile-tools .gomoku-chat-switch { min-width: 40px; padding: 0; }

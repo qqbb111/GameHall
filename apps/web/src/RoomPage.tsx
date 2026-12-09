@@ -8,19 +8,17 @@ import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './gam
 import { GomokuActions, GomokuLedger, GomokuReactions, GomokuPlayer } from './GomokuRoomRail';
 import { GomokuOddsBar } from './GomokuOddsBar';
 import { useRoomGomokuRates } from './useRoomGomokuRates';
-import { GomokuMobileOptions } from './GomokuMobileOptions';
+import { RoomHeader } from './RoomHeader';
+import { RoomOptions } from './RoomOptions';
 import { resultMessage } from './room-result';
 import { SplendorGame } from './SplendorGame';
 import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 import { gameNames } from './games';
-import { GameGuide } from './GameGuide';
 import type { OnlineGameAvailability } from './online-game-heading';
-import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
 import { WaitingRoomCard } from './WaitingRoomCard';
-import { WaitingRoomPracticeAction } from './WaitingRoomPracticeAction';
 import { BoardRoomOpening } from './BoardRoomOpening';
 import { difficultyNames } from './practice-difficulty';
 import type { PracticeGameId } from './solo-navigation';
@@ -117,7 +115,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const mounted = useRef(true);
   const [starting, setStarting] = useState(false);
   const pendingRef = useRef(false);
-  const [confirmAction, setConfirmAction] = useState<'leave' | 'resign' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'leave' | 'resign' | 'return' | 'poker-vote' | null>(null);
   const confirmTriggerRef = useRef<HTMLElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmDialogRef = useRef<HTMLElement | null>(null);
@@ -144,6 +142,18 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const [chatRoomId, setChatRoomId] = useState<string | null>(null);
   const [closedChatRoomId, setClosedChatRoomId] = useState<string | null>(null);
   const waiting = room?.status === 'waiting';
+  const practiceLocked = room?.practiceSeat != null;
+  const wasWaiting = useRef(waiting);
+  const wasPracticing = useRef(practiceLocked);
+  useLayoutEffect(() => {
+    if (waiting && (!wasWaiting.current || (wasPracticing.current && !practiceLocked))) {
+      setConfirmAction(null);
+      setChatRoomId(null);
+      roomHeadingRef.current?.focus({ preventScroll: true });
+    }
+    wasWaiting.current = waiting;
+    wasPracticing.current = practiceLocked;
+  }, [practiceLocked, waiting]);
   const gomokuMatch = room?.gameId === 'gomoku' && room.status !== 'waiting' && game?.gameId === 'gomoku';
   const pokerMatch = room?.gameId === 'texas-holdem' && !waiting && game?.gameId === 'texas-holdem';
   const [waitingPokerRoom, setWaitingPokerRoom] = useState<string>();
@@ -331,7 +341,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     pendingRef.current = pending;
   }, [pending]);
 
-  const restoreConfirmationFocus = useEffectEvent(() => {
+  const restoreConfirmationFocus = useEffectEvent((action: NonNullable<typeof confirmAction>) => {
+    if (waiting && (action === 'return' || action === 'poker-vote')) return;
     const trigger = confirmTriggerRef.current;
     const focusTarget = trigger?.isConnected ? trigger : resultActionRef.current ?? resultStatusRef.current;
     focusTarget?.focus({ preventScroll: true });
@@ -356,7 +367,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
-      restoreConfirmationFocus();
+      restoreConfirmationFocus(confirmAction);
     };
   }, [confirmAction]);
 
@@ -372,7 +383,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const me = room?.members.find((member) => member.seat === room.mySeat);
   const opponent = room?.members.find((member) => member.seat !== room.mySeat);
   const boardBot = room?.boardBotSeats?.find((bot) => bot.seat !== room.mySeat);
-  const boardOpening = room && waiting && room.roomId === boardOpeningRoomId && room.mySeat === room.hostSeat
+  const boardOpening = room && waiting && !practiceLocked && room.roomId === boardOpeningRoomId && room.mySeat === room.hostSeat
     && room.members.length === 1 && boardBot && supportsBoardBots(room.gameId) ? room.gameId : null;
   if (boardOpeningRoomId && !boardOpening) setBoardOpeningRoomId(null);
   useLayoutEffect(() => {
@@ -420,6 +431,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const statusText = useMemo(() => {
     if (!room) return '';
     if (room.status === 'waiting') {
+      if (room.practiceSeat != null) return '等待开局';
       if (computerOnly) return '等待开局';
       if (seatCount < 2) return (room.gameId === 'texas-holdem' || supportsBoardBots(room.gameId)) && room.mySeat === room.hostSeat ? '等待开局' : '等待好友加入';
       if (room.members.some(member => !member.online)) return '等待好友重新连接';
@@ -440,15 +452,13 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const showPokerRestart = pokerRestart && (!presentedPokerView || Boolean(pokerRestart.proposal) || room.members.every(({ seat }) =>
     presentedPokerView.players.some((player) => player.seat === seat && player.eliminated)
     && !(presentedPokerView.lastHandResult?.reason === 'showdown' && presentedPokerView.lastHandResult.hands.some((hand) => hand.seat === seat))));
-  const waitingPractice = waiting && room.members.length === 1 && onPractice
-    && (supportsBoardBots(room.gameId) || room.gameId === 'twenty-four' || room.gameId === 'texas-holdem') ? room.gameId : null;
-  const startsLocalGomoku = waitingPractice === 'gomoku' && isHost && Boolean(boardBot);
+  const waitingPractice = waiting && !practiceLocked && room.members.length === 1 && onPractice && isHost && (
+    room.gameId === 'twenty-four' || (supportsBoardBots(room.gameId) && boardBot) || (room.gameId === 'texas-holdem' && room.botSeats?.length)
+  ) ? room.gameId : null;
   const enterWaitingPractice = (gameId: PracticeGameId) => void run(async () => {
-    const outcome = await client.leaveRoom(room.version);
+    const outcome = await client.setRoomPractice('enter');
     if (outcome.ok) onPractice?.(gameId);
-  });
-  const localPracticeAction = waitingPractice && !startsLocalGomoku && <WaitingRoomPracticeAction key={room.roomId} gameId={waitingPractice}
-    disabled={pending || client.connection !== 'online'} onPractice={() => enterWaitingPractice(waitingPractice)} />;
+  }, true);
   const hostStartLabel = starting ? '正在开局…' : client.connection !== 'online' ? '等待连接恢复' : seatCount < 2 ? (room.gameId === 'texas-holdem' ? '开始游戏' : '等待好友加入')
     : room.members.some((member) => !member.online) ? '等待成员上线'
       : room.members.some((member) => member.seat !== room.hostSeat && !member.ready) ? '等待其他成员准备' : '开始游戏';
@@ -497,26 +507,29 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
       setCopiedTarget(target);
       if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
       copiedTimer.current = window.setTimeout(() => setCopiedTarget(null), 1_800);
-    } catch {
-      if (waiting) setManualCopyValue(value);
-      else window.prompt(target === 'link' ? '复制下面的邀请链接' : '复制下面的房间码', value);
-    }
+    } catch { setManualCopyValue(value); }
   }
 
-  function openConfirmation(action: 'leave' | 'resign', trigger: HTMLElement) {
+  function openConfirmation(action: NonNullable<typeof confirmAction>, trigger: HTMLElement) {
     confirmTriggerRef.current = trigger;
     setConfirmAction(action);
   }
 
+  function requestReturn(trigger: HTMLElement) {
+    if (pendingRef.current || client.connection !== 'online') return;
+    if (pokerRestart) openConfirmation('poker-vote', trigger);
+    else if (currentRoom.status === 'finished') void run(client.returnToWaiting);
+    else openConfirmation('return', trigger);
+  }
+
   async function confirmOperation() {
-    if (!confirmAction || pending) return;
+    if (!confirmAction || confirmAction === 'poker-vote' || pendingRef.current || client.connection !== 'online') return;
     const action = confirmAction;
     pendingRef.current = true;
     setPending(true);
     try {
-      const result = action === 'leave'
-        ? await client.leaveRoom()
-        : await client.submitGameAction({ type: 'resign' });
+      const result = action === 'leave' ? await client.leaveRoom() : action === 'return'
+        ? await client.returnToWaiting() : await client.submitGameAction({ type: 'resign' });
       if (result.ok) setConfirmAction(null);
     } finally {
       pendingRef.current = false;
@@ -554,20 +567,6 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
       </button>}
     </div>
   );
-  const invite = (
-    <div className="invite-code" aria-label={`房间邀请码 ${room.code}`}>
-      <small>房间邀请码</small><strong>{room.code}</strong>
-      <div className="invite-actions" aria-live="polite">
-        <button className="ui-button is-quiet copy-button" type="button" onClick={() => void copyInvite('link')} title="复制邀请链接" aria-label="复制邀请链接">
-          {copiedTarget === 'link' ? <Check size={17} /> : <Link2 size={17} />}
-        </button>
-        <button className="ui-button is-quiet copy-button" type="button" onClick={() => void copyInvite('code')} title="复制六位房间码" aria-label="复制六位房间码">
-          {copiedTarget === 'code' ? <Check size={15} /> : <Clipboard size={15} />}
-        </button>
-        <span className="sr-only">{copiedTarget === 'code' ? '房间码已复制' : copiedTarget === 'link' ? '链接已复制' : ''}</span>
-      </div>
-    </div>
-  );
   const waitingInvite = (
     <div className="waiting-invite">
       <div className="waiting-code"><span>邀请码</span><strong>{room.code}</strong></div>
@@ -603,25 +602,25 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     <span>{voteDetail}</span>
   </> : undefined;
   let voteControls;
-  if (showPokerRestart && proposal) {
+  if (pokerRestart && proposal) {
     voteControls = isHost ? <button className="ui-button" type="button" disabled={voteDisabled} onClick={() => voteToRestart('cancel')}>取消重开</button>
       : proposal.approvals.includes(room.mySeat) ? <button className="ui-button" type="button" disabled>已同意</button>
         : <>
           <button className="ui-button" type="button" disabled={voteDisabled} onClick={() => voteToRestart('reject')}>拒绝</button>
           <button className="ui-button is-primary" type="button" disabled={voteDisabled} onClick={() => voteToRestart('approve')}>同意重开</button>
         </>;
-  } else if (showPokerRestart) {
+  } else if (pokerRestart) {
     voteControls = isHost ? <button className="ui-button is-primary" type="button" disabled={voteDisabled} onClick={() => voteToRestart('propose')}>
-      {room.members.length === 1 ? '返回等待区' : '提议重开'}
+      {room.members.length === 1 ? '返回等待房' : '提议重开'}
     </button> : <button className="ui-button" type="button" disabled>等待房主提议</button>;
   }
   let resultAction = null;
   if (result && multiplayer) {
-    resultAction = pokerRestart ? null : isHost ? (
-      <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" aria-label="保留邀请码，返回等待区" disabled={pending || client.connection !== 'online'} onClick={() => void run(client.reopenRoom)}>
-        <RotateCcw size={18} aria-hidden="true" /><span>返回等待区</span>
+    resultAction = pokerRestart ? null : (
+      <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" aria-label="保留邀请码，返回等待房" disabled={pending || client.connection !== 'online'} onClick={(event) => requestReturn(event.currentTarget)}>
+        <RotateCcw size={18} aria-hidden="true" /><span>返回等待房</span>
       </button>
-    ) : <span className="room-result-wait" title="等待房主返回等待区">等待房主</span>;
+    );
   } else if (result) {
     resultAction = boardBot ? (
       <button ref={resultActionRef} className="ui-button is-primary room-top-action" type="button" title="交换阵营后开始新一局"
@@ -645,9 +644,6 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
       <Flag size={18} /><span>认输</span>
     </button>
   );
-  const leave = <button className="ui-button is-quiet room-top-action room-leave" type="button" onClick={(event) => openConfirmation('leave', event.currentTarget)} disabled={pending || client.connection !== 'online'} aria-label="离开房间" title="离开房间">
-    <DoorOpen size={18} aria-hidden="true" /><span>离开房间</span>
-  </button>;
   const connectionBadge = <div className={`connection-badge is-${client.connection}`} aria-live="polite">
     {client.connection === 'online' ? <Wifi size={15} /> : <WifiOff size={15} />}<span>{connectionLabel(client.connection)}</span>
   </div>;
@@ -697,15 +693,14 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     <div className={`room-shell friend-room room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${tableClass}`}
       data-mobile={mobileMatch || pokerCompact || undefined} data-compact={compactChat || undefined}
       data-desktop-chat-closed={!compactChat && !desktopChatOpen || undefined}>
-      <header className="room-topbar friend-room-topbar">
-        <div className="room-topbar-left">
-          <button className="brand room-brand-button" type="button" aria-label="返回主界面并离开房间" onClick={(event) => openConfirmation('leave', event.currentTarget)}>
+      <RoomHeader className="room-topbar friend-room-topbar" titleClass="room-topbar-left" actionsClass="room-utilities" title={
+          <button className="brand room-brand-button" type="button" aria-label={waiting ? 'GameHall，离开房间' : 'GameHall，返回等待房'}
+            disabled={pending || client.connection !== 'online'}
+            onClick={(event) => waiting ? openConfirmation('leave', event.currentTarget) : requestReturn(event.currentTarget)}>
             <BrandMark />
             <strong>GameHall</strong>
           </button>
-          {!compactChat && invite}
-        </div>
-        <div className="room-utilities">
+      } actions={<>
           {connectionBadge}
           {client.connection === 'offline' && (waiting || chatOpen) &&
             <button type="button" className="ui-button is-quiet room-reconnect" aria-label="重新连接" title="重新连接" onClick={reconnectRoom}>
@@ -719,15 +714,11 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             {compactChat && <span>{chatOpen ? '返回' : '消息'}</span>}
             {!messagesVisible && chatUnread && <i className="room-message-unread" aria-hidden="true" />}
           </button>
-          {compactChat ?
-            <GomokuMobileOptions invite={invite} gameId={room.gameId} canLeave={!pending && client.connection === 'online'} onLeave={trigger => openConfirmation('leave', trigger)} />
-          : <>
-            <GameGuide key={room.roomId} gameId={room.gameId} />
-            <ThemeToggle />
-            {leave}
-          </>}
-        </div>
-      </header>
+          <RoomOptions gameId={room.gameId} inviteCode={waiting ? undefined : room.code} canLeave={!pending && client.connection === 'online'}
+            onLeave={waiting ? (trigger) => openConfirmation('leave', trigger) : undefined} />
+          {!waiting && <button className="ui-button is-quiet room-return-trigger" type="button" aria-label="返回等待房" title="返回等待房"
+            disabled={pending || client.connection !== 'online'} onClick={(event) => requestReturn(event.currentTarget)}><ArrowLeft size={18} aria-hidden="true" /></button>}
+      </>} />
       <RoomMessagePreview notices={notices} />
 
       <main className="room-layout" data-chat-open={chatOpen || undefined}>
@@ -759,31 +750,36 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             onBack={() => setBoardOpeningRoomId(null)} onStart={(setup) => void run(() => client.startRoom(setup), true)} />
             : waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
             pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
-              disabled: pending || client.connection !== 'online',
+              disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),
               setAdvice: (enabled) => void run(() => client.pokerCommand('poker:advice:set', { enabled })),
             } : undefined}
             boardControls={supportsBoardBots(room.gameId) && isHost ? {
-              disabled: pending || client.connection !== 'online',
+              disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, occupied) => void run(() => client.setBoardBot(seat, occupied ? 'easy' : null)),
             } : undefined}
-            invite={waitingInvite} action={waitingPractice === 'twenty-four' ? localPracticeAction : <>
-              {multiplayer && isHost
+            invite={waitingInvite} action={practiceLocked ?
+              room.practiceSeat === room.mySeat ? <button className="ui-button ready-button" type="button" disabled={pending || client.connection !== 'online'}
+                onClick={() => void run(() => client.setRoomPractice('exit'))}>返回等待房</button>
+                : <button className="ui-button ready-button" type="button" disabled>等待对方返回</button>
+              : waitingPractice ? <button className="ui-button ready-button" type="button" disabled={pending || client.connection !== 'online'}
+                onClick={() => enterWaitingPractice(waitingPractice)}>
+                {pending ? <LoaderCircle className="spin" size={18} /> : <Check size={18} aria-hidden="true" />}
+                {waitingPractice === 'twenty-four' ? '单人练习' : '开始游戏'}
+              </button>
+              : multiplayer && isHost
               ? <button className="ui-button ready-button" type="button" disabled={pending || seatCount < 2 || hostStartLabel !== '开始游戏'} onClick={() => void run(client.startRoom, true)}>
                 {pending ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}{hostStartLabel}
               </button>
               : <button className="ui-button ready-button" type="button" ref={boardBot ? boardStartButton : undefined} aria-pressed={boardBot ? undefined : Boolean(me?.ready)}
                   disabled={pending || seatCount < 2 || (!multiplayer && !boardBot && !opponent?.online) || client.connection !== 'online'}
                   onClick={() => {
-                    if (startsLocalGomoku) enterWaitingPractice('gomoku');
-                    else if (boardBot) setBoardOpeningRoomId(room.roomId);
+                    if (boardBot) setBoardOpeningRoomId(room.roomId);
                     else void run(() => client.setReady(!me?.ready));
                   }}>
                 {pending ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />}
                 {boardBot ? '开始游戏' : <RoomActionLabel active={Boolean(me?.ready)} idleText="准备" activeText="取消准备" />}
-              </button>}
-              {localPracticeAction}
-            </>} />}
+              </button>} />}
 
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
@@ -837,12 +833,11 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
                 sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
                 title={<h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1>}
                 handTools={pokerAdvice}
-                spectatorSummary={voteSummary} spectatorControls={voteControls}
+                spectatorSummary={voteSummary} spectatorControls={showPokerRestart && confirmAction !== 'poker-vote' ? voteControls : undefined}
                 resultStatus={result && !pokerRestart ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>
                   <span className="poker-final-result" title={result} aria-hidden="true">{result}</span>
-                  {!isHost && resultAction}
-                </> : undefined} resultControls={isHost ? resultAction : undefined} />}
+                </> : undefined} resultControls={resultAction} />}
             </div>
           )}
         </section>
@@ -905,18 +900,25 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
               <button className="ui-button is-quiet ui-dialog-close" type="button" onClick={() => setConfirmAction(null)} disabled={pending} aria-label="关闭确认窗口"><X size={18} /></button>
               <div className="confirm-icon">{confirmAction === 'leave' ? <DoorOpen size={27} /> : <TriangleAlert size={27} />}</div>
             </>}
-            <h2 id="confirm-title">{confirmAction === 'leave' ? '确认离开房间？' : mobileResign ? '认输并结束本局？' : '确认认输？'}</h2>
+            <h2 id="confirm-title">{confirmAction === 'poker-vote' ? '重开表决' : confirmAction === 'return' ? '结束本局并返回等待房？'
+              : confirmAction === 'leave' ? '确认离开房间？' : mobileResign ? '认输并结束本局？' : '确认认输？'}</h2>
             <p id="confirm-description">
-              {mobileResign ? '确认后，本局将判对方获胜。' : multiplayer ? confirmAction === 'leave' ? '离开后返回主界面。进行中的对局会中止，不计胜负；房主离开会将房主身份交给最早入房的在线成员。' : '本局会立即中止，不计胜负。你仍可留在房间查看分数，由房主返回等待区再开。' : confirmAction === 'leave'
-                ? (room.status === 'active' || room.status === 'paused' ? '对局尚未结束，现在离开将由服务器判负并返回主界面。' : '离开后将返回主界面；房主离开等待中的房间会关闭房间。')
-                : '本局会立即结束并判对手获胜，你仍会留在房间查看结算并可申请复赛。'}
+              {confirmAction === 'poker-vote' ? proposal
+                ? `${proposal.approvals.length} / ${room.members.length} 位真人已同意。${voteDetail}。`
+                : isHost ? '发起后，所有真人同意即可回到原等待房。' : '等房主提议后，你可以同意或拒绝重开。'
+                : confirmAction === 'return'
+                  ? multiplayer ? '本局将中止，不计胜负。所有成员回到原等待房。' : '本局将判你负。所有成员回到原等待房。'
+                  : confirmAction === 'leave'
+                    ? multiplayer ? '你将返回大厅。房主离开后，房主身份交给其他在线成员。' : '你将返回大厅。房主离开等待房会关闭房间。'
+                    : mobileResign ? '确认后，本局将判对方获胜。' : multiplayer ? '本局会立即中止，不计胜负。你仍可在房间查看结算。'
+                      : '本局会立即结束并判对手获胜。你仍会留在房间查看结算，并可申请复赛。'}
             </p>
             <div className="ui-dialog-actions">
-              <button className="ui-button" ref={cancelButtonRef} type="button" onClick={() => setConfirmAction(null)} disabled={pending}>{mobileResign ? '继续对局' : '再想想'}</button>
-              <button className="ui-button is-danger" type="button" onClick={() => void confirmOperation()} disabled={pending}>
+              <button className="ui-button" ref={cancelButtonRef} type="button" onClick={() => setConfirmAction(null)} disabled={pending}>{mobileResign ? '继续对局' : confirmAction === 'poker-vote' ? '关闭' : '再想想'}</button>
+              {confirmAction === 'poker-vote' ? voteControls : <button className="ui-button is-danger" type="button" onClick={() => void confirmOperation()} disabled={pending || client.connection !== 'online'}>
                 {pending ? <LoaderCircle className="spin" size={17} /> : confirmAction === 'leave' ? <LogOut size={17} /> : <Flag size={17} />}
-                {confirmAction === 'leave' ? '确认离开' : '确认认输'}
-              </button>
+                {confirmAction === 'leave' ? '确认离开' : confirmAction === 'return' ? '确认返回等待房' : '确认认输'}
+              </button>}
             </div>
           </section>
         </div>

@@ -6,13 +6,12 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
   padding-inline: clamp(18px, 3vw, 58px) var(--rail-pad, 16px);
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.practice-table-brand, .practice-table-header nav, .practice-table-header button { display: flex; align-items: center; }
+.practice-table-brand, .practice-table-actions, .practice-table-actions > button { display: flex; align-items: center; }
 .practice-table-brand { gap: 12px; white-space: nowrap; }
 .practice-table-brand h1 { margin: 0; font: 650 clamp(21px, 2vw, 28px)/1.1 var(--font-heading); letter-spacing: .055em; }
 .practice-kind { padding-inline-start: 12px; border-inline-start: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-.practice-table-header button { justify-content: center; min-width: 44px; min-height: 44px; gap: 6px; white-space: nowrap; }
-.practice-table-header svg { width: 17px; height: 17px; }
-.practice-table-exit { margin-inline-start: 8px; }
+.practice-table-actions > button { justify-content: center; min-width: 44px; min-height: 44px; gap: 6px; white-space: nowrap; }
+.practice-table-actions > button > svg { width: 17px; height: 17px; }
 .solo-gomoku .gomoku-surface { flex: 1; }
 .practice-table-layout > .room-main { isolation: isolate; }
 .practice-board-mode { color: var(--table-muted); font: 600 20px/1.25 var(--font-heading); }
@@ -150,13 +149,10 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
   .practice-table-header { padding-inline: max(12px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right)); }
   .practice-table-brand { gap: 7px; }
   .practice-table-brand .brand-mark { width: 23px; height: 23px; }
-  .practice-kind { padding-inline-start: 7px; font-size: 12px; }
-  .practice-table-header .ui-button { margin: 0; padding-inline: 6px; }
-  .practice-table-exit span { display: none; }
+  .practice-kind { display: none; }
+  .practice-table-actions > .ui-button { margin: 0; padding-inline: 6px; }
   .practice-table-layout > .room-main[aria-hidden='true'] { visibility: hidden; }
   .practice-table-rail { position: absolute; inset: 0; grid-column: 1 / -1; z-index: 1; border: 0; padding: 24px max(20px, calc((100% - 480px)/2)) max(16px,env(safe-area-inset-bottom)); }
-  .practice-settings-tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding-top: 12px; margin-top: 20px; border-top: 1px solid var(--line); }
-  .practice-settings-tools .ui-button { width: 100%; min-height: 44px; }
   .solo-gomoku .gomoku-mobile-band { position: relative; }
   .solo-gomoku .practice-seat { padding: 0; }
   .practice-move-note { color: var(--table-muted); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
@@ -184,7 +180,6 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
   .practice-color-pair { padding-block: 0; }
   .practice-color-pair label { padding-block: 0; }
   .practice-preferences p, .practice-save-status { margin-block: 2px; }
-  .practice-settings-tools { padding-top: 2px; margin-top: 4px; }
   .practice-seats { padding-block: 4px; }
   .practice-seats .practice-seat { gap: 2px; }
   .practice-seats .practice-bowl { width: 42px; }
@@ -192,7 +187,6 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
   .practice-hint-space { min-height: 0; }
 }
 @media (max-width: 700px) and (max-height: 340px) {
-  .practice-table-header:has([aria-controls='practice-table-options'][aria-expanded='true']) .practice-kind { display: none; }
   .practice-table-rail { padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
   .practice-opening-heading, .practice-settings-footer { margin-block: 0; }
   .practice-save-status { margin-block: 0; line-height: 1.4; }
@@ -249,8 +243,7 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
 .solo-gomoku[data-landscape] .practice-table-rail .practice-table-header { padding: 0; border: 0; background: transparent; }
 .solo-gomoku[data-landscape] .practice-table-rail .practice-table-brand :is(.brand-mark, .practice-kind) { display: none; }
 .solo-gomoku[data-landscape] .practice-table-rail .practice-table-brand h1 { font-size: 21px; }
-.solo-gomoku[data-landscape] .practice-table-rail .practice-table-header .ui-button { min-height: 44px; padding-inline: 6px; margin: 0; font-size: 14px; }
-.solo-gomoku[data-landscape] .practice-table-rail .practice-table-exit span { display: inline; }
+.solo-gomoku[data-landscape] .practice-table-rail .practice-table-actions > .ui-button { min-height: 44px; padding-inline: 6px; margin: 0; font-size: 14px; }
 .practice-landscape-controls {
   display: grid;
   grid-template-rows: 17px 30px 44px 44px 92px;
@@ -287,11 +280,9 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
 .practice-landscape-controls .gomoku-actions button:first-child:hover:enabled { color: #2d2517; background: #f1d592; }
 .practice-landscape-controls .gomoku-actions button:focus-visible { outline-offset: -3px; }
 .solo-gomoku[data-landscape] .practice-preferences:not([hidden]) { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.solo-gomoku[data-landscape] .practice-settings-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.solo-gomoku[data-landscape] .practice-settings-tools .ui-button { min-height: 44px; }
 .solo-gomoku[data-landscape] .practice-table-layout[data-opening] > .practice-table-rail { max-height: 100%; overflow-y: auto; padding-bottom: var(--practice-bottom); }
 .solo-gomoku[data-landscape] .practice-storage { left: 0; right: auto; bottom: 0; max-height: 76%; }
 @media (max-width: 510px) {
-  .solo-gomoku[data-landscape] .practice-table-rail .practice-table-header svg { display: none; }
+  .solo-gomoku[data-landscape] .practice-table-actions > [aria-controls='practice-table-options'] > svg { display: none; }
   .practice-landscape-seats .practice-seat { gap: 5px; }
 }

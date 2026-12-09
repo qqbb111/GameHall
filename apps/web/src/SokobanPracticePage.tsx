@@ -36,7 +36,7 @@ function pieceStyle(level: SokobanLevel, cell: number): CSSProperties {
   return { '--piece-x': cell % level.width, '--piece-y': Math.floor(cell / level.width) } as CSSProperties;
 }
 
-export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: boolean; onExit: () => void }) {
+export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
   const [attemptLoad] = useState(readSokobanAttempt);
   const [bestLoad] = useState(readSokobanBests);
   const [attempt, setAttempt] = useState<SokobanAttempt>(attemptLoad.attempt);
@@ -276,8 +276,7 @@ export function SokobanPracticePage({ recoveredRoom, onExit }: { recoveredRoom: 
   const boardStyle = { '--sokoban-columns': level.width } as CSSProperties;
   return <>
     <main ref={shellRef} className="practice-shell sokoban-practice">
-      <PracticeHeader gameId="sokoban" title="推箱子 · 十关挑战" onBack={onExit} backLabel={recoveredRoom ? '返回好友房' : '返回大厅'} />
-      {recoveredRoom && <p className="practice-notice" role="status">好友房已恢复，你可以随时返回原对局。</p>}
+      <PracticeHeader gameId="sokoban" title="推箱子 · 十关挑战" onBack={onExit} backLabel="返回大厅" />
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
       <div className="practice-layout">
         <nav className="practice-levels" aria-label="推箱子关卡选择">

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyTexasHoldemAction, type PokerSeat, type TexasHoldemAction, type TexasHoldemState } from '@gamehall/game-core';
 import type { PokerWorkerRequest, PokerWorkerResponse } from './poker-worker';
 import { PokerPracticePage } from './PokerPracticePage';
-import { createPokerPractice, pokerPracticeKey, practiceBotLevel, readPokerPractice, savePokerPractice } from './poker-practice';
+import { createPokerPractice, pokerPracticeKey, practiceBotLevel, readPokerPractice, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
+import { practiceBinding } from './solo-navigation';
 
 afterEach(() => {
   localStorage.clear();
@@ -44,6 +45,46 @@ function stubPokerWorker() {
 }
 
 describe('poker practice', () => {
+  it('maps sparse waiting-room seats to local bot levels and applies edited settings only to the next match', () => {
+    const config = practiceBinding({ roomId: 'room', code: 'ABC234', gameId: 'texas-holdem', status: 'waiting', version: 4,
+      hostSeat: 0, mySeat: 0, members: [], pauseReason: null, restartDeadlineMs: null, serverTimeMs: 0, pokerAdviceEnabled: false,
+      botSeats: [{ seat: 7, level: 'easy' }, { seat: 3, level: 'hard' }] }).pokerConfig!;
+    expect(config).toEqual({ count: 2, difficulty: 'mixed', advice: false, botLevels: ['hard', 'easy'] });
+    const { container } = render(<PokerPracticePage initialConfig={config} onExit={vi.fn()} />);
+    expect(container.querySelectorAll('.poker-seat')).toHaveLength(3);
+    const saved = readPokerPractice()!;
+    expect(saved.config).toEqual(config);
+    expect(practiceBotLevel(saved.config, 1)).toBe('hard');
+    expect(practiceBotLevel(saved.config, 2)).toBe('easy');
+    const settings = container.querySelector<HTMLDialogElement>('.poker-practice-settings')!;
+    settings.showModal = () => settings.setAttribute('open', '');
+    settings.close = () => settings.removeAttribute('open');
+    fireEvent.click(screen.getByRole('button', { name: '新一局设置' }));
+    expect(within(settings).queryByRole('button', { name: '玩法规则' })).not.toBeInTheDocument();
+    fireEvent.change(within(settings).getByRole('combobox', { name: '电脑玩家' }), { target: { value: '1' } });
+    fireEvent.change(within(settings).getByRole('combobox', { name: '难度' }), { target: { value: 'easy' } });
+    expect(readPokerPractice()).toEqual(saved);
+    fireEvent.click(within(settings).getByRole('button', { name: '关闭' }));
+    expect(readPokerPractice()).toEqual(saved);
+    fireEvent.click(screen.getByRole('button', { name: '新一局设置' }));
+    fireEvent.click(within(settings).getByRole('button', { name: '另开一局' }));
+    expect(container.querySelectorAll('.poker-seat')).toHaveLength(2);
+    expect(readPokerPractice()?.config).toEqual({ count: 1, difficulty: 'easy', advice: false });
+    const invalid = { ...saved, config: { ...config, botLevels: ['hard'] } };
+    expect(readPokerPractice({ getItem: () => JSON.stringify(invalid) })).toBeNull();
+  });
+
+  it('keeps an unfinished saved match authoritative and uses its bot level for the worker', async () => {
+    const worker = stubPokerWorker();
+    const config: PokerPracticeConfig = { count: 2, difficulty: 'mixed', advice: false, botLevels: ['hard', 'easy'] };
+    const saved = createPokerPractice(config, () => .2);
+    const moved = { ...saved, revision: 2, state: step(saved.state, 0, { type: 'call' }) };
+    savePokerPractice(moved);
+    render(<PokerPracticePage initialConfig={{ count: 6, difficulty: 'easy', advice: true }} onExit={vi.fn()} />);
+    expect(readPokerPractice()).toEqual(moved);
+    expect(worker.requests[0]?.level).toBe(practiceBotLevel(config, moved.state.turn!));
+  });
+
   it('keeps the practice save key, restores prior fixed blinds and backs up a tournament save before replacing it', () => {
     const enabled = createPokerPractice({ count: 1, difficulty: 'normal', advice: false }, () => .2);
     enabled.state.handNumber = 8;
@@ -69,8 +110,8 @@ describe('poker practice', () => {
     const full = createPokerPractice({ count: 7, difficulty: 'mixed', advice: false }, () => .2);
     savePokerPractice(full);
     expect(readPokerPractice()).toEqual(full);
-    expect(practiceBotLevel('mixed', 7)).toBe('easy');
-    const { container } = render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    expect(practiceBotLevel(full.config, 7)).toBe('easy');
+    const { container } = render(<PokerPracticePage onExit={vi.fn()} />);
     expect(container.querySelectorAll('.poker-seat')).toHaveLength(8);
     expect(screen.getAllByLabelText('对手手牌')).toHaveLength(7);
     expect(screen.getAllByAltText('盖牌')).toHaveLength(14);
@@ -78,12 +119,12 @@ describe('poker practice', () => {
   it('restores board, chips, private deck and options after unmounting, and rejects an invalid save', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {} }));
     const start = createPokerPractice({ count: 2, difficulty: 'mixed', advice: false }, () => .2);
-    expect([1, 2, 3].map((seat) => practiceBotLevel('mixed', seat as 1 | 2 | 3))).toEqual(['easy', 'normal', 'hard']);
+    expect([1, 2, 3].map((seat) => practiceBotLevel(start.config, seat as 1 | 2 | 3))).toEqual(['easy', 'normal', 'hard']);
     const action = applyTexasHoldemAction(start.state, 0, { type: 'call' });
     if (!action.ok) throw new Error(action.error.message);
     const saved = { ...start, state: action.state, revision: 2 };
     localStorage.setItem(pokerPracticeKey, JSON.stringify(saved));
-    const first = render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<PokerPracticePage onExit={vi.fn()} />);
     expect(screen.getByRole('heading', { name: '德州扑克' })).toBeInTheDocument();
     expect(first.container.querySelectorAll('.poker-seat')).toHaveLength(3);
     expect(screen.getByLabelText('你的手牌').querySelectorAll('.poker-card')).toHaveLength(2);
@@ -93,7 +134,7 @@ describe('poker practice', () => {
     expect(prior).toHaveLength(2);
     expect(prior.every(Boolean)).toBe(true);
     first.unmount();
-    const reloaded = render(<PokerPracticePage recoveredRoom onExit={vi.fn()} />);
+    const reloaded = render(<PokerPracticePage onExit={vi.fn()} />);
     expect(heroCards()).toEqual(prior);
     expect(readPokerPractice()).toEqual(saved);
     expect(screen.queryByText('行动建议')).toBeNull();
@@ -117,7 +158,7 @@ describe('poker practice', () => {
     const fold = applyTexasHoldemAction(start.state, 0, { type: 'fold' });
     if (!fold.ok) throw new Error(fold.error.message);
     localStorage.setItem(pokerPracticeKey, JSON.stringify({ ...start, state: fold.state, revision: 2 }));
-    render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<PokerPracticePage onExit={vi.fn()} />);
     const ready = screen.getByRole('button', { name: '准备下一手' });
     expect(ready).toHaveAccessibleDescription('下一手确认 0/2');
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
@@ -133,7 +174,7 @@ describe('poker practice', () => {
     const worker = stubPokerWorker();
     const { config, beforeFold } = eliminationFixture();
     savePokerPractice({ version: 1, revision: 3, config, state: beforeFold });
-    const { container } = render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const { container } = render(<PokerPracticePage onExit={vi.fn()} />);
     expect(worker.requests).toHaveLength(1);
     worker.reply(worker.requests[0]!.id, { type: 'fold' });
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
@@ -165,7 +206,7 @@ describe('poker practice', () => {
     const { config, settled } = eliminationFixture();
     const next = step(step(settled, 1, { type: 'readyNextHand' }), 2, { type: 'readyNextHand' });
     savePokerPractice({ version: 1, revision: 6, config, state: next });
-    render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<PokerPracticePage onExit={vi.fn()} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
     expect(worker.requests).toHaveLength(0);
     expect(readPokerPractice()?.revision).toBe(6);
@@ -188,7 +229,7 @@ describe('poker practice', () => {
     const settled = step(step(start.state, 0, { type: 'allIn' }), 1, { type: 'call' });
     expect(settled.phase).toBe('finished');
     savePokerPractice({ ...start, revision: 3, state: settled });
-    render(<PokerPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<PokerPracticePage onExit={vi.fn()} />);
     const actions = within(screen.getByRole('group', { name: '结算操作' }));
     expect(actions.getByRole('button', { name: '结算明细' })).toBeEnabled();
     expect(actions.getByRole('button', { name: '再开一局' })).toBeEnabled();

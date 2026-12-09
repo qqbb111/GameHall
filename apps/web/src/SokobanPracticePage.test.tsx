@@ -12,7 +12,7 @@ describe('推箱子单人界面', () => {
   afterEach(() => { vi.restoreAllMocks(); window.sessionStorage.clear(); window.localStorage.clear(); });
 
   it('进入即可用方向键与 WASD 移动，墙壁不计步，悔棋同时回退推箱统计', () => {
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(within(screen.getByRole('navigation', { name: '推箱子关卡选择' })).getAllByRole('button')).toHaveLength(10);
     const board = screen.getByRole('grid', { name: /推到终点棋盘/ });
     expect(fireEvent.keyDown(document.body, { key: 'w' })).toBe(false);
@@ -37,7 +37,7 @@ describe('推箱子单人界面', () => {
   });
 
   it('确认期间、文本输入、组合键及卸载后保留按键原语义', () => {
-    const view = render(<><input aria-label="测试输入" /><SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} /></>);
+    const view = render(<><input aria-label="测试输入" /><SokobanPracticePage onExit={vi.fn()} /></>);
     const board = screen.getByRole('grid');
     const input = screen.getByRole('textbox');
     expect(fireEvent.keyDown(input, { key: 'd' })).toBe(true);
@@ -54,7 +54,7 @@ describe('推箱子单人界面', () => {
   });
 
   it('快速移动、反向和悔棋保持同一视觉实体，阻挡步不动且方向标记跟随实际移动', () => {
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     const board = screen.getByRole('grid', { name: /推到终点棋盘/ });
     const player = board.querySelector<HTMLElement>('[data-piece-id="player"]')!;
     const crate = board.querySelector<HTMLElement>('[data-piece-id="box-0"]')!;
@@ -85,11 +85,11 @@ describe('推箱子单人界面', () => {
   });
 
   it('刷新和重试直接建立正确棋面，缩放期间禁用过渡，方向盘与棋格名称照常可用', async () => {
-    const first = render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<SokobanPracticePage onExit={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
     const oldPiece = screen.getByRole('grid').querySelector('[data-piece-id="player"]');
     first.unmount();
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     const board = screen.getByRole('grid', { name: /1步，1次推箱/ });
     const restored = board.querySelector<HTMLElement>('[data-piece-id="player"]')!;
     expect(restored).not.toBe(oldPiece);
@@ -107,8 +107,8 @@ describe('推箱子单人界面', () => {
   });
 
   it('进行中选关需确认，Esc 取消回原焦点；通关后手动下一关无需二次确认', () => {
-    render(<SokobanPracticePage recoveredRoom={true} onExit={vi.fn()} />);
-    expect(screen.getByText(/好友房已恢复/)).toBeInTheDocument();
+    render(<SokobanPracticePage onExit={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '返回大厅' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
     screen.getByRole('button', { name: /第 2 关/ }).focus();
     choose(2);
@@ -135,7 +135,7 @@ describe('推箱子单人界面', () => {
     const final = sokobanLevels[9]!;
     const finalPath = 'UUULURRDRRDDLDLLLLLUUULUR';
     window.sessionStorage.setItem(SOKOBAN_ATTEMPT_KEY, JSON.stringify({ version: 1, levelId: final.id, history: finalPath }));
-    const first = render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('本关完成！')).toBeInTheDocument();
     expect(screen.queryByText('十关都已通关！')).not.toBeInTheDocument();
     expect(screen.getByText(/可以重试挑战，或从第一关再练。/)).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe('推箱子单人界面', () => {
     const paths = ['RR', 'RRURD', 'RDRU', 'RRUUDDLLLLUU', 'RDRUURULDDDLLLLLUU',
       'RRDRUURULRDDRDLL', 'RRRUUDDDLLLLULLUU', 'UDLUURDRUDRDRUU', 'UUURDRLDDRRUUUDRDRUU'];
     writeSokobanBests(Object.fromEntries(sokobanLevels.slice(0, 9).map((level, index) => [level.id, paths[index]!])));
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('十关都已通关！')).toBeInTheDocument();
     expect(screen.queryByText('本关完成！')).not.toBeInTheDocument();
     expect(screen.queryByText(/手动进入下一关/)).not.toBeInTheDocument();
@@ -159,7 +159,7 @@ describe('推箱子单人界面', () => {
       if (this.getAttribute('aria-current') === 'step') return { left: 300, right: 440, top: 150, bottom: 200, width: 140, height: 50 } as DOMRect;
       return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
     });
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     choose(10);
     const track = document.querySelector('.practice-level-track')!;
     expect(track.scrollLeft).toBeGreaterThan(0);
@@ -168,17 +168,17 @@ describe('推箱子单人界面', () => {
   });
 
   it('刷新重放当前步与通关最佳，重试和换关不抹去已完成成绩', () => {
-    const first = render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const first = render(<SokobanPracticePage onExit={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
     expect(JSON.parse(window.sessionStorage.getItem(SOKOBAN_ATTEMPT_KEY)!)).toMatchObject({ history: 'R' });
     first.unmount();
-    const resumed = render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    const resumed = render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByRole('grid', { name: /1步，1次推箱/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
     expect(screen.getByText('本关完成！')).toBeInTheDocument();
     expect(screen.getByText('本关最佳：2 步 · 2 次推箱')).toBeInTheDocument();
     resumed.unmount();
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('本关最佳：2 步 · 2 次推箱')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重试本关' }));
     expect(screen.getByRole('grid', { name: /0步，0次推箱/ })).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('推箱子单人界面', () => {
     window.sessionStorage.setItem(SOKOBAN_ATTEMPT_KEY, '{bad');
     window.localStorage.setItem(SOKOBAN_BEST_PREFIX + 'first-push', JSON.stringify({ version: 1, levelId: 'first-push', history: '' }));
     const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByText(/尝试记录无法读取/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
@@ -209,7 +209,7 @@ describe('推箱子单人界面', () => {
   });
 
   it('其他标签写入更优候选后合并并展示，不被本标签较差成绩覆盖', () => {
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     for (const label of ['向上移动', '向下移动', '向右移动', '向右移动']) fireEvent.click(screen.getByRole('button', { name: label }));
     expect(screen.getByText('本关最佳：4 步 · 2 次推箱')).toBeInTheDocument();
     const betterKey = sokobanBestKey(sokobanLevels[0]!, 'RR');
@@ -220,7 +220,7 @@ describe('推箱子单人界面', () => {
   });
 
   it('同分不同路径的 storage 通知收敛后不触发无效回写', () => {
-    render(<SokobanPracticePage recoveredRoom={false} onExit={vi.fn()} />);
+    render(<SokobanPracticePage onExit={vi.fn()} />);
     for (const label of ['向上移动', '向下移动', '向右移动', '向右移动']) fireEvent.click(screen.getByRole('button', { name: label }));
     const key = sokobanBestKey(sokobanLevels[0]!, 'UDRR');
     window.localStorage.setItem(key, JSON.stringify({ version: 1, levelId: 'first-push', history: 'DURR' }));

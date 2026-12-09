@@ -6,7 +6,7 @@ const pokerPracticeBackupKey = `${pokerPracticeKey}:backup`;
 const difficulties: PokerDifficulty[] = ['easy', 'normal', 'hard', 'mixed'];
 const possibleLevels: PokerLevel[] = ['easy', 'normal', 'hard'];
 export const pokerPracticeCounts = TEXAS_HOLDEM_SEATS.filter((seat): seat is Exclude<PokerSeat, 0> => seat !== 0);
-export type PokerPracticeConfig = { count: typeof pokerPracticeCounts[number]; difficulty: PokerDifficulty; advice: boolean };
+export type PokerPracticeConfig = { count: typeof pokerPracticeCounts[number]; difficulty: PokerDifficulty; advice: boolean; botLevels?: PokerLevel[] | undefined };
 export type PokerPracticeMatch = { version: 1; revision: number; config: PokerPracticeConfig; state: TexasHoldemState };
 export const defaultPokerConfig: PokerPracticeConfig = { count: 3, difficulty: 'normal', advice: true };
 
@@ -15,7 +15,9 @@ export function createPokerPractice(config: PokerPracticeConfig = defaultPokerCo
   return { version: 1, revision: 1, config, state: createTexasHoldemState({ seats, dealerSeat: seats[Math.max(0, seats.length - 3)]!, ...(rng ? { rng } : {}) }) };
 }
 
-export function practiceBotLevel(difficulty: PokerDifficulty, seat: PokerSeat): PokerLevel {
+export function practiceBotLevel({ difficulty, botLevels }: PokerPracticeConfig, seat: PokerSeat): PokerLevel {
+  const configured = botLevels?.[seat - 1];
+  if (configured) return configured;
   return difficulty === 'mixed' ? possibleLevels[(seat - 1) % possibleLevels.length] ?? 'normal' : difficulty;
 }
 
@@ -51,6 +53,8 @@ function parsePokerPractice(raw: string | null): PokerPracticeMatch | null {
     const match = JSON.parse(raw) as PokerPracticeMatch;
     if (match.version !== 1 || !Number.isSafeInteger(match.revision) || match.revision < 1 || !pokerPracticeCounts.includes(match.config.count)
       || !difficulties.includes(match.config.difficulty) || typeof match.config.advice !== 'boolean' || match.state.kind !== 'texas-holdem') return null;
+    const levels = match.config.botLevels;
+    if (levels !== undefined && (!Array.isArray(levels) || levels.length !== match.config.count || !levels.every((level) => possibleLevels.includes(level)))) return null;
     const state = texasHoldemDefinition.deserialize(JSON.stringify(match.state));
     const seated = state.players.map(({ seat }) => seat);
     if (seated.length !== match.config.count + 1 || seated.some((seat, index) => seat !== index) || state.playerCount !== seated.length
