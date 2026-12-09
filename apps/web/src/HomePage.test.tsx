@@ -112,6 +112,41 @@ describe('HomePage', () => {
     expect(client.createRoom).not.toHaveBeenCalled();
   });
 
+  it('首页 Enter 校验昵称，方向键选中后 Enter 进入对应等待房', async () => {
+    const client = clientStub();
+    render(<HomePage client={client} />);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(nickname()).toHaveFocus();
+    expect(nickname()).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(nickname(), { target: { value: '棋手' } });
+    expect(fireEvent.keyDown(nickname(), { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(rules('五子棋'), { key: 'Enter' })).toBe(true);
+    fireEvent.click(rules('五子棋'));
+    expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(true);
+    closeDialog();
+    expect(client.createRoom).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'Enter' }); });
+    expect(client.createRoom).toHaveBeenCalledExactlyOnceWith('棋手', 'texas-holdem');
+  });
+
+  it('离线时 Enter 仍能进入本地游戏，忽略长按、组合键和输入法确认键', () => {
+    const onPractice = vi.fn();
+    const client = clientStub({ connection: 'offline' });
+    render(<HomePage client={client} onPractice={onPractice} />);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(client.createRoom).not.toHaveBeenCalled();
+    expect(nickname()).not.toHaveFocus();
+    select('推箱子');
+    const game = nav().getByRole('button', { name: '推箱子' });
+    for (const options of [{ repeat: true }, { altKey: true }, { isComposing: true }, { keyCode: 229 }]) {
+      fireEvent.keyDown(game, { key: 'Enter', ...options });
+    }
+    expect(onPractice).not.toHaveBeenCalled();
+    fireEvent.keyDown(game, { key: 'Enter' });
+    expect(onPractice).toHaveBeenCalledExactlyOnceWith('sokoban', 'card:sokoban');
+  });
+
   it('输入昵称、中文组字和使用组合键时保留方向键原行为', () => {
     const onSelectGame = vi.fn();
     render(<HomePage client={clientStub()} onSelectGame={onSelectGame} />);

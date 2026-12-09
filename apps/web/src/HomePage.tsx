@@ -113,6 +113,7 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
   const [dialog, setDialog] = useState<HomeDialog | null>(null);
   const lobby = useRef<HTMLDivElement>(null);
   const gameNav = useRef<HTMLElement>(null);
+  const playButton = useRef<HTMLButtonElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
   const joinNicknameInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
@@ -217,11 +218,19 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
     onSelectGame?.(lobbyGames[index]!.id);
   }
 
-  const onGameArrow = useEffectEvent((event: KeyboardEvent) => {
+  const onLobbyKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        event.isComposing || composing.current || dialog || pendingRequest.current) return;
+        event.isComposing || event.keyCode === 229 || composing.current || dialog || pendingRequest.current) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return;
+
+    if (event.key === 'Enter') {
+      const onPage = target === document || target === document.body || target === document.documentElement;
+      if (!onPage && !(target instanceof Element && target.matches('.game-link[aria-current], .game-description h1'))) return;
+      event.preventDefault();
+      if (!event.repeat) playButton.current?.click();
+      return;
+    }
 
     const current = selectedRef.current;
     const column = current % gameNavColumns;
@@ -239,7 +248,7 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
   });
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => onGameArrow(event);
+    const onKeyDown = (event: KeyboardEvent) => onLobbyKey(event);
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
@@ -332,7 +341,7 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
               {departing && <GameCopy index={departing.index} outgoing ref={outgoingCopy} />}
             </div>
             <div className="game-actions">
-              <button className="button primary play-button" type="button" aria-label={label + '：' + game.name}
+              <button ref={playButton} className="button primary play-button" type="button" aria-label={label + '：' + game.name}
                 disabled={!local && !online} aria-disabled={pending !== null || undefined} aria-busy={pending === 'create' || undefined}
                 data-practice-game={local ? game.id : undefined} data-practice-origin={local ? 'card:' + game.id : undefined}
                 data-friend-origin={!local ? 'create:' + game.id : undefined} onClick={enterGame}>
