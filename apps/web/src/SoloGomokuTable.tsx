@@ -7,7 +7,7 @@ import { GameGuide } from './GameGuide';
 import { GomokuGame } from './game-components';
 import { ThemeToggle } from './Theme';
 import { useMediaQuery } from './useMediaQuery';
-import { useMobileGameViewport } from './useMobileGameViewport';
+import { useGameLayoutAttribute } from './useMobileGameViewport';
 import type { GameActionCommand } from '@gamehall/protocol';
 
 function PracticeSeat({ state, seat, onTable, turnStatus, focusRef }: {
@@ -36,7 +36,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
   const shortPhone = useMediaQuery('(max-width: 700px) and (max-height: 340px)');
   const shortDesktop = useMediaQuery('(min-width: 701px) and (max-height: 640px)');
   const landscape = useMediaQuery('(orientation: landscape) and (max-height: 440px)');
-  useMobileGameViewport(!!state && (narrow || landscape), 'data-gomoku-practice-viewport');
+  useGameLayoutAttribute(!!state && (narrow || landscape), 'data-gomoku-practice-viewport');
   const railOnLandscape = landscape && !!state;
   const separateSettings = narrow || shortDesktop || landscape;
   const [settingsRound, setSettingsRound] = useState<number | null>(null);

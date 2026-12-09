@@ -6,12 +6,22 @@ const interactive = 'button, input, select, textarea, a[href], summary, [content
 const viewportSetting = /^(?:user-scalable|maximum-scale|viewport-fit)\s*=/i;
 const near = (first: Tap, second: Tap, distance: number) => Math.hypot(first.x - second.x, first.y - second.y) <= distance;
 
-export function useMobileGameViewport(active: boolean, lockAttribute: 'data-poker-viewport' | 'data-gomoku-practice-viewport') {
+export function useGameLayoutAttribute(active: boolean, lockAttribute: 'data-poker-viewport' | 'data-gomoku-practice-viewport') {
   useLayoutEffect(() => {
     if (!active) return;
     const root = document.documentElement;
     const previousLock = root.getAttribute(lockAttribute);
     root.setAttribute(lockAttribute, '');
+    return () => {
+      if (previousLock === null) root.removeAttribute(lockAttribute);
+      else root.setAttribute(lockAttribute, previousLock);
+    };
+  }, [active, lockAttribute]);
+}
+
+export function useMobileGameViewport(active: boolean) {
+  useLayoutEffect(() => {
+    if (!active) return;
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     const previousContent = viewport?.getAttribute('content');
     if (viewport) {
@@ -69,12 +79,10 @@ export function useMobileGameViewport(active: boolean, lockAttribute: 'data-poke
       document.removeEventListener('touchcancel', touchCancel);
       document.removeEventListener('gesturestart', stopGesture);
       document.removeEventListener('gesturechange', stopGesture);
-      if (previousLock === null) root.removeAttribute(lockAttribute);
-      else root.setAttribute(lockAttribute, previousLock);
       if (viewport && previousContent !== undefined) {
         if (previousContent === null) viewport.removeAttribute('content');
         else viewport.content = previousContent;
       }
     };
-  }, [active, lockAttribute]);
+  }, [active]);
 }

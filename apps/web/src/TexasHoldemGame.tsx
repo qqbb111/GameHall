@@ -4,7 +4,7 @@ import { pokerSeatDistance, texasHoldemBlinds, type PokerCard, type TexasHoldemV
 import type { GameActionCommand, RoomMemberView } from '@gamehall/protocol';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
 import { useMediaQuery } from './useMediaQuery';
-import { useMobileGameViewport } from './useMobileGameViewport';
+import { useGameLayoutAttribute } from './useMobileGameViewport';
 import { pokerDesktopQuery, pokerPortraitQuery, pokerShortLandscapeQuery, type ChipTransfer, type TablePresentation } from './poker-presentation';
 import { adjustWager, wagerAction, wagerLimits } from './poker-wager';
 import { createPortal } from 'react-dom';
@@ -539,7 +539,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const payoutRail = useRef<HTMLDivElement>(null);
   const [selectedPayout, setSelectedPayout] = useState<{ hand: number; index: number }>();
   const desktop = useMediaQuery(pokerDesktopQuery);
-  useMobileGameViewport(!desktop, 'data-poker-viewport');
+  useGameLayoutAttribute(!desktop, 'data-poker-viewport');
   const portrait = useMediaQuery(pokerPortraitQuery);
   const shortLandscape = useMediaQuery(pokerShortLandscapeQuery);
   const layout = desktop ? 'desktop' : portrait ? 'portrait' : shortLandscape ? 'short-landscape' : 'landscape';

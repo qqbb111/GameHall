@@ -41,6 +41,26 @@ describe('App nickname persistence', () => {
     unmount();
     expect(root).not.toHaveAttribute('data-pointer-input');
   });
+  it('keeps zoom locked across mobile lobby, room and practice navigation', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(any-pointer: coarse)' }));
+    mocks.useClient.mockReturnValue({ room: null });
+    const view = render(<App />);
+    function expectPinchBlocked() {
+      const gesture = new Event('gesturestart', { cancelable: true, bubbles: true });
+      screen.getByRole('main').dispatchEvent(gesture);
+      expect(gesture.defaultPrevented).toBe(true);
+    }
+    expectPinchBlocked();
+    mocks.useClient.mockReturnValue({ room: { roomId: 'test', members: [] } });
+    view.rerender(<App />);
+    expect(screen.getByRole('heading', { name: 'room' })).toBeInTheDocument();
+    expectPinchBlocked();
+    mocks.useClient.mockReturnValue({ room: null });
+    view.rerender(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'practice' }));
+    expect(screen.getByRole('heading', { name: 'solo connect-four' })).toBeInTheDocument();
+    expectPinchBlocked();
+  });
   afterEach(() => {
     window.localStorage.clear();
     mocks.useClient.mockReset();

@@ -91,6 +91,16 @@
 }
 
 * { box-sizing: border-box; }
+
+@media (any-pointer: coarse) {
+  html, body {
+    overscroll-behavior: none;
+    touch-action: pan-x pan-y;
+  }
+  :where(button, input, textarea, select, a[href], dialog, [popover]) {
+    touch-action: pan-x pan-y;
+  }
+}
 @media (forced-colors: none) {
   :root { scrollbar-color: var(--scrollbar-thumb) transparent; }
   :where(:root, .room-status-waiting .room-main, .message-list, .ui-dialog, [popover]) { scrollbar-width: thin; }

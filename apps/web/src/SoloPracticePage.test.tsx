@@ -616,7 +616,6 @@ describe('local computer practice', () => {
       expect(rail).not.toContainElement(grid);
       expect(rail.querySelector('.practice-bowl')).toBeNull();
       expect(document.documentElement).toHaveAttribute('data-gomoku-practice-viewport');
-      expect(meta.content).toContain('user-scalable=no');
 
       fireEvent.click(within(actions).getByRole('button', { name: '提示一步' }));
       expect(within(actions).getByRole('button', { name: '寻找落点…' })).toBeDisabled();

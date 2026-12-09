@@ -11,7 +11,12 @@ import { useGameHallClient } from './gamehall-client';
 import type { LobbyGameId } from './lobby-games';
 import { leavePracticeAddress, practiceFromSearch, pushPracticeAddress, type PracticeGameId } from './solo-navigation';
 
+import { useMobileGameViewport } from './useMobileGameViewport';
+import { useMediaQuery } from './useMediaQuery';
+
 export function App() {
+  const touchDevice = useMediaQuery('(any-pointer: coarse)');
+  useMobileGameViewport(touchDevice);
   const client = useGameHallClient();
   const [homeGame, setHomeGame] = useState<LobbyGameId>('gomoku');
   const [practiceRoute, setPracticeRoute] = useState(() => ({ gameId: practiceFromSearch(window.location.search), source: 'initial' as 'initial' | 'push' | 'pop' | 'replace', revision: 0 }));
