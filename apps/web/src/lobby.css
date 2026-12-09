@@ -210,7 +210,7 @@
   background: #d8b672;
 }
 :where(.point-lobby, .point-lobby-backdrop) .game-link:hover, :where(.point-lobby, .point-lobby-backdrop) .game-link:focus-visible { color: var(--ivory); }
-:where(.point-lobby, .point-lobby-backdrop) .game-link:active { background: #ddbf8020; }
+:where(.point-lobby, .point-lobby-backdrop) .game-link:focus-visible { background-color: transparent; }
 
 .point-lobby-backdrop .sheet {
   width: min(420px, calc(100vw - 32px));
@@ -404,7 +404,6 @@
 :where(.point-lobby, .point-lobby-backdrop) button[aria-disabled="true"] { opacity: .58; cursor: not-allowed; }
 :where(.point-lobby, .point-lobby-backdrop) button:focus-visible { box-shadow: none; }
 :where(.point-lobby, .point-lobby-backdrop) input:focus-visible { box-shadow: none; background-color: #23362b; }
-.point-lobby .game-link:focus-visible > span { text-decoration: underline; text-underline-offset: 3px; }
 .point-lobby-backdrop .field-feedback { min-height: 18px; color: #efad98; font-size: 12px; line-height: 1.25; }
 .point-lobby-backdrop .form-hint {
   display: flex;

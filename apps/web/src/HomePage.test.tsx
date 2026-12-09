@@ -86,6 +86,46 @@ describe('HomePage', () => {
     expect(screen.queryByText(/已通关|本标签第|步数/)).not.toBeInTheDocument();
   });
 
+  it('从首页按方向键在两行五列间选择，焦点和唯一的 Tab 入口随当前项移动', () => {
+    const onSelectGame = vi.fn();
+    const client = clientStub();
+    render(<HomePage client={client} onSelectGame={onSelectGame} />);
+    function move(key: string, name: string) {
+      expect(fireEvent.keyDown(document.activeElement!, { key })).toBe(false);
+      const current = nav().getByRole('button', { name, current: true });
+      expect(current).toHaveFocus();
+      expect(nav().getAllByRole('button').filter(button => button.tabIndex === 0)).toEqual([current]);
+      expect(stage().getByRole('heading', { name })).toBeInTheDocument();
+    }
+    move('ArrowRight', '德州扑克');
+    move('ArrowDown', '24 点');
+    move('ArrowLeft', '点格棋');
+    move('ArrowLeft', '点格棋');
+    move('ArrowDown', '点格棋');
+    move('ArrowUp', '五子棋');
+    move('ArrowUp', '五子棋');
+    select('黑白棋');
+    move('ArrowRight', '黑白棋');
+    move('ArrowDown', '连灯解谜');
+    move('ArrowRight', '连灯解谜');
+    expect(onSelectGame.mock.calls.flat()).toEqual(['texas-holdem', 'twenty-four', 'dots-and-boxes', 'gomoku', 'reversi', 'lights-out']);
+    expect(client.createRoom).not.toHaveBeenCalled();
+  });
+
+  it('输入昵称、中文组字和使用组合键时保留方向键原行为', () => {
+    const onSelectGame = vi.fn();
+    render(<HomePage client={clientStub()} onSelectGame={onSelectGame} />);
+    nickname().focus();
+    expect(fireEvent.keyDown(nickname(), { key: 'ArrowLeft' })).toBe(true);
+    expect(nickname()).toHaveFocus();
+    for (const options of [{ isComposing: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      expect(fireEvent.keyDown(document.body, { key: 'ArrowRight', ...options })).toBe(true);
+    }
+    fireEvent.compositionStart(nickname());
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true);
+    expect(onSelectGame).not.toHaveBeenCalled();
+  });
+
   it('转场中返回上一款时沿用当前透明度，立即入房会先完成最新转场', async () => {
     clock.controlled = true;
     const opacityOnEntry: string[] = [];
@@ -164,6 +204,8 @@ describe('HomePage', () => {
     const origin = rules('四子连线');
     fireEvent.click(origin);
     const close = within(dialog()).getByRole('button', { name: '关闭玩法规则' });
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: 'ArrowDown' })).toBe(true);
     expect(close).toHaveFocus();
     expect(dialog()).toHaveTextContent('选择一列投放棋子');
     expect(document.querySelector('.point-lobby')).toHaveAttribute('inert');
@@ -257,6 +299,8 @@ describe('HomePage', () => {
     create.focus();
     fireEvent.click(create);
     fireEvent.click(create);
+    expect(fireEvent.keyDown(create, { key: 'ArrowRight' })).toBe(true);
+    expect(create).toHaveFocus();
     select('四子连线');
     expect(nav().getByRole('button', { name: '五子棋', current: true })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

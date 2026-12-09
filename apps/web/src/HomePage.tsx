@@ -1,5 +1,5 @@
 import { ArrowRight, BookOpen, Clock, LoaderCircle, LogIn, Users, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type Ref } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameId } from '@gamehall/protocol';
 import { BrandMark } from './BrandMark';
@@ -20,6 +20,7 @@ const PointCloud = lazy<ComponentType<{ game: LobbyGameId; ref?: Ref<PointCloudC
 const nicknameSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
 const nicknameErrorText = '昵称请填写 1–16 个可显示字符';
 const codeErrorText = '请输入完整的 6 位邀请码';
+const gameNavColumns = 5;
 
 type RoomAction = { kind: 'create'; gameId: GameId; nickname: string } | { kind: 'join'; roomCode: string; nickname: string };
 type HomeDialog = 'rules' | 'join';
@@ -111,6 +112,7 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
   const [pending, setPending] = useState<RoomAction['kind'] | null>(null);
   const [dialog, setDialog] = useState<HomeDialog | null>(null);
   const lobby = useRef<HTMLDivElement>(null);
+  const gameNav = useRef<HTMLElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
   const joinNicknameInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
@@ -214,6 +216,33 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
     setRoomError(null);
     onSelectGame?.(lobbyGames[index]!.id);
   }
+
+  const onGameArrow = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.isComposing || composing.current || dialog || pendingRequest.current) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return;
+
+    const current = selectedRef.current;
+    const column = current % gameNavColumns;
+    let next = current;
+    switch (event.key) {
+      case 'ArrowLeft': if (column > 0) next--; break;
+      case 'ArrowRight': if (column + 1 < gameNavColumns && current + 1 < lobbyGames.length) next++; break;
+      case 'ArrowUp': if (current >= gameNavColumns) next -= gameNavColumns; break;
+      case 'ArrowDown': if (current + gameNavColumns < lobbyGames.length) next += gameNavColumns; break;
+      default: return;
+    }
+    event.preventDefault();
+    selectGame(next);
+    gameNav.current?.querySelectorAll('button')[next]?.focus({ preventScroll: true });
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => onGameArrow(event);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   function enterGame() {
     if (pendingRequest.current || composing.current) return;
@@ -329,9 +358,9 @@ export function HomePage({ client, onPractice, onFriendEntry, initialGame = 'gom
           </div>
         </section>
 
-        <nav className="game-nav" aria-label="选择游戏">
+        <nav ref={gameNav} className="game-nav" aria-label="选择游戏">
           {lobbyGames.map((option, index) => <button className="game-link" key={option.id} type="button"
-            aria-current={index === selected ? 'true' : undefined} aria-disabled={pending !== null || undefined}
+            tabIndex={index === selected ? 0 : -1} aria-current={index === selected ? 'true' : undefined} aria-disabled={pending !== null || undefined}
             onClick={() => selectGame(index)}><span>{option.name}</span></button>)}
         </nav>
       </main>
