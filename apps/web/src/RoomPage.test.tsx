@@ -59,7 +59,7 @@ function finishedClient(gameId: keyof typeof finishedViews, rematchReady: [boole
   return {
     loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
     room, game, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-    createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+    createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), returnToWaiting: vi.fn(), setRoomPractice: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
     submitGameAction: vi.fn(), requestRematch, sendMessage: vi.fn(),
   } as GameHallClient;
 }
@@ -1335,7 +1335,7 @@ describe('RoomPage result copy', () => {
     const client = (connection: GameHallClient['connection'], roomValue: RoomSnapshot, gameValue: GameSnapshot): GameHallClient => ({
       loading: false, connection, session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room: roomValue, game: gameValue, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), returnToWaiting: vi.fn(), setRoomPractice: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     }) as GameHallClient;
 
@@ -1367,7 +1367,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), returnToWaiting: vi.fn(), setRoomPractice: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     } as GameHallClient;
 
@@ -1398,7 +1398,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom,
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), returnToWaiting: vi.fn(), setRoomPractice: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom,
       submitGameAction: vi.fn(), requestRematch: vi.fn(), sendMessage: vi.fn(),
     } as GameHallClient;
 
@@ -1461,7 +1461,7 @@ describe('RoomPage result copy', () => {
     const client = {
       loading: false, connection: 'online', session: { sessionId: 'session', socketProof: 'A'.repeat(43), reconnectableRoomCode: null },
       room, game: null, error: null, messages: [], messageToasts: [], clearError: vi.fn(), reconnect: vi.fn(),
-      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
+      createRoom: vi.fn(), joinRoom: vi.fn(), startRoom: vi.fn(), reopenRoom: vi.fn(), returnToWaiting: vi.fn(), setRoomPractice: vi.fn(), pokerCommand: vi.fn(), setBoardBot: vi.fn(), pokerSnapshots: [], setReady: vi.fn(), leaveRoom: vi.fn(),
       submitGameAction, requestRematch: vi.fn(), sendMessage,
     } as GameHallClient;
 

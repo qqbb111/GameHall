@@ -88,7 +88,7 @@ describe('房间语音录制', () => {
         hostSeat: 0, mySeat: 0, pauseReason: null, restartDeadlineMs: null, serverTimeMs: 0, members: [] },
       game: null, error: null, messages: [], messageToasts: [], pokerSnapshots: [], pokerCommand: ack, setBoardBot: ack, clearError() {}, reconnect() {},
       createRoom: ack, joinRoom: ack, setReady: ack, leaveRoom: ack, submitGameAction: ack,
-      requestRematch: ack, startRoom: ack, reopenRoom: ack, sendMessage: ack,
+      requestRematch: ack, startRoom: ack, reopenRoom: ack, returnToWaiting: ack, setRoomPractice: ack, sendMessage: ack,
     };
     render(<RoomPage client={client} />);
     const toggle = screen.getByRole('button', { name: '收起房间消息' });

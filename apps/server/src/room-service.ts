@@ -67,6 +67,8 @@ import type {
   SetPokerBotCommand,
   SetBoardBotCommand,
   ReopenRoomCommand,
+  ReturnToWaitingCommand,
+  RoomPracticeCommand,
   RematchCommand,
   RoomMessage,
   RoomMessageCommand,
@@ -107,6 +109,7 @@ type RoomRow = {
   cleanup_at_ms: number;
   poker_advice_enabled: number;
   poker_restart_json: string | null;
+  practice_seat: PlayerSeat | null;
 };
 
 type MemberRow = {
@@ -166,6 +169,10 @@ function errorAck(event: string, commandId: string | null, code: string, message
   const error: CommandError = { event, commandId, code, message, retryable };
   if (currentVersion !== undefined) error.currentVersion = currentVersion;
   return { ok: false, error };
+}
+
+function practiceLocked(event: string, commandId: string): CommandAck {
+  return errorAck(event, commandId, 'ROOM_IN_PRACTICE', '房内有人正在本地练习，返回等待房后可继续');
 }
 
 function gameRandom(): number {
@@ -385,6 +392,17 @@ export class RoomService {
     for (const roomId of this.pokerBots.keys()) this.cancelPokerBot(roomId);
     for (const roomId of this.boardBots.keys()) this.cancelBoardBot(roomId);
     this.database.transaction(() => {
+      // A practice room uses the ordinary idle timeout from the time its owner goes offline.
+      const practiceOwners = this.database.raw.prepare(`
+        SELECT r.id, m.seat FROM rooms r JOIN room_members m ON m.room_id=r.id AND m.seat=r.practice_seat
+        WHERE r.status='waiting' AND m.disconnected_at_ms IS NULL
+      `).all() as Array<{ id: string; seat: PlayerSeat }>;
+      for (const { id, seat } of practiceOwners) {
+        this.database.raw.prepare('UPDATE rooms SET cleanup_at_ms=MAX(cleanup_at_ms, ?) WHERE id=?')
+          .run(lastKnownRunningAtMs + WAITING_TTL_MS, id);
+        this.database.raw.prepare('UPDATE room_members SET disconnected_at_ms=? WHERE room_id=? AND seat=?')
+          .run(lastKnownRunningAtMs, id, seat);
+      }
       const rooms = this.database.raw.prepare("SELECT * FROM rooms WHERE status IN ('active', 'paused')").all() as RoomRow[];
       for (const room of rooms) {
         const state = parseGameState(room);
@@ -494,13 +512,16 @@ export class RoomService {
 
     const rooms = this.database.raw.prepare(`
       SELECT r.* FROM rooms r JOIN room_members m ON m.room_id=r.id
-      WHERE m.session_id=? AND (r.status IN ('active', 'paused') OR r.cleanup_at_ms>? OR ${FINISHED_POKER_RESTART_VOTE})
+      WHERE m.session_id=? AND (r.status IN ('active', 'paused') OR r.cleanup_at_ms>? OR r.practice_seat=m.seat OR ${FINISHED_POKER_RESTART_VOTE})
     `).all(sessionId, nowMs) as RoomRow[];
     for (const room of rooms) {
       if (room.status === 'waiting' || room.status === 'finished') {
         if (room.status === 'waiting') {
           this.database.raw.prepare('UPDATE room_members SET disconnected_at_ms=?, ready=0 WHERE room_id=? AND session_id=?')
             .run(nowMs, room.id, sessionId);
+          if (room.practice_seat !== null && this.getMember(room.id, sessionId)?.seat === room.practice_seat) {
+            this.database.raw.prepare('UPDATE rooms SET cleanup_at_ms=? WHERE id=?').run(nowMs + WAITING_TTL_MS, room.id);
+          }
         } else {
           this.database.raw.prepare('UPDATE room_members SET disconnected_at_ms=?, rematch_ready=0 WHERE room_id=? AND session_id=?')
             .run(nowMs, room.id, sessionId);
@@ -593,10 +614,18 @@ export class RoomService {
       const bots = current.game_id === 'texas-holdem' ? this.getPokerBots(room.id) : this.getBoardBots(current);
       const capacity = roomCapacity(current.game_id);
       const occupiedSeats = new Set([...members, ...bots].map(({ seat }) => Number(seat)));
-      const seat = Array.from({ length: capacity }, (_, index) => index).find((index) => !occupiedSeats.has(index));
+      const freeSeat = Array.from({ length: capacity }, (_, index) => index).find((index) => !occupiedSeats.has(index));
+      const replacedBot = freeSeat === undefined && current.practice_seat !== null ? bots[0] : undefined;
+      const seat = freeSeat ?? replacedBot?.seat;
       if (seat === undefined) return errorAck('room:join', command.commandId, 'ROOM_FULL', '房间已经坐满');
       if (members.some((member) => member.nickname_key === normalized.key)) {
         return errorAck('room:join', command.commandId, 'NICKNAME_TAKEN', '房间里已有同名玩家');
+      }
+      if (replacedBot) {
+        const deleteBot = current.game_id === 'texas-holdem'
+          ? 'DELETE FROM poker_bot_seats WHERE room_id=? AND seat=?'
+          : 'DELETE FROM board_bot_seats WHERE room_id=? AND seat=?';
+        this.database.raw.prepare(deleteBot).run(room.id, replacedBot.seat);
       }
       this.database.raw.prepare(`
         INSERT INTO room_members(room_id, seat, session_id, nickname, nickname_key, joined_at_ms)
@@ -619,6 +648,7 @@ export class RoomService {
     const member = this.getMember(room.id, sessionId);
     if (!member) return errorAck('room:ready', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
     if (room.status !== 'waiting') return errorAck('room:ready', command.commandId, 'ROOM_ALREADY_STARTED', '对局已经开始');
+    if (room.practice_seat !== null) return practiceLocked('room:ready', command.commandId);
     if (this.getBoardBots(room).length) return errorAck('room:ready', command.commandId, 'BOARD_SETUP_REQUIRED', '请先选择人机对局设置');
     const nowMs = Date.now();
     const resultingVersion = room.version + 1;
@@ -629,7 +659,7 @@ export class RoomService {
       if (room.game_id !== 'splendor' && room.game_id !== 'texas-holdem' && members.length === 2 && members.every((item) => item.ready === 1 && this.isOnline(item.session_id))) {
         const state = createInitialGame(room.game_id, nowMs);
         this.database.raw.prepare(`
-          UPDATE rooms SET status='active', version=?, round_no=1, state_json=?, state_schema_version=?, pause_reason=NULL,
+          UPDATE rooms SET status='active', version=?, round_no=round_no+1, state_json=?, state_schema_version=?, pause_reason=NULL,
             finish_reason=NULL, next_round_at_ms=?, last_activity_ms=?, cleanup_at_ms=? WHERE id=?
         `).run(resultingVersion, serializeGameState(state), gameStateSchemaVersion(room.game_id), state.kind === 'gomoku' ? state.deadlineAtMs! : null, nowMs, nowMs + WAITING_TTL_MS, room.id);
       } else {
@@ -646,6 +676,7 @@ export class RoomService {
       const room = this.getRoom(command.roomId);
       const member = room && this.getMember(room.id, sessionId);
       if (!room || !member) return errorAck('room:start', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
+      if (room.practice_seat !== null) return practiceLocked('room:start', command.commandId);
       const multiplayer = room.game_id === 'splendor' || room.game_id === 'texas-holdem';
       if (room.host_seat !== member.seat || (!multiplayer && !supportsBoardBots(room.game_id))) {
         return errorAck('room:start', command.commandId, 'HOST_ONLY', '仅房主可以开始此对局');
@@ -692,6 +723,7 @@ export class RoomService {
       if (!room || !member) return errorAck('room:reopen', command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
       if ((room.game_id !== 'splendor' && room.game_id !== 'texas-holdem') || room.host_seat !== member.seat) return errorAck('room:reopen', command.commandId, 'HOST_ONLY', '仅多人牌桌房主可以返回等待区');
       if (room.version !== command.expectedVersion) return errorAck('room:reopen', command.commandId, 'VERSION_CONFLICT', '房间已更新，请重试', true, room.version);
+      if (room.practice_seat !== null) return practiceLocked('room:reopen', command.commandId);
       if (room.status !== 'finished') return errorAck('room:reopen', command.commandId, 'GAME_NOT_FINISHED', '本局结束后才可返回等待区');
       const members = this.getMembers(room.id);
       if (canRestartPoker(parseGameState(room), members)) {
@@ -700,9 +732,64 @@ export class RoomService {
       for (const item of members) {
         if (!this.isOnline(item.session_id)) this.database.raw.prepare('DELETE FROM room_members WHERE room_id=? AND session_id=?').run(room.id, item.session_id);
       }
-      return this.returnToWaiting(room);
+      return this.resetWaitingRoom(room);
     });
     this.emitSnapshots(command.roomId);
+    return ack;
+  }
+
+  returnToWaiting(sessionId: string, command: ReturnToWaitingCommand): CommandAck {
+    const event = 'room:return-to-waiting';
+    const ack = this.executeRoomCommand(event, sessionId, command, () => {
+      const room = this.getRoom(command.roomId);
+      const member = room && this.getMember(room.id, sessionId);
+      if (!room || !member) return errorAck(event, command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
+      if (room.version !== command.expectedVersion) return errorAck(event, command.commandId, 'VERSION_CONFLICT', '房间已更新，请重试', true, room.version);
+      if (room.status === 'waiting') return { ok: true, roomId: room.id, code: room.code, version: room.version };
+
+      const members = this.getMembers(room.id);
+      const state = parseGameState(room);
+      if (canRestartPoker(state, members)) {
+        return errorAck(event, command.commandId, 'POKER_RESTART_VOTE_REQUIRED', '所有真人出局后，需要通过重开表决返回等待房');
+      }
+      if (room.status === 'finished' && members.some((item) => this.findActiveMembership(item.session_id, room.id))) {
+        return errorAck(event, command.commandId, 'MEMBER_IN_ANOTHER_ROOM', '已有成员进入其他房间，无法一起返回等待房');
+      }
+      if (room.status !== 'finished') this.persistForfeit(room, state, member.seat, 'left_room', Date.now());
+      return this.resetWaitingRoom(room);
+    });
+    if (ack.ok) this.emitSnapshots(command.roomId);
+    else this.emitSnapshotsToSession(command.roomId, sessionId);
+    return ack;
+  }
+
+  setRoomPractice(sessionId: string, command: RoomPracticeCommand): CommandAck {
+    const event = 'room:practice';
+    const ack = this.executeRoomCommand(event, sessionId, command, () => {
+      const room = this.getRoom(command.roomId);
+      const member = room && this.getMember(room.id, sessionId);
+      if (!room || !member) return errorAck(event, command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
+      if (room.version !== command.expectedVersion) return errorAck(event, command.commandId, 'VERSION_CONFLICT', '房间已更新，请重试', true, room.version);
+      if (room.status !== 'waiting') return errorAck(event, command.commandId, 'ROOM_ALREADY_STARTED', '当前不能切换练习状态');
+      const entering = command.action === 'enter';
+      const practiceSeat = entering ? member.seat : null;
+      if (room.practice_seat === practiceSeat) return { ok: true, roomId: room.id, version: room.version };
+      if (room.practice_seat !== null && room.practice_seat !== member.seat) return practiceLocked(event, command.commandId);
+      if (entering) {
+        if (room.host_seat !== member.seat) return errorAck(event, command.commandId, 'HOST_ONLY', '仅房主可以进入本地练习');
+        if (this.getMembers(room.id).length !== 1) return errorAck(event, command.commandId, 'PRACTICE_REQUIRES_SOLO', '有好友入座时可在房间内开始对局');
+        const supported = room.game_id === 'twenty-four' || (room.game_id === 'texas-holdem'
+          ? this.getPokerBots(room.id).length > 0 : supportsBoardBots(room.game_id) && this.getBoardBots(room).length === 1);
+        if (!supported) return errorAck(event, command.commandId, 'PRACTICE_UNAVAILABLE', '当前房间无法进入本地练习');
+      }
+      const nowMs = Date.now();
+      this.database.raw.prepare('UPDATE room_members SET ready=0 WHERE room_id=?').run(room.id);
+      this.database.raw.prepare('UPDATE rooms SET practice_seat=?, version=version+1, last_activity_ms=?, cleanup_at_ms=? WHERE id=?')
+        .run(practiceSeat, nowMs, nowMs + WAITING_TTL_MS, room.id);
+      return { ok: true, roomId: room.id, version: room.version + 1 };
+    });
+    if (ack.ok) this.emitSnapshots(command.roomId);
+    else this.emitSnapshotsToSession(command.roomId, sessionId);
     return ack;
   }
 
@@ -738,7 +825,7 @@ export class RoomService {
         if (room.status === 'finished' && members.some((item) => this.findActiveMembership(item.session_id))) {
           return fail('POKER_RESTART_UNAVAILABLE', '已有成员进入其他房间');
         }
-        if (members.length === 1) return this.returnToWaiting(room);
+        if (members.length === 1) return this.resetWaitingRoom(room);
         nextVote = { round, proposal: { id: randomUUID(), approvals: [member.seat] } };
       } else if (command.action === 'cancel' || command.action === 'reject') {
         nextVote = { round, proposal: null, notice: command.action === 'cancel' ? 'cancelled' : 'declined' };
@@ -748,7 +835,7 @@ export class RoomService {
         if (!proposal) return fail('POKER_RESTART_STALE', '本次重开表决已失效');
         if (proposal.approvals.includes(member.seat)) return { ok: true, roomId: room.id, version: room.version };
         const approvals = [...proposal.approvals, member.seat];
-        if (members.every((item) => approvals.includes(item.seat))) return this.returnToWaiting(room);
+        if (members.every((item) => approvals.includes(item.seat))) return this.resetWaitingRoom(room);
         nextVote = { round, proposal: { id: proposal.id, approvals } };
       }
       const cleanupAt = room.status === 'finished' && !nextVote.proposal ? nowMs + FINISHED_TTL_MS : room.cleanup_at_ms;
@@ -762,13 +849,14 @@ export class RoomService {
     return ack;
   }
 
-  private returnToWaiting(room: RoomRow): CommandAck {
+  private resetWaitingRoom(room: RoomRow): CommandAck {
     this.database.raw.prepare(`UPDATE room_members SET ready=0, rematch_ready=0,
       disconnect_deadline_ms=NULL, disconnect_order=NULL, restart_rejoined_at_ms=NULL WHERE room_id=?`).run(room.id);
     const nowMs = Date.now();
-    this.database.raw.prepare(`UPDATE rooms SET status='waiting', version=version+1, state_json=NULL,
+    this.database.raw.prepare(`UPDATE rooms SET status='waiting', version=?, state_json=NULL,
       pause_reason=NULL, paused_remaining_ms=NULL, restart_deadline_ms=NULL, next_round_at_ms=NULL,
-      finish_reason=NULL, poker_restart_json=NULL, last_activity_ms=?, cleanup_at_ms=? WHERE id=?`).run(nowMs, nowMs + WAITING_TTL_MS, room.id);
+      finish_reason=NULL, poker_restart_json=NULL, practice_seat=NULL, last_activity_ms=?, cleanup_at_ms=? WHERE id=?`)
+      .run(room.version + 1, nowMs, nowMs + WAITING_TTL_MS, room.id);
     return { ok: true, roomId: room.id, code: room.code, version: room.version + 1 };
   }
 
@@ -819,6 +907,7 @@ export class RoomService {
       if (!room || !member) return errorAck(event, command.commandId, 'NOT_A_MEMBER', '你不在这个房间');
       if (!supported(room.game_id) || room.host_seat !== member.seat) return errorAck(event, command.commandId, 'HOST_ONLY', '仅支持此设置的房间房主可以操作');
       if (room.version !== command.expectedVersion) return errorAck(event, command.commandId, 'VERSION_CONFLICT', '房间已更新，请重试', true, room.version);
+      if (room.practice_seat !== null) return practiceLocked(event, command.commandId);
       const result = change(room);
       if (result === null) return { ok: true, roomId: room.id, version: room.version };
       if (result !== true) return result;
@@ -870,7 +959,7 @@ export class RoomService {
     return observation ?? errorAck(event, command.commandId, 'NOT_YOUR_TURN', '轮到你时可以获取行动建议');
   }
 
-  private executeRoomCommand(event: string, sessionId: string, command: ReopenRoomCommand, operation: () => CommandAck): CommandAck {
+  private executeRoomCommand(event: string, sessionId: string, command: ReturnToWaitingCommand, operation: () => CommandAck): CommandAck {
     return this.database.transaction(() => {
       const hash = requestHash({ event, ...command });
       const receipt = this.database.raw.prepare('SELECT request_hash, outcome_json FROM processed_actions WHERE session_id=? AND action_id=?')
@@ -906,9 +995,10 @@ export class RoomService {
           : state?.kind === 'texas-holdem' && room.status !== 'finished' ? finishStateByForfeit(state, member.seat, 'leave') : state;
         this.database.raw.prepare('DELETE FROM room_members WHERE room_id=? AND session_id=?').run(room.id, sessionId);
         this.database.raw.prepare(`UPDATE rooms SET status=?, state_json=?, version=version+1, last_activity_ms=?, cleanup_at_ms=?,
-          pause_reason=NULL, paused_remaining_ms=NULL, restart_deadline_ms=NULL, next_round_at_ms=NULL, poker_restart_json=NULL WHERE id=?`)
+          pause_reason=NULL, paused_remaining_ms=NULL, restart_deadline_ms=NULL, next_round_at_ms=NULL, poker_restart_json=NULL,
+          practice_seat=CASE WHEN practice_seat=? THEN NULL ELSE practice_seat END WHERE id=?`)
           .run(room.status === 'waiting' ? 'waiting' : 'finished', aborted ? serializeGameState(aborted) : null,
-            nowMs, nowMs + (room.status === 'waiting' ? WAITING_TTL_MS : FINISHED_TTL_MS), room.id);
+            nowMs, nowMs + (room.status === 'waiting' ? WAITING_TTL_MS : FINISHED_TTL_MS), member.seat, room.id);
         this.database.raw.prepare('UPDATE room_members SET disconnect_deadline_ms=NULL, disconnect_order=NULL WHERE room_id=?').run(room.id);
         this.transferMultiplayerHost(room.id);
       });
@@ -933,8 +1023,9 @@ export class RoomService {
       const version = room.version + 1;
       this.database.transaction(() => {
         this.database.raw.prepare('DELETE FROM room_members WHERE room_id=? AND session_id=?').run(room.id, sessionId);
-        this.database.raw.prepare('UPDATE rooms SET version=?, last_activity_ms=?, cleanup_at_ms=? WHERE id=?')
-          .run(version, nowMs, nowMs + WAITING_TTL_MS, room.id);
+        this.database.raw.prepare(`UPDATE rooms SET version=?, last_activity_ms=?, cleanup_at_ms=?,
+          practice_seat=CASE WHEN practice_seat=? THEN NULL ELSE practice_seat END WHERE id=?`)
+          .run(version, nowMs, nowMs + WAITING_TTL_MS, member.seat, room.id);
       });
       this.leaveSessionSockets(sessionId, room.id);
       this.emitSnapshots(room.id);
@@ -1328,9 +1419,13 @@ export class RoomService {
     }
 
     const expiredRooms = this.database.raw.prepare(`
-      SELECT id FROM rooms r WHERE r.status IN ('waiting', 'finished') AND r.cleanup_at_ms<=? AND NOT ${FINISHED_POKER_RESTART_VOTE}
-    `).all(nowMs) as Array<{ id: string }>;
-    for (const room of expiredRooms) this.closeRoom(room.id, 'room_expired');
+      SELECT r.id, m.session_id AS practice_owner FROM rooms r
+      LEFT JOIN room_members m ON m.room_id=r.id AND m.seat=r.practice_seat
+      WHERE r.status IN ('waiting', 'finished') AND r.cleanup_at_ms<=? AND NOT ${FINISHED_POKER_RESTART_VOTE}
+    `).all(nowMs) as Array<{ id: string; practice_owner: string | null }>;
+    for (const room of expiredRooms) {
+      if (!room.practice_owner || !this.isOnline(room.practice_owner)) this.closeRoom(room.id, 'room_expired');
+    }
     this.database.raw.prepare(`
       DELETE FROM guest_sessions
       WHERE expires_at_ms<=? AND id NOT IN (SELECT session_id FROM room_members)
@@ -1377,6 +1472,7 @@ export class RoomService {
       version: room.version,
       hostSeat: room.host_seat,
       mySeat,
+      practiceSeat: room.practice_seat,
       members: members.map((member) => ({
         seat: member.seat,
         nickname: member.nickname,
@@ -1547,20 +1643,23 @@ export class RoomService {
   }
 
   private finishWithLoser(room: RoomRow, loser: PlayerSeat, reason: string, nowMs: number): void {
-    const state = parseGameState(room);
-    if (state && this.finishExpiredGomoku(room, state, nowMs)) return;
-    const finishedState = state ? finishStateByForfeit(state, loser, reason === 'left_room' ? 'leave' : 'disconnect') : null;
     this.database.transaction(() => {
-      this.database.raw.prepare(`
-        UPDATE rooms SET status='finished', state_json=?, state_schema_version=?, pause_reason=NULL, paused_remaining_ms=NULL,
-          restart_deadline_ms=NULL, next_round_at_ms=NULL, finish_reason=?, poker_restart_json=NULL, version=version+1,
-          last_activity_ms=?, cleanup_at_ms=? WHERE id=?
-      `).run(finishedState ? serializeGameState(finishedState) : null, gameStateSchemaVersion(room.game_id), reason, nowMs, nowMs + FINISHED_TTL_MS, room.id);
-      this.database.raw.prepare(`
-        UPDATE room_members SET disconnect_deadline_ms=NULL, disconnect_order=NULL WHERE room_id=?
-      `).run(room.id);
-    this.transferMultiplayerHost(room.id);
+      if (this.persistForfeit(room, parseGameState(room), loser, reason, nowMs)) this.transferMultiplayerHost(room.id);
     });
+  }
+
+  private persistForfeit(room: RoomRow, state: GameState | null, loser: PlayerSeat, reason: string, nowMs: number): boolean {
+    if (state && this.finishExpiredGomoku(room, state, nowMs)) return false;
+    const finishedState = state ? finishStateByForfeit(state, loser, reason === 'left_room' ? 'leave' : 'disconnect') : null;
+    this.database.raw.prepare(`
+      UPDATE rooms SET status='finished', state_json=?, state_schema_version=?, pause_reason=NULL, paused_remaining_ms=NULL,
+        restart_deadline_ms=NULL, next_round_at_ms=NULL, finish_reason=?, poker_restart_json=NULL, version=version+1,
+        last_activity_ms=?, cleanup_at_ms=? WHERE id=?
+    `).run(finishedState ? serializeGameState(finishedState) : null, gameStateSchemaVersion(room.game_id), reason, nowMs, nowMs + FINISHED_TTL_MS, room.id);
+    this.database.raw.prepare(`
+      UPDATE room_members SET disconnect_deadline_ms=NULL, disconnect_order=NULL WHERE room_id=?
+    `).run(room.id);
+    return true;
   }
 
   private closeRoom(roomId: string, code: string): void {
@@ -1579,13 +1678,13 @@ export class RoomService {
     for (const member of members) this.leaveSessionSockets(member.session_id, roomId);
   }
 
-  private findActiveMembership(sessionId: string): { room_id: string; code: string } | undefined {
+  private findActiveMembership(sessionId: string, excludingRoomId: string | null = null): { room_id: string; code: string } | undefined {
     return this.database.raw.prepare(`
       SELECT r.id AS room_id, r.code FROM rooms r JOIN room_members m ON m.room_id=r.id
-      WHERE m.session_id=? AND (r.status IN ('waiting', 'active', 'paused')
+      WHERE m.session_id=? AND r.id IS NOT ? AND (r.status IN ('waiting', 'active', 'paused')
         OR (r.status='finished' AND r.game_id='splendor') OR ${FINISHED_POKER_RESTART_VOTE})
       LIMIT 1
-    `).get(sessionId) as { room_id: string; code: string } | undefined;
+    `).get(sessionId, excludingRoomId) as { room_id: string; code: string } | undefined;
   }
 
   private getRoom(roomId: string): RoomRow | undefined {

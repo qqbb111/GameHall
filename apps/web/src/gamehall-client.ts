@@ -9,6 +9,7 @@ import type {
   GameId,
   GameSnapshot,
   RoomMessage,
+  RoomPracticeCommand,
   RoomSnapshot,
   ServerToClientEvents,
   SessionResponse,
@@ -68,6 +69,7 @@ export function useGameHallClient() {
   const roomEpochRef = useRef(0);
   const uncertainActionRef = useRef<{ command: GameActionCommand; epoch: number; socket: GameHallSocket | null } | null>(null);
   const inFlightActionRef = useRef<{ roomId: string; epoch: number } | null>(null);
+  const roomTransitionRef = useRef<{ epoch: number } | null>(null);
   const syncRoomRef = useRef<(roomId: string) => Promise<CommandAck>>(async () => ({ ok: false } as CommandAck));
   const [loading, setLoading] = useState(true);
   const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting');
@@ -172,6 +174,8 @@ export function useGameHallClient() {
         latestRoomRef.current = snapshot;
         setRoom(snapshot);
         if (snapshot.status === 'waiting' || (current && current.roomId !== snapshot.roomId)) {
+          uncertainActionRef.current = null;
+          inFlightActionRef.current = null;
           setGame(null);
           setPokerSnapshots((recent) => recent.length ? [] : recent);
         }
@@ -461,9 +465,10 @@ export function useGameHallClient() {
     const identity = commandIdentity('game:action');
     if ('failure' in identity) return identity.failure;
     const epoch = roomEpochRef.current;
-    inFlightActionRef.current = { roomId: room.roomId, epoch };
+    const inFlight = { roomId: room.roomId, epoch };
+    inFlightActionRef.current = inFlight;
     const actionSocket = socketRef.current;
-    const relevant = () => roomEpochRef.current === epoch && latestRoomRef.current?.roomId === room.roomId;
+    const relevant = () => roomEpochRef.current === epoch && inFlightActionRef.current === inFlight;
     const command: GameActionCommand = {
       actionId: identity.id,
       roomId: room.roomId,
@@ -487,7 +492,7 @@ export function useGameHallClient() {
       }
       return result;
     } finally {
-      if (inFlightActionRef.current?.roomId === room.roomId && inFlightActionRef.current.epoch === epoch) inFlightActionRef.current = null;
+      if (inFlightActionRef.current === inFlight) inFlightActionRef.current = null;
     }
   }, [commandIdentity, emitWithAck, failCommand, room, syncRoomById]);
 
@@ -516,6 +521,38 @@ export function useGameHallClient() {
     const commandId = identity.id;
     return emitWithAck('room:reopen', { commandId, roomId: room.roomId, expectedVersion: room.version }, commandId);
   }, [commandIdentity, emitWithAck, failCommand, room]);
+
+  const changeRoomMode = useCallback(async (event: 'room:return-to-waiting' | 'room:practice', action?: RoomPracticeCommand['action']): Promise<CommandAck> => {
+    const current = latestRoomRef.current;
+    if (!current) return failCommand(event, null, 'NO_ROOM', '当前不在房间中');
+    const epoch = roomEpochRef.current;
+    if (roomTransitionRef.current?.epoch === epoch) {
+      return failCommand(event, null, 'ROOM_TRANSITION_PENDING', '上一操作正在确认，请稍候');
+    }
+    const identity = commandIdentity(event);
+    if ('failure' in identity) return identity.failure;
+    const transition = { epoch };
+    roomTransitionRef.current = transition;
+    const command = { commandId: identity.id, roomId: current.roomId, expectedVersion: current.version, ...(action && { action }) };
+    try {
+      const result = await emitWithAck(event, command, identity.id);
+      if (!result.ok && result.error.code === 'ACK_TIMEOUT' && roomEpochRef.current === epoch && socketRef.current?.connected) {
+        // A fresh snapshot resolves a lost acknowledgement without requesting a new transition.
+        const synced = await syncRoomById(current.roomId);
+        const latest = latestRoomRef.current;
+        if (synced.ok && roomEpochRef.current === epoch && latest?.status === 'waiting' && (
+          event === 'room:return-to-waiting' || (action === 'enter' ? latest.practiceSeat === latest.mySeat : latest.practiceSeat == null)
+        )) return { ok: true, roomId: latest.roomId, code: latest.code, version: latest.version };
+        if (synced.ok && roomEpochRef.current === epoch) setError(result.error);
+      }
+      return result;
+    } finally {
+      if (roomTransitionRef.current === transition) roomTransitionRef.current = null;
+    }
+  }, [commandIdentity, emitWithAck, failCommand, syncRoomById]);
+
+  const returnToWaiting = useCallback(() => changeRoomMode('room:return-to-waiting'), [changeRoomMode]);
+  const setRoomPractice = useCallback((action: RoomPracticeCommand['action']) => changeRoomMode('room:practice', action), [changeRoomMode]);
 
   const pokerCommand = useCallback(async (event: 'poker:bot:set' | 'poker:advice:set' | 'poker:advice' | 'poker:restart', options: object = {}): Promise<CommandAck> => {
     const current = latestRoomRef.current;
@@ -602,6 +639,8 @@ export function useGameHallClient() {
     requestRematch,
     startRoom,
     reopenRoom,
+    returnToWaiting,
+    setRoomPractice,
     pokerCommand,
     setBoardBot,
     sendMessage,

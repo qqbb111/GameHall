@@ -132,6 +132,98 @@ describe('useGameHallClient connection recovery', () => {
     deliver('game:snapshot', game);
     expect(result.current.game?.version).toBe(14);
   });
+
+  it('返回等待房只发送一次版本化命令，清除牌局历史但保留房间和消息', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionResponse('ABC234')));
+    const { result } = renderHook(() => useGameHallClient());
+    await waitFor(() => expect(socketMocks.sockets).toHaveLength(1));
+    const socket = socketMocks.sockets[0]!;
+    const room = { roomId: 'room', code: 'ABC234', gameId: 'texas-holdem', version: 10, status: 'active', mySeat: 0, members: [] };
+    const game = { roomId: 'room', gameId: 'texas-holdem', version: 10, status: 'active', view: { phase: 'preflop' } };
+    const message = { roomId: 'room', messageId: 'msg', seat: 1, content: '下一局继续' };
+    act(() => {
+      socket.connected = true;
+      socket.trigger('connect');
+      socket.trigger('room:snapshot', room);
+      socket.trigger('game:snapshot', game);
+      socket.trigger('room:message:history', { roomId: 'room', messages: [message] });
+    });
+    expect(result.current.game).toEqual(game);
+    expect(result.current.pokerSnapshots).toHaveLength(1);
+    let pending!: Promise<CommandAck>;
+    act(() => { pending = result.current.returnToWaiting(); });
+    await act(async () => {
+      await expect(result.current.returnToWaiting()).resolves.toMatchObject({ ok: false, error: { code: 'ROOM_TRANSITION_PENDING' } });
+      expect(socket.timedEmits).toHaveLength(1);
+      expect(socket.timedEmits[0]).toMatchObject({ event: 'room:return-to-waiting', payload: {
+        roomId: 'room', commandId: expect.any(String), expectedVersion: 10,
+      } });
+      socket.trigger('room:snapshot', { ...room, status: 'waiting', version: 11 });
+      socket.trigger('game:snapshot', game);
+      socket.timedEmits[0]!.ack(null, { ok: true, roomId: 'room', version: 11 });
+      await expect(pending).resolves.toMatchObject({ ok: true });
+    });
+    expect(result.current).toMatchObject({ room: { roomId: 'room', code: 'ABC234', status: 'waiting' }, game: null,
+      messages: [message], pokerSnapshots: [], error: null });
+  });
+
+  it('断线造成返回请求超时时保留房间，重连同步后允许重新发起', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionResponse('ABC234')));
+    const { result } = renderHook(() => useGameHallClient());
+    await waitFor(() => expect(socketMocks.sockets).toHaveLength(1));
+    const socket = socketMocks.sockets[0]!;
+    const room = { roomId: 'room', code: 'ABC234', gameId: 'gomoku', version: 3, status: 'paused' };
+    act(() => { socket.connected = true; socket.trigger('connect'); socket.trigger('room:snapshot', room); });
+    await act(async () => {
+      const pending = result.current.returnToWaiting();
+      socket.connected = false;
+      socket.trigger('disconnect');
+      socket.timedEmits[0]!.ack(new Error('disconnected'));
+      await expect(pending).resolves.toMatchObject({ ok: false, error: { code: 'ACK_TIMEOUT' } });
+    });
+    expect(result.current.room).toEqual(room);
+    expect(socket.timedEmits.map(({ event }) => event)).toEqual(['room:return-to-waiting']);
+    act(() => { socket.connected = true; socket.trigger('connect'); });
+    expect(socket.timedEmits[1]?.event).toBe('room:sync');
+    act(() => {
+      socket.trigger('room:snapshot', { ...room, version: 4 });
+      socket.timedEmits[1]!.ack(null, { ok: true, version: 4 });
+    });
+    await act(async () => {
+      const pending = result.current.returnToWaiting();
+      expect(socket.timedEmits[2]).toMatchObject({ event: 'room:return-to-waiting', payload: { expectedVersion: 4 } });
+      socket.timedEmits[2]!.ack(null, rejectedAck('room:return-to-waiting', 'VERSION_CONFLICT'));
+      await expect(pending).resolves.toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
+    });
+    expect(result.current.room).toMatchObject({ roomId: 'room', version: 4 });
+  });
+
+  it('通过最新练习标记核对丢失的进入确认，并用新版本退出练习', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionResponse('ABC234')));
+    const { result } = renderHook(() => useGameHallClient());
+    await waitFor(() => expect(socketMocks.sockets).toHaveLength(1));
+    const socket = socketMocks.sockets[0]!;
+    const room = { roomId: 'room', code: 'ABC234', gameId: 'twenty-four', version: 2, status: 'waiting', mySeat: 0, practiceSeat: null };
+    act(() => { socket.connected = true; socket.trigger('connect'); socket.trigger('room:snapshot', room); });
+    let entering!: Promise<CommandAck>;
+    act(() => { entering = result.current.setRoomPractice('enter'); });
+    expect(socket.timedEmits[0]).toMatchObject({ event: 'room:practice', payload: { roomId: 'room', action: 'enter', expectedVersion: 2 } });
+    act(() => socket.timedEmits[0]!.ack(new Error('timeout')));
+    await waitFor(() => expect(socket.timedEmits[1]?.event).toBe('room:sync'));
+    await act(async () => {
+      socket.trigger('room:snapshot', { ...room, practiceSeat: 0, version: 3 });
+      socket.timedEmits[1]!.ack(null, { ok: true, version: 3 });
+      await expect(entering).resolves.toMatchObject({ ok: true, roomId: 'room', version: 3 });
+    });
+    await act(async () => {
+      const exiting = result.current.setRoomPractice('exit');
+      expect(socket.timedEmits[2]).toMatchObject({ event: 'room:practice', payload: { roomId: 'room', action: 'exit', expectedVersion: 3 } });
+      socket.trigger('room:snapshot', { ...room, version: 4 });
+      socket.timedEmits[2]!.ack(null, { ok: true, version: 4 });
+      await expect(exiting).resolves.toMatchObject({ ok: true });
+    });
+    expect(result.current.room).toMatchObject({ roomId: 'room', practiceSeat: null });
+  });
   beforeEach(() => {
     socketMocks.sockets.length = 0;
     vi.mocked(io).mockClear();

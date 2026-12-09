@@ -27,6 +27,8 @@ export const joinRoomSchema = z.object({ commandId, nickname, code: roomCode }).
 export const readyRoomSchema = z.object({ commandId, roomId, ready: z.boolean() }).strict();
 const versionedRoomSchema = z.object({ commandId, roomId, expectedVersion: z.number().int().nonnegative() }).strict();
 export const reopenRoomSchema = versionedRoomSchema;
+export const returnToWaitingSchema = versionedRoomSchema;
+export const roomPracticeSchema = versionedRoomSchema.extend({ action: z.enum(['enter', 'exit']) });
 export const pokerLevels = ['easy', 'normal', 'hard'] as const;
 export const setPokerBotSchema = versionedRoomSchema.extend({ seat: pokerSeat, level: z.enum(pokerLevels).nullable() });
 export const boardBotGameIds = ['gomoku', 'connect-four', 'reversi', 'dots-and-boxes'] as const;
@@ -115,6 +117,8 @@ export type JoinRoomCommand = z.infer<typeof joinRoomSchema>;
 export type ReadyRoomCommand = z.infer<typeof readyRoomSchema>;
 export type StartRoomCommand = z.infer<typeof startRoomSchema>;
 export type ReopenRoomCommand = z.infer<typeof reopenRoomSchema>;
+export type ReturnToWaitingCommand = z.infer<typeof returnToWaitingSchema>;
+export type RoomPracticeCommand = z.infer<typeof roomPracticeSchema>;
 export type PokerRestartCommand = z.infer<typeof pokerRestartSchema>;
 export type SetPokerBotCommand = z.infer<typeof setPokerBotSchema>;
 export type SetBoardBotCommand = z.infer<typeof setBoardBotSchema>;
@@ -152,6 +156,7 @@ export type RoomSnapshot = {
   hostSeat: PlayerSeat;
   mySeat: PlayerSeat;
   members: RoomMemberView[];
+  practiceSeat?: PlayerSeat | null;
   botSeats?: Array<{ seat: PlayerSeat; level: (typeof pokerLevels)[number] }>;
   boardBotSeats?: BoardBotSeat[];
   pokerAdviceEnabled?: boolean;
@@ -220,6 +225,8 @@ export type ClientToServerEvents = {
   'room:ready': (command: ReadyRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:start': (command: StartRoomCommand, ack: (result: CommandAck) => void) => void;
   'room:reopen': (command: ReopenRoomCommand, ack: (result: CommandAck) => void) => void;
+  'room:return-to-waiting': (command: ReturnToWaitingCommand, ack: (result: CommandAck) => void) => void;
+  'room:practice': (command: RoomPracticeCommand, ack: (result: CommandAck) => void) => void;
   'poker:restart': (command: PokerRestartCommand, ack: (result: CommandAck) => void) => void;
   'poker:bot:set': (command: SetPokerBotCommand, ack: (result: CommandAck) => void) => void;
   'room:bot:set': (command: SetBoardBotCommand, ack: (result: CommandAck) => void) => void;

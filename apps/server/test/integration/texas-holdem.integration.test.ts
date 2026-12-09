@@ -429,6 +429,9 @@ describe('same-room Texas Hold’em restart vote', () => {
     running.database.raw.prepare('UPDATE rooms SET state_json=? WHERE id=?').run(JSON.stringify(allIn), roomId);
     expect(await vote(host, roomId, seed.version, propose)).toMatchObject({ ok: false, error: { code: 'POKER_RESTART_UNAVAILABLE' } });
     running.database.raw.prepare('UPDATE rooms SET state_json=? WHERE id=?').run(JSON.stringify(seed.state), roomId);
+    expect(await first!.socket.emitWithAck('room:return-to-waiting', {
+      roomId, expectedVersion: seed.version, commandId: randomUUID(),
+    })).toMatchObject({ ok: false, error: { code: 'POKER_RESTART_VOTE_REQUIRED' } });
     evaluate.mockClear();
     running.roomService.emitSnapshots(roomId);
     await waitFor(() => evaluate.mock.calls.length > 0);
@@ -547,6 +550,9 @@ describe('same-room Texas Hold’em restart vote', () => {
     expect(proposal.approvals).toEqual([0]);
     expect(await command(host, 'room:reopen', roomId, read(running, roomId).version))
       .toMatchObject({ ok: false, error: { code: 'POKER_RESTART_VOTE_REQUIRED' } });
+    expect(await guest!.socket.emitWithAck('room:return-to-waiting', {
+      roomId, expectedVersion: read(running, roomId).version, commandId: randomUUID(),
+    })).toMatchObject({ ok: false, error: { code: 'POKER_RESTART_VOTE_REQUIRED' } });
 
     const expiredAt = Date.now() - 1;
     running.database.raw.prepare('UPDATE rooms SET cleanup_at_ms=? WHERE id=?').run(expiredAt, roomId);

@@ -21,6 +21,8 @@ import {
   readyRoomSchema,
   startRoomSchema,
   reopenRoomSchema,
+  returnToWaitingSchema,
+  roomPracticeSchema,
   pokerRestartSchema,
   rematchSchema,
   setPokerBotSchema,
@@ -467,6 +469,26 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
         const parsed = reopenRoomSchema.safeParse(payload);
         return parsed.success ? roomService.reopenRoom(socket.data.sessionId, parsed.data)
           : { ok: false, error: commandError('room:reopen', null, 'INVALID_PAYLOAD', '重开参数不合法') };
+      });
+    });
+
+    socket.on('room:return-to-waiting', (payload, callback) => {
+      dispatchSocketCommand(socket, 'room:return-to-waiting', callback, () => {
+        const limited = rateLimitAck(socket, 'room:return-to-waiting', 20, 60_000, '返回等待房太频繁');
+        if (limited) return limited;
+        const parsed = returnToWaitingSchema.safeParse(payload);
+        return parsed.success ? roomService.returnToWaiting(socket.data.sessionId, parsed.data)
+          : { ok: false, error: commandError('room:return-to-waiting', null, 'INVALID_PAYLOAD', '返回等待房参数不合法') };
+      });
+    });
+
+    socket.on('room:practice', (payload, callback) => {
+      dispatchSocketCommand(socket, 'room:practice', callback, () => {
+        const limited = rateLimitAck(socket, 'room:practice', 30, 60_000, '练习状态切换太频繁');
+        if (limited) return limited;
+        const parsed = roomPracticeSchema.safeParse(payload);
+        return parsed.success ? roomService.setRoomPractice(socket.data.sessionId, parsed.data)
+          : { ok: false, error: commandError('room:practice', null, 'INVALID_PAYLOAD', '练习参数不合法') };
       });
     });
 

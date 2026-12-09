@@ -532,6 +532,15 @@ const migrations = [
         CHECK (poker_restart_json IS NULL OR json_valid(poker_restart_json));
     `,
   },
+  {
+    version: 12,
+    name: 'room_practice_seat',
+    sql: `
+      ALTER TABLE rooms ADD COLUMN practice_seat INTEGER
+        CHECK (practice_seat IS NULL OR (status='waiting' AND practice_seat BETWEEN 0 AND
+          CASE WHEN game_id='texas-holdem' THEN 7 WHEN game_id='splendor' THEN 3 ELSE 1 END));
+    `,
+  },
 ] as const;
 
 export class GameHallDatabase {
