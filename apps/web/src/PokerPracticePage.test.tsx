@@ -74,13 +74,31 @@ describe('poker practice', () => {
     expect(readPokerPractice({ getItem: () => JSON.stringify(invalid) })).toBeNull();
   });
 
-  it('keeps an unfinished saved match authoritative and uses its bot level for the worker', async () => {
+  it('starts heads-up when a waiting room replaces four saved opponents with one', () => {
+    const old = createPokerPractice({ count: 4, difficulty: 'normal', advice: true }, () => .2);
+    savePokerPractice(old);
+    const selected: PokerPracticeConfig = { count: 1, difficulty: 'normal', botLevels: ['normal'], advice: false };
+    const { container } = render(<PokerPracticePage resumeUnfinishedOnly initialConfig={selected} onExit={vi.fn()} />);
+    expect(container.querySelectorAll('.poker-seat')).toHaveLength(2);
+    expect(readPokerPractice()).toMatchObject({ config: selected, state: { playerCount: 2, handNumber: 1 } });
+    expect(JSON.parse(localStorage.getItem(pokerPracticeKey + ':backup')!)).toEqual(old);
+  });
+
+  it('starts a fresh table when the same number of computers swap levels', () => {
+    const old = createPokerPractice({ count: 2, difficulty: 'mixed', botLevels: ['hard', 'easy'], advice: false });
+    savePokerPractice({ ...old, revision: 2, state: step(old.state, 0, { type: 'call' }) });
+    const selected: PokerPracticeConfig = { ...old.config, botLevels: ['easy', 'hard'] };
+    render(<PokerPracticePage resumeUnfinishedOnly initialConfig={selected} onExit={vi.fn()} />);
+    expect(readPokerPractice()).toMatchObject({ revision: 1, config: selected, state: { actionSequence: 0 } });
+  });
+
+  it('resumes the hand and its bot worker only when effective seat levels match', () => {
     const worker = stubPokerWorker();
-    const config: PokerPracticeConfig = { count: 2, difficulty: 'mixed', advice: false, botLevels: ['hard', 'easy'] };
+    const config: PokerPracticeConfig = { count: 2, difficulty: 'hard', advice: false };
     const saved = createPokerPractice(config, () => .2);
     const moved = { ...saved, revision: 2, state: step(saved.state, 0, { type: 'call' }) };
     savePokerPractice(moved);
-    render(<PokerPracticePage resumeUnfinishedOnly initialConfig={{ count: 6, difficulty: 'easy', advice: true }} onExit={vi.fn()} />);
+    render(<PokerPracticePage resumeUnfinishedOnly initialConfig={{ ...config, botLevels: ['hard', 'hard'] }} onExit={vi.fn()} />);
     expect(readPokerPractice()).toEqual(moved);
     expect(worker.requests[0]?.level).toBe(practiceBotLevel(config, moved.state.turn!));
   });

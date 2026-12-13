@@ -8,7 +8,7 @@ import type { PracticeControls } from './solo-navigation';
 import { PokerAdvice } from './PokerAdvice';
 import { TexasHoldemGame } from './TexasHoldemGame';
 import { pokerDifficultyNames, type PokerDifficulty } from './poker-labels';
-import { createPokerPractice, pokerPracticeCounts, practiceBotLevel, readPokerPractice, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
+import { createPokerPractice, pokerPracticeCounts, practiceBotLevel, readPokerPractice, samePracticeBots, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
 import type { PokerSnapshot } from './poker-presentation';
 import { useMediaQuery } from './useMediaQuery';
 import { usePokerPresentation } from './usePokerPresentation';
@@ -19,7 +19,12 @@ const noSnapshots: PokerSnapshot[] = [];
 export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRef, initialConfig, resumeUnfinishedOnly }: PracticeControls & { initialConfig?: PokerPracticeConfig | undefined }) {
   const [match, setMatch] = useState(() => {
     const saved = readPokerPractice();
-    return saved && (!resumeUnfinishedOnly || saved.state.phase !== 'finished') ? saved : createPokerPractice(initialConfig);
+    if (!saved) return createPokerPractice(initialConfig);
+    if (!resumeUnfinishedOnly) return saved;
+    if (saved.state.phase === 'finished' || (initialConfig && !samePracticeBots(saved.config, initialConfig))) {
+      return createPokerPractice(initialConfig);
+    }
+    return saved;
   });
   const [table, setTable] = useState(1);
   const [observing, setObserving] = useState(false);

@@ -21,6 +21,11 @@ export function practiceBotLevel({ difficulty, botLevels }: PokerPracticeConfig,
   return difficulty === 'mixed' ? possibleLevels[(seat - 1) % possibleLevels.length] ?? 'normal' : difficulty;
 }
 
+export function samePracticeBots(saved: PokerPracticeConfig, selected: PokerPracticeConfig): boolean {
+  return saved.count === selected.count && pokerPracticeCounts.slice(0, selected.count).every(seat =>
+    practiceBotLevel(saved, seat) === practiceBotLevel(selected, seat));
+}
+
 function validCard(card: PokerCard): boolean {
   return Number.isInteger(card.id) && card.id >= 0 && card.id < 52
     && card.suit === ['S', 'H', 'D', 'C'][Math.floor(card.id / 13)] && card.rank === card.id % 13 + 2;
