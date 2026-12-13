@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="168" viewBox="0 0 120 168">
+ <defs>
+  <linearGradient id="red" x2="1" y2="1">
+    <stop stop-color="#a7473d"/><stop offset=".5" stop-color="#83332c"/><stop offset="1" stop-color="#591b1d"/>
+  </linearGradient>
+  <pattern id="diamond" width="16" height="16" patternUnits="userSpaceOnUse">
+   <path d="M8 0 16 8 8 16 0 8Z" fill="none" stroke="#ebbb78" stroke-width=".95" opacity=".72"/>
+   <path d="M8 5 10 8 8 11 6 8Z" fill="#dfaf70"/>
+  </pattern>
+  <path id="c" d="M14 30V14H30M14 26Q24 24 26 14M14 20L20 14" stroke="#e7bf80" stroke-width="1.8" fill="none"/>
+ </defs>
+ <rect width="120" height="168" rx="9" fill="#efe2c7"/>
+ <rect x="5" y="5" width="110" height="158" rx="6" fill="url(#red)"/>
+ <rect x="9" y="9" width="102" height="150" rx="3" stroke="#efcd8f" fill="none" stroke-width="1.5"/>
+ <rect x="15" y="15" width="90" height="138" fill="url(#diamond)"/>
+ <use href="#c"/><use href="#c" transform="translate(120) scale(-1 1)"/>
+ <use href="#c" transform="translate(0 168) scale(1 -1)"/><use href="#c" transform="translate(120 168) scale(-1)"/>
+ <g transform="translate(60 84)">
+  <path d="M0-42 35 0 0 42-35 0Z" fill="#76271f" stroke="#f1c489" stroke-width="2"/>
+  <circle r="24" fill="none" stroke="#efc585" stroke-width="1.3"/>
+  <g stroke="#f6d59f" fill="#f6d59f" stroke-width="2">
+   <path d="M-15-7H15M-15 7H15M-7-15V15M7-15V15"/>
+   <circle cx="-7" cy="-7" r="3.7"/><circle cx="-7" cy="7" r="3.7"/><circle cx="7" cy="-7" r="3.7" fill="#782720"/>
+  </g>
+ </g>
+</svg>

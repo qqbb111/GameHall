@@ -35,5 +35,10 @@ export function usePokerPresentation(latest: PokerSnapshot | null, snapshots: re
     const timer = window.setTimeout(() => setSequence((current) => current.frames[0] === frame ? { ...current, frames: current.frames.slice(1) } : current), frame.ms);
     return () => window.clearTimeout(timer);
   }, [frame]);
-  return { locked: Boolean(frame), frame, stable: latest ? { id: String(latest.version), seatActions: pokerSeatActions(latest.view) } : undefined };
+  // Only skip the payout of the confirmed hand. Never discard later snapshots.
+  const finishPayout = frame?.view.lastHandResult && frame.view.handNumber === latest?.view.handNumber
+    ? () => setSequence(current => current.scope === scope && current.latest?.view.handNumber === frame.view.handNumber
+      ? { ...current, frames: [] } : current)
+    : undefined;
+  return { locked: Boolean(frame), finishPayout, frame, stable: latest ? { id: String(latest.version), seatActions: pokerSeatActions(latest.view) } : undefined };
 }

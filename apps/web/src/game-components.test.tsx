@@ -441,8 +441,8 @@ describe('game components', () => {
     expect(screen.getByText(/未摊牌的手牌继续保密/)).toBeInTheDocument();
     expect(container.querySelectorAll('.poker-community .poker-card')).toHaveLength(5);
     expect(container.querySelectorAll('.poker-table-layout [data-chip-value]')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: '添加 25 筹码' })).toBeDisabled();
-    expect(screen.getByRole('textbox', { name: '加注至' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '添加 25 筹码' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: '加注至' })).toBeNull();
     expect(screen.getByText('已派彩')).toBeInTheDocument();
     expect(screen.getByLabelText('对手手牌').querySelectorAll('.poker-card.is-hidden')).toHaveLength(2);
     const ready = within(actions).getByRole('button', { name: '准备下一手' });

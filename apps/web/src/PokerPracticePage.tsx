@@ -105,7 +105,7 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
   }
 
   async function submit(action: TexasHoldemAction) {
-    if (presentation.locked || eliminated) return;
+    if (eliminated || (presentation.locked && !(action.type === 'readyNextHand' && presentation.finishPayout))) return;
     setMatch((current) => {
       if (current.state !== match.state) return current;
       const result = applyTexasHoldemAction(current.state, 0, action);
@@ -147,8 +147,8 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
       <section className="room-main">
         <div className="game-stage">
           <TexasHoldemGame key={table} state={presentation.frame?.view ?? view} snapshotVersion={presentation.frame?.version ?? latest.version}
-            mySeat={0} active={!presentation.locked} botSeats={view.players.filter(({ seat }) => seat !== 0)}
-            onAction={(action) => submit(action as TexasHoldemAction)} sequencePresentation={presentation.frame ?? presentation.stable}
+            mySeat={0} active={!presentation.locked || Boolean(presentation.finishPayout)} botSeats={view.players.filter(({ seat }) => seat !== 0)}
+            onAction={(action) => submit(action as TexasHoldemAction)} onFinishPayout={presentation.finishPayout} sequencePresentation={presentation.frame ?? presentation.stable}
             title={<h1 tabIndex={-1}>德州扑克</h1>} handTools={advicePanel}
             actionStatus={eliminated ? observing && !finished ? '观战中' : '已出局' : undefined}
             resultControls={endedControls} />

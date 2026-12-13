@@ -29,12 +29,13 @@ export function movePokerDealer(table: HTMLDivElement, previous: number, destina
   const total = lengths.reduce((sum, piece) => sum + piece, 0);
   if (total === 0) return;
   const target = center(end);
+  const scale = table.getBoundingClientRect().width / table.offsetWidth || 1;
   let traveled = 0;
   const frames = path.map((point, index) => {
     traveled += lengths[index - 1] ?? 0;
     return {
       offset: traveled / total,
-      transform: `translate(${point.x - target.x}px, ${point.y - target.y}px)`,
+      transform: `translate(${(point.x - target.x) / scale}px, ${(point.y - target.y) / scale}px)`,
     };
   });
   const animation = button.animate(frames, { duration: Math.min(720, 480 + stopIndex * 60), easing: 'ease-out', fill: 'backwards' });

@@ -1,0 +1,1118 @@
+.poker-stage i, .poker-stage em { font-style: normal; }
+.poker-stage b { font-family: var(--numeral); font-variant-numeric: lining-nums tabular-nums; }
+.poker-stage .icon { width: 21px; height: 21px; }
+
+/* A padded leather rail, piping and an inset betting line. */
+.poker-stage .poker-table-layout {
+  position: relative;
+  min-height: 0;
+  background: var(--grain),radial-gradient(ellipse at center,#67523b 0%,#372e23 49%,#1a1a16 70%,#0b1110 95%);
+  background-blend-mode: soft-light,normal;
+  background-size: 90px,cover;
+  isolation: isolate;
+}
+.poker-stage .scene { position: absolute; inset: 0; }
+.poker-stage .rail, .poker-stage .leather, .poker-stage .velvet, .poker-stage .line { position: absolute; }
+.poker-stage .rail {
+  inset: 8.8% 5.9% 9.4%;
+  border-radius: 44% / 50%;
+  background: linear-gradient(142deg,#2a221a 3%,#967952 20%,#554432 28%,#1d1a14 62%,#896940 89%);
+  box-shadow: 0 1px 1px #baa16d,inset 0 1px 2px #c5a173,0 8px 1px #30251c,0 10px 0 #130f0c,0 30px 42px #030403a8,0 12px 12px #000a;
+}
+.poker-stage .leather {
+  inset: 4px;
+  border-radius: inherit;
+  background: var(--grain),linear-gradient(180deg,#57554d 0%,#292a26 5%,#1a1b17 15%,#101512 63%,#272924 93%,#46433c 98%,#2b2a25 100%);
+  background-size: 58px,cover;
+  background-blend-mode: soft-light,normal;
+  box-shadow: inset 0 2px 3px #8f7858,inset 0 -5px 9px #0b0909,0 0 2px 2px #0a0c0a;
+}
+.poker-stage .leather:before, .poker-stage .leather:after, .poker-stage .velvet:before, .poker-stage .velvet:after, .poker-stage .line:after {
+  content: "";
+  position: absolute;
+}
+.poker-stage .leather:after { inset: 9px; border-radius: inherit; border: 1px dashed #be9c656e; }
+.poker-stage .leather:before {
+  inset: 15px;
+  border-radius: inherit;
+  border: 1px solid #080b0a;
+  box-shadow: inset 0 0 6px 3px #000c,0 1px 1px #fcdcaa4a;
+}
+.poker-stage .velvet {
+  inset: 28px;
+  border-radius: 43.6% / 50%;
+  background: var(--grain),radial-gradient(ellipse at 48% 42%,#217356 0%,#10563e 41%,#0c402f 70%,#06271e 100%);
+  background-size: 118px,cover;
+  background-blend-mode: soft-light,normal;
+  box-shadow: 0 0 0 1px #322c22,0 0 0 2px #ad8952,0 1px 0 4px #130e09,0 -2px 1px 4px #b89b67,0 -2px 3px 6px #040805,0 2px 2px 6px #181d16,inset 0 14px 35px 5px #001b16a8,inset 0 2px 13px 5px #0009;
+}
+.poker-stage .velvet:before {
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(123deg,#deeec512 0px,transparent 1px 3px);
+  mix-blend-mode: soft-light;
+}
+.poker-stage .line { inset: 13% 9%; border: 1px solid #e2c48150; border-radius: 44% / 50%; }
+.poker-stage .line:after { inset: 4px; border-radius: inherit; border: 1px solid #d6b56e20; }
+.poker-stage .line i {
+  position: absolute;
+  top: 0;
+  left: 35%;
+  height: 6px;
+  width: 6px;
+  transform: translate(-50%,-50%) rotate(45deg);
+  background: #dbbd7999;
+}
+.poker-stage .line i:nth-child(even) { left: 65%; }
+.poker-stage .line i:nth-child(n+3) { top: 100%; }
+
+/* Physical cards and chips */
+.poker-stage .poker-card {
+  display: block;
+  position: relative;
+  flex: none;
+  width: var(--card);
+  aspect-ratio: 5/7;
+  border-radius: calc(var(--card)*.072);
+}
+.poker-stage .poker-card:not(.is-hidden,.is-placeholder), .poker-stage .poker-card.is-hidden {
+  background: #f5eddb;
+  box-shadow: inset 0 1px 1px #fffa,0 1px #c1b69d,0 2px #9a8c71,0 3px 3px #080a065e,0 6px 12px #031f19a6;
+}
+.poker-stage .poker-card:not(.is-hidden,.is-placeholder):after, .poker-stage .poker-card.is-hidden:after {
+  content: "";
+  inset: 0;
+  position: absolute;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 1px #fff9,inset 0 0 0 1px #aa8c583b;
+  background: linear-gradient(125deg,#fff2,transparent 48%,#3a230308);
+}
+.poker-stage .poker-card:not(.is-hidden,.is-placeholder) img, .poker-stage .poker-card:not(.is-hidden,.is-placeholder) svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.poker-stage .poker-card:not(.is-hidden,.is-placeholder) img { filter: brightness(1.075) saturate(.94); }
+.poker-stage .poker-card:not(.is-hidden,.is-placeholder) svg {
+  color: #151b1a;
+  fill: currentColor;
+  font: 800 69px var(--numeral);
+  letter-spacing: -.04em;
+  background: radial-gradient(ellipse at 12% 13%,#fff9ec,#f0e6d2);
+}
+.poker-stage .poker-card:not(.is-hidden,.is-placeholder) [data-red] svg { color: #b11f23; }
+.poker-stage .poker-card.is-hidden {
+  background: #863127 url('./assets/holdem/back.svg') center/100% 100% no-repeat;
+  box-shadow: 0 1px 0 #ac9475,0 3px 5px #05080599,0 7px 10px #00120da3;
+}
+.poker-stage .poker-card.is-placeholder {
+  background: #00191119;
+  box-shadow: 0 1px #d8eacd16,inset 0 0 12px #00140d1f,inset 0 0 0 1.4px #d3e2b841;
+  display: grid;
+  place-items: center;
+}
+.poker-stage .poker-card.is-placeholder b {
+  width: 14%;
+  aspect-ratio: 1;
+  transform: rotate(45deg);
+  border: 1px solid #e5d49f6e;
+  box-shadow: 0 0 0 3px #09452f3d;
+}
+.poker-stage .bet {
+  display: flex;
+  align-items: center;
+  --chip: 26px;
+  position: absolute;
+  justify-content: center;
+  gap: 0;
+  font-size: 20px;
+  text-shadow: 0 1px 3px #021a13;
+  white-space: nowrap;
+  line-height: 1;
+}
+.poker-stage .bet b { margin-left: 7px; }
+.poker-stage .dealer {
+  background: radial-gradient(ellipse at 30% 36%,#fffef0,#f3ead4 58%,#ad9574 91%);
+  color: #7b5837;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 1px 1px white,0 2px 0 #a79878,0 3px 0 #8e785c,0 5px 7px #08110b9e;
+  border-radius: 100%;
+  width: 100%;
+  height: 100%;
+  font: 900 17px/1 var(--serif);
+  text-shadow: 0 1px #fff;
+  position: absolute;
+  inset: 0;
+}
+.poker-stage .dealer span {
+  display: grid;
+  place-items: center;
+  width: 84%;
+  height: 84%;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 2px #81634081,0 1px 0 white;
+  border: 1px solid #95764386;
+}
+
+/* Table centre and the player's own cards stay put across all variants. */
+.poker-stage .board { position: absolute; left: 50%; top: 49%; transform: translate(-50%,-50%); --card: 90px; }
+.poker-stage .shared { display: flex; gap: 11px; }
+.poker-stage .pot {
+  --chip: 39px;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 22px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  color: #e4dfc3;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px #00211280;
+}
+.poker-stage .poker-pot-summary>b { color: var(--ivory); font-size: 34px; }
+.poker-stage .imprint, .poker-stage .show {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 26px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.poker-stage .imprint { font: 20px Georgia,'Times New Roman',serif; color: #d8dfb439; gap: 11px; text-shadow: 0 1px 0 #00403166; }
+.poker-stage .imprint b { font: inherit; }
+.poker-stage .imprint span { height: 1px; width: 64px; background: linear-gradient(90deg,transparent,currentColor); }
+.poker-stage .imprint span:last-child { transform: rotate(180deg); }
+.poker-stage .hero {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  position: absolute;
+  bottom: 4.8%;
+  left: 50%;
+  transform: translateX(-50%);
+  --card: 96px;
+}
+.poker-stage .hero .dealer-anchor { right: calc(100% + 39px); top: 24%; }
+.poker-stage .personal, .poker-stage .hand { display: flex; align-items: center; }
+.poker-stage .mine {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 120px;
+  padding: 16px 17px 16px 0;
+  margin-right: -17px;
+  color: var(--ivory);
+  text-shadow: 0 2px 4px #021411;
+}
+.poker-stage .mine>.player-label { font: 600 17px/1 var(--sans); }
+.poker-stage .signal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 660;
+  letter-spacing: .06em;
+  color: #f7cd82;
+  margin-top: 3px;
+}
+.poker-stage .signal i { box-shadow: 0 0 10px 2px #ffc96880; }
+.poker-stage .hero:before {
+  content: "";
+  position: absolute;
+  inset: -18% -28% -10%;
+  background: radial-gradient(ellipse closest-side,#eace8240,transparent);
+  z-index: -1;
+}
+.poker-stage .mine:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -70%;
+  border-radius: 14px;
+  z-index: -1;
+  background: linear-gradient(135deg,#263831,#162822 80%);
+  border: 1.5px solid #e9c07f;
+  box-shadow: inset 0 0 0 3px #263026,0 3px 10px #05170d99,0 0 22px #ffd57f40;
+}
+.poker-stage .mine:after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 22%;
+  height: 56%;
+  width: 3px;
+  border-radius: 2px;
+  background: #ffe5ad;
+  box-shadow: 0 0 12px 1px #e5b772;
+}
+
+/* The seat anchors follow the same clock positions. */
+.poker-stage .seat {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  --avatar: 46px;
+  --card: 51px;
+  --name: 16px;
+  --score: 21px;
+  --caption: 14px;
+  --tag: 12px;
+  --gap: 10px;
+  --tile: 186px;
+}
+.poker-stage .n, .poker-stage .nw, .poker-stage .ne { top: 14%; }
+.poker-stage .n { left: 50%; }
+.poker-stage .nw, .poker-stage .ne { top: 17%; }
+.poker-stage .nw { left: 26%; }
+.poker-stage .ne { left: 74%; }
+.poker-stage .w, .poker-stage .e { top: 49%; }
+.poker-stage .w { left: 11%; }
+.poker-stage .e { left: 89%; }
+.poker-stage .sw, .poker-stage .se { top: 82%; }
+.poker-stage .sw { left: 24%; }
+.poker-stage .se { left: 76%; }
+.poker-stage .who {
+  display: grid;
+  grid-template-columns: var(--avatar) 1fr;
+  align-items: center;
+  grid-template-rows: auto auto;
+  gap: 4px var(--gap);
+  text-shadow: 0 1px 2px #0810099e;
+}
+.poker-stage .portrait {
+  grid-row: 1/3;
+  width: var(--avatar);
+  aspect-ratio: 1;
+  background: url('./assets/holdem/avatars.webp') calc(var(--col)*100% / 3) calc(var(--row)*100% / 3) / 400% 400%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fde6bd,0 0 0 3px #7d6543,0 0 0 4px #160c03a8,0 3px 7px #04100869;
+}
+.poker-stage .name { font-size: var(--name); font-weight: 600; color: #fffae9; line-height: 1.15; white-space: nowrap; }
+.poker-stage .bank { font-size: var(--score); font-weight: 670; line-height: 1.05; }
+.poker-stage .state { white-space: nowrap; font-size: var(--caption); color: #c8d9cc; line-height: 1.15; }
+.poker-stage .state.in { color: #a2e2bf; font-weight: 640; }
+.poker-stage .state.lead { color: #f5c585; }
+.poker-stage .blind {
+  position: absolute;
+  padding: 3px 5px;
+  color: #ecdcbe;
+  font-size: var(--tag);
+  background: #2f3a33;
+  line-height: 1.15;
+  white-space: nowrap;
+  border-radius: 4px;
+  border: 1px solid #a7956d87;
+  text-shadow: none;
+}
+.poker-stage .folded { filter: saturate(.45) brightness(.76); }
+.poker-stage .folded .portrait { filter: grayscale(.55) brightness(.9); }
+.poker-stage .folded .poker-card.is-hidden { visibility: hidden; }
+.poker-stage .folded .state { color: #c8d0c9; }
+.poker-stage .seat.n .bet { top: calc(100% + 18px); left: 50%; transform: translateX(-50%); }
+.poker-stage .seat.e .bet { top: 50%; right: calc(100% + 21px); transform: translateY(-50%); }
+.poker-stage .seat { width: var(--tile); height: 70px; }
+.poker-stage .plaque {
+  border: 1px solid #9d8a62;
+  border-radius: 15px;
+  background: linear-gradient(158deg,#273a34,#132622 64%,#0e1b19);
+  box-shadow: inset 0 0 0 3px #121f1c, inset 0 0 0 4px #bba68036,0 2px 0 #0f1611,0 6px 12px #0007;
+}
+.poker-stage .plaque {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 14px 0 16px;
+  border-radius: 36px 13px 13px 36px;
+}
+.poker-stage .state { align-self: flex-end; margin-bottom: 15px; }
+.poker-stage .hand { position: absolute; bottom: calc(100% - 23px); left: 50%; transform: translateX(-50%); }
+.poker-stage .blind { top: 12px; right: 12px; }
+.poker-stage .shown { bottom: calc(100% + 3px); gap: 5px; --card: 39px; }
+
+/* Adjustment tools are always visible. */
+.poker-stage .poker-actions {
+  z-index: 2;
+  display: grid;
+  align-items: center;
+  background: linear-gradient(180deg,#172422,#101c1a 58%,#0e1917);
+  border-top: 1px solid #dace9f56;
+  box-shadow: 0 -10px 28px #05090722;
+}
+.poker-stage .wrap {
+  margin: 0 auto;
+  display: grid;
+  width: calc(100% - 120px);
+  max-width: 1230px;
+  grid-template-columns: 284px 242px auto;
+  grid-template-rows: 58px 34px;
+  gap: 10px 40px;
+  align-items: center;
+}
+.poker-stage .chips, .poker-stage .range, .poker-stage .shortcuts, .poker-stage .amount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.poker-stage .chips { --chip: 55px; padding: 9px 0 0; }
+.poker-stage .chips, .poker-stage .range { grid-column: 1; }
+.poker-stage .chips, .poker-stage .amount-box { grid-row: 1; }
+.poker-stage .range, .poker-stage .shortcuts { grid-row: 2; }
+.poker-stage .range { gap: 14px; }
+.poker-stage .amount-box, .poker-stage .shortcuts { grid-column: 2; }
+.poker-stage .amount {
+  height: 48px;
+  background: #091412;
+  border-radius: 8px;
+  padding: 0 16px;
+  border: 1px solid #9a9a7c80;
+  box-shadow: inset 0 2px 5px #070a0977;
+}
+.poker-stage .amount span { color: #c4ccbd; }
+.poker-stage .action { grid-area: 1/3/3/4; display: grid; grid-template-columns: .8fr 1fr 1.13fr; gap: 14px; align-items: center; }
+.poker-stage .primary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  border-radius: 10px;
+  height: 73px;
+  white-space: nowrap;
+  line-height: 1.2;
+  box-shadow: 0 3px 6px #0309085c,inset 0 1px #ffffff16;
+  font-size: 19px;
+  font-weight: 640;
+  letter-spacing: .04em;
+}
+.poker-stage .action b, .poker-stage .primary b { font-size: 1.3em; letter-spacing: 0; }
+.poker-stage .fold { border: 1px solid #5a6862; color: #deded3; background: linear-gradient(#32403d,#23302d); }
+.poker-stage .call { color: #e2f1dd; background: linear-gradient(#31745e,#205343); border: 1px solid #75a58d; }
+.poker-stage .primary { color: #271d0e; background: linear-gradient(#f6dca8,#e0b776 85%); border: 1px solid #ffe1a3; text-shadow: 0 1px #ffedb387; }
+.poker-stage .primary .icon { margin-left: 1px; width: 19px; stroke-width: 2; }
+.poker-stage.mobile .poker-table-layout {
+  background: var(--grain),radial-gradient(ellipse at 51% 47%,#226d52 0%,#13533e 43%,#083b2e 73%,#09271f 98%);
+  background-blend-mode: soft-light,normal;
+  background-size: 105px,cover;
+  box-shadow: inset 0 11px 25px #031c1777;
+}
+.poker-stage.mobile .rail { inset: 0; box-shadow: none; background: none; }
+.poker-stage.mobile .velvet, .poker-stage.mobile .leather { display: none; }
+.poker-stage.mobile .line { inset: 6% 7%; border-color: #ead29a30; border-radius: 49% / 34%; }
+.poker-stage.mobile .line:after { border-color: #eeddbe13; }
+.poker-stage.mobile .line i { display: none; }
+.poker-stage.mobile .board { --card: 57px; top: 52.3%; }
+.poker-stage.mobile .shared { gap: 7px; }
+.poker-stage.mobile .poker-card:not(.is-hidden,.is-placeholder), .poker-stage.mobile .poker-card.is-hidden {
+  box-shadow: 0 1px 0 #bca988,0 2px 2px #0610087d,0 4px 10px #00120d66;
+}
+.poker-stage.mobile .pot { --chip: 25px; bottom: calc(100% + 13px); gap: 6px; font-size: 12px; }
+.poker-stage.mobile .poker-pot-summary>b { font-size: 23px; }
+.poker-stage.mobile .imprint { gap: 6px; font-size: 14px; top: calc(100% + 14px); }
+.poker-stage.mobile .imprint span { width: 31px; }
+.poker-stage.mobile .dealer-anchor { width: 25px; height: 24px; font-size: 12px; top: 33%; right: calc(100% + 23px); }
+.poker-stage.mobile .hero { --card: 65px; gap: 18px; bottom: 3.7%; }
+.poker-stage.mobile .mine { min-width: 86px; gap: 4px; padding: 10px 12px 10px 0; margin-right: -12px; }
+.poker-stage.mobile .mine:before { left: -60%; border-radius: 11px; }
+.poker-stage.mobile .mine:after { width: 2px; }
+.poker-stage.mobile .mine>.player-label { font-size: 13px; }
+.poker-stage.mobile .signal { gap: 6px; font-size: 13px; margin-top: 2px; }
+.poker-stage.mobile .signal i { width: 5px; height: 5px; }
+.poker-stage.mobile .seat { --avatar: 27px; --card: 31px; --name: 13px; --score: 17px; --caption: 11px; --tag: 10px; --tile: 118px; --gap: 6px; }
+.poker-stage.mobile .who { gap: 2px var(--gap); }
+.poker-stage.mobile .portrait { box-shadow: 0 0 0 1px #f6deb4,0 0 0 2px #6c5e47,0 2px 3px #09181277; }
+.poker-stage.mobile .nw, .poker-stage.mobile .w, .poker-stage.mobile .sw { left: 17.3%; }
+.poker-stage.mobile .ne, .poker-stage.mobile .e, .poker-stage.mobile .se { left: 82.7%; }
+.poker-stage.mobile .seat:is(.n,.nw,.ne) { top: 11%; }
+.poker-stage.mobile .seat:is(.w,.e) { top: 32%; }
+.poker-stage.mobile .seat:is(.sw,.se) { top: 72%; }
+.poker-stage.mobile .seat .bet { --chip: 17px; font-size: 15px; }
+.poker-stage.mobile .seat .bet b { margin-left: 4px; }
+.poker-stage.mobile .seat .blind { padding: 2px 3px; line-height: 1.1; border-radius: 3px; }
+.poker-stage.mobile .seat .poker-card.is-hidden { border-radius: 3px; }
+.poker-stage.mobile.four .seat { --tile: 143px; --card: 37px; --score: 19px; --name: 14px; --avatar: 34px; --caption: 12px; --gap: 8px; }
+.poker-stage.mobile.four .w { left: 21.6%; }
+.poker-stage.mobile.four .e { left: 78.4%; }
+.poker-stage.mobile.four .board { top: 55%; --card: 60px; }
+.poker-stage.mobile.four .hero { bottom: 5.2%; --card: 74px; }
+.poker-stage.mobile .seat { height: 51px; }
+.poker-stage.mobile .seat:is(.n,.nw,.ne) { top: 12%; }
+.poker-stage.mobile .seat:is(.w,.e) { top: 33%; }
+.poker-stage.mobile .seat:is(.sw,.se) { top: 73.1%; --score: 16px; }
+.poker-stage.mobile .hand { bottom: calc(100% - 13px); }
+.poker-stage.mobile .plaque {
+  border-radius: 27px 9px 9px 27px;
+  padding: 0 6px 0 8px;
+  gap: 3px;
+  box-shadow: inset 0 0 0 2px #121f1c,0 2px 0 #0f1611,0 3px 7px #0006;
+}
+.poker-stage.mobile .state { margin-bottom: 9px; }
+.poker-stage.mobile .blind { top: 7px; right: 5px; }
+.poker-stage.mobile .seat .bet { left: 50%; top: calc(100% + 11px); right: auto; transform: translateX(-50%); }
+.poker-stage.mobile.four .seat { height: 57px; }
+.poker-stage.mobile.four .seat.n { top: 13.7%; }
+.poker-stage.mobile.four .plaque { padding: 0 10px; }
+.poker-stage.mobile.four .blind { right: 8px; top: 9px; }
+.poker-stage.mobile.four .state { margin-bottom: 11px; }
+.poker-stage.mobile.four .seat:is(.w,.e) { top: 33.5%; }
+.poker-stage.mobile.four .seat .bet { --chip: 20px; font-size: 16px; }
+.poker-stage.mobile.four .hand.shown { bottom: calc(100% + 2px); --card: 26px; }
+.poker-stage.mobile .wrap { width: calc(100% - 28px); grid-template-columns: 1.32fr 1fr; grid-template-rows: 44px 36px 50px; gap: 9px 16px; }
+.poker-stage.mobile .chips { --chip: 42px; padding-top: 7px; }
+.poker-stage.mobile .range { gap: 9px; }
+.poker-stage.mobile .amount { height: 39px; padding: 0 11px; border-radius: 6px; font-size: 13px; }
+.poker-stage.mobile .shortcuts { font-size: 13px; width: calc(100% + 12px); margin-left: -6px; }
+.poker-stage.mobile .action { grid-area: 3/1/4/3; gap: 8px; grid-template-columns: .8fr 1fr 1.16fr; }
+.poker-stage.mobile .primary { font-size: 16px; height: 50px; border-radius: 8px; gap: 6px; }
+.poker-stage.mobile .action b { font-size: 19px; }
+.poker-stage.mobile .primary .icon { display: none; }
+.poker-stage .shared .is-highlighted { transform: translateY(-6px); }
+.poker-stage .poker-card.is-highlighted { outline: 2px solid #ffe4a0; outline-offset: 1px; box-shadow: 0 2px 4px #191410,0 0 18px 3px #ffcf666b; }
+.poker-stage .show {
+  top: calc(100% + 27px);
+  color: #ffde9d;
+  font: 700 23px var(--serif);
+  white-space: nowrap;
+  gap: 16px;
+  text-shadow: 0 2px 8px #063022;
+}
+.poker-stage .show:before, .poker-stage .show:after {
+  content: "";
+  height: 1px;
+  width: 70px;
+  background: linear-gradient(90deg,transparent,#ecbe78b9);
+}
+.poker-stage .show:after { transform: scaleX(-1); }
+.poker-stage:is(.best,.payout) .mine:before { box-shadow: 0 0 30px 3px #ffca6370,0 2px 4px #050905; border-color: #ffda8e; }
+.poker-stage:is(.best,.payout) .signal { font-size: 18px; color: #ffda95; letter-spacing: .16em; }
+.poker-stage:is(.best,.payout) .signal i { background: #ffda95; }
+.poker-stage .prize {
+  --chip: 40px;
+  display: flex;
+  position: absolute;
+  top: calc(100% + 49px);
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 12px;
+  font-size: 33px;
+  color: #ffe0a0;
+  text-shadow: 0 1px 4px #073322;
+}
+.poker-stage .prize:before {
+  content: "";
+  position: absolute;
+  inset: -94% -40%;
+  z-index: -1;
+  background: radial-gradient(ellipse closest-side,#fbc57157,transparent);
+}
+.poker-stage .settlement .wrap { grid-template-columns: auto 1fr auto 320px; grid-template-rows: 1fr; }
+.poker-stage .winning-hand { --card: 52px; display: flex; gap: 5px; }
+.poker-stage .winner { display: grid; gap: 12px; }
+.poker-stage .winner span { font: 670 24px/1.2 var(--serif); color: #f2d499; }
+.poker-stage .winner small { font-size: 15px; color: #cccfbd; }
+.poker-stage .summary { display: flex; gap: 5px; align-items: center; }
+.poker-stage .summary .icon { width: 16px; }
+.poker-stage.mobile:is(.best,.payout) .signal { font-size: 14px; }
+.poker-stage.mobile .show { top: calc(100% + 20px); gap: 10px; font-size: 18px; }
+.poker-stage.mobile .show:before, .poker-stage.mobile .show:after { width: 37px; }
+.poker-stage.mobile .prize { top: calc(100% + 28px); --chip: 27px; font-size: 24px; gap: 5px; }
+.poker-stage.mobile .settlement .wrap { grid-template-columns: auto 1fr; grid-template-rows: 69px 53px; gap: 14px; }
+.poker-stage.mobile .winning-hand { --card: 33px; gap: 4px; justify-self: end; }
+.poker-stage.mobile .winner { gap: 9px; }
+.poker-stage.mobile .winner span { font-size: 17px; }
+.poker-stage.mobile .winner small, .poker-stage.mobile .summary { font-size: 13px; }
+.poker-stage.mobile .summary { justify-content: center; }
+.poker-stage.mobile .settlement .primary b { font-size: 17px; }
+.poker-stage .scene { width: min(100%,1470px); height: min(100%,710px); margin: auto; }
+.poker-stage.mobile .scene { width: min(100%,550px); height: min(100%,670px); }
+.poker-stage.mobile .wrap { max-width: 513px; }
+.poker-stage .poker-card { user-select: none; }
+.poker-stage .holding { display: block; width: var(--card); height: calc(1.4 * var(--card)); position: relative; }
+.poker-stage .hand .holding:first-child { transform: rotate(-8deg); }
+.poker-stage .hand .holding+.holding { transform: rotate(7deg); margin-left: calc(var(--card)*-.19); }
+.poker-stage .personal .holding:first-child { transform: rotate(-7deg); }
+.poker-stage .personal .holding+.holding { transform: rotate(5deg) translateY(-4px); margin-left: -9px; }
+.poker-stage.mobile .personal .holding+.holding { margin-left: -5px; }
+.poker-stage .fly-in .poker-card { animation: poker-deal .145s ease-out both; }
+@keyframes poker-deal {
+  from { opacity: .1; translate: var(--deal-x) var(--deal-y); scale: .6; rotate: -20deg; }
+}
+.poker-stage .scene { container-type: size; }
+.poker-stage .n { --deal-x: 0px; --deal-y: 32cqh; }
+.poker-stage .nw, .poker-stage .w, .poker-stage .sw { --deal-x: 29cqw; --deal-y: 10cqh; }
+.poker-stage .ne, .poker-stage .e, .poker-stage .se { --deal-x: -29cqw; --deal-y: 10cqh; }
+.poker-stage .sw, .poker-stage .se, .poker-stage .hero { --deal-y: -31cqh; }
+.poker-stage .hero { --deal-x: 0px; }
+.poker-stage .seat .state { font-size: var(--caption); max-width: 5.5em; }
+.poker-stage .seat.live .plaque, .poker-stage .seat.is-recipient .plaque {
+  box-shadow: 0 0 22px #fcc35668,inset 0 0 12px #ffdf9a24;
+  border-color: #ffe2a3;
+}
+.poker-stage .hero:not(.lit) .mine:before { border-color: #90835c; box-shadow: 0 2px 8px #07170fb0; }
+.poker-stage .hero:not(.lit) .mine:after { display: none; }
+.poker-stage .hero:not(.lit) .signal { color: #d3dcca; font-size: 15px; letter-spacing: 0; }
+.poker-stage.mobile .hero:not(.lit) .signal { font-size: 12px; }
+.poker-stage .mine .signal { height: 20px; white-space: nowrap; }
+.poker-stage.mobile .mine .signal { height: 15px; }
+.poker-stage .hero.pass .personal { filter: grayscale(.68) brightness(.53); }
+.poker-stage .hero.watching .personal { visibility: hidden; }
+.poker-stage .hero.watching .mine:before { inset-inline-start: -20%; }
+.poker-stage .bet.space { visibility: hidden; }
+.poker-stage .hero .bet { bottom: calc(100% + 26px); left: 50%; transform: translateX(-50%); --chip: 26px; }
+.poker-stage.mobile .hero .bet { --chip: 19px; font-size: 15px; bottom: calc(100% + 17px); }
+.poker-stage.desktop .seat.w .bet { left: calc(100% + 18px); top: 50%; transform: translateY(-50%); }
+.poker-stage.desktop .seat.nw .bet { left: calc(100% + 18px); top: 50%; transform: translateY(-50%); }
+.poker-stage.desktop .seat.ne .bet { right: calc(100% + 18px); top: 50%; transform: translateY(-50%); }
+.poker-stage.desktop .seat:is(.sw,.se) .bet { left: 50%; bottom: calc(100% + 73px); transform: translateX(-50%); }
+.poker-stage.mobile .seat:is(.sw,.se) .bet { top: calc(100% + 13px); left: 24%; }
+.poker-stage.mobile .seat.se .bet { left: 76%; }
+.poker-stage .bet-stacks { display: flex; align-items: center; }
+.poker-stage .pot { height: 34px; }
+.poker-stage.mobile .pot { height: 23px; }
+.poker-stage .won {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + 12px);
+  font: 700 24px var(--numeral);
+  color: #ffe7a8;
+  text-shadow: 0 2px 5px #081c15;
+}
+.poker-stage.mobile .won { font-size: 17px; top: calc(100% + 4px); }
+.poker-stage .prize, .poker-stage .show, .poker-stage .won { animation: poker-gain .48s both; }
+@keyframes poker-gain {
+  from { opacity: .2; translate: 0 9px; scale: .93; }
+}
+.poker-stage .poker-wager-chip { height: 58px; touch-action: none; }
+.poker-stage.mobile .poker-wager-chip { height: 44px; }
+.poker-stage .range button { height: 29px; width: 29px; border-radius: 100%; border: 1px solid #a8bcaa6b; }
+.poker-stage .range input { appearance: none; min-width: 0; flex: 1; cursor: pointer; touch-action: none; height: 30px; outline-offset: 1px; }
+.poker-stage .range input::-webkit-slider-runnable-track {
+  height: 5px;
+  background: linear-gradient(to right,#cfac70,#f4d59b var(--pct),#40504b var(--pct));
+  border-radius: 10px;
+}
+.poker-stage .range input::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -7px;
+  height: 19px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(#ffedbf,#e4bb78);
+  box-shadow: 0 1px #c4a067,0 2px 6px #050505bb;
+}
+.poker-stage.mobile .range button { width: 27px; height: 27px; }
+.poker-stage .amount { position: relative; }
+.poker-stage .amount input {
+  min-width: 0;
+  width: 56%;
+  padding: 0 2px;
+  height: 85%;
+  text-align: right;
+  font: 700 25px/1 var(--numeral);
+  color: #fff6dd;
+}
+.poker-stage.mobile .amount input { font-size: 21px; }
+.poker-stage .shortcuts button { width: 33.33%; height: 34px; font-weight: 550; color: #e0d4b7; }
+.poker-stage .shortcuts button+button:before { content: ""; position: absolute; left: 0; width: 1px; height: 50%; background: #516058; }
+.poker-stage .shortcuts button+button { position: relative; }
+.poker-stage .action button {
+  gap: 10px;
+  border-radius: 10px;
+  height: 73px;
+  white-space: nowrap;
+  box-shadow: 0 3px 6px #0309085c,inset 0 1px #ffffff16;
+  font-size: 19px;
+  font-weight: 640;
+  letter-spacing: .03em;
+}
+.poker-stage.mobile .action button { gap: 5px; font-size: 16px; height: 50px; border-radius: 8px; }
+.poker-stage.mobile .action button:has(b) { font-size: 15px; letter-spacing: 0; }
+.poker-stage.mobile .action button b { font-size: 18px; }
+.poker-stage .locked { filter: saturate(.45); }
+.poker-stage .locked .amount { opacity: .45; }
+
+/* Short landscape. The two tool groups share the bottom band. */
+.poker-stage.wide.mobile .scene { width: min(100%,980px); height: min(100%,335px); }
+.poker-stage.wide.mobile .seat {
+  height: 41px;
+  --avatar: 22px;
+  --tile: 116px;
+  --name: 12px;
+  --score: 15px;
+  --caption: 10px;
+  --gap: 6px;
+  --card: 22px;
+}
+.poker-stage.wide.mobile .plaque { padding: 0 7px; }
+.poker-stage.wide.mobile .state { margin-bottom: 5px; }
+.poker-stage.wide.mobile .seat .blind { top: 5px; right: 6px; padding: 0 2px; }
+.poker-stage.wide.mobile .seat .hand { bottom: calc(100% - 11px); }
+.poker-stage.wide.mobile .seat .hand.shown { bottom: calc(100% + 2px); --card: 17px; }
+.poker-stage.wide.mobile .seat:is(.n,.ne,.nw) { top: 20%; }
+.poker-stage.wide.mobile .seat:is(.w,.e) { top: 50%; }
+.poker-stage.wide.mobile .seat:is(.sw,.se) { top: 86%; }
+.poker-stage.wide.mobile .seat:is(.sw,.nw) { left: 24.5%; }
+.poker-stage.wide.mobile .seat:is(.se,.ne) { left: 75.5%; }
+.poker-stage.wide.mobile .w { left: 9.5%; }
+.poker-stage.wide.mobile .e { left: 90.5%; }
+.poker-stage.wide.mobile .seat .bet { --chip: 14px; top: calc(100% + 7px); font-size: 13px; left: 50%; }
+.poker-stage.wide.mobile .seat.sw .bet { top: 34%; left: -32%; }
+.poker-stage.wide.mobile .seat.se .bet { top: 34%; left: 132%; }
+.poker-stage.wide .board, .poker-stage.wide.four .board { --card: 40px; top: 51%; }
+.poker-stage.wide .shared { gap: 6px; }
+.poker-stage.wide.mobile .pot { --chip: 21px; right: calc(100% + 33px); left: auto; bottom: 50%; transform: translateY(50%); }
+.poker-stage.wide .poker-pot-summary>b { font-size: 19px; }
+.poker-stage.wide .show, .poker-stage.wide .prize {
+  left: calc(100% + 74px);
+  top: 50%;
+  transform: translate(-50%,-50%);
+  --chip: 20px;
+  gap: 2px;
+  font-size: 17px;
+}
+.poker-stage.wide .show:before, .poker-stage.wide .show:after { display: none; }
+.poker-stage.wide.mobile .hero { --card: 42px; bottom: 4%; gap: 14px; }
+.poker-stage.wide .hero .bet { bottom: calc(100% + 12px); --chip: 15px; font-size: 13px; }
+.poker-stage.wide.mobile .mine { min-width: 72px; gap: 0; padding: 6px 9px 6px 0; margin-right: -9px; }
+.poker-stage.wide.mobile .mine>.player-label { font-size: 11px; }
+.poker-stage.wide.mobile .mine .signal { margin: 0; font-size: 11px; gap: 4px; line-height: 1; height: 13px; }
+.poker-stage.wide .hero .dealer-anchor { right: calc(100% + 16px); }
+.poker-stage.wide .wrap { max-width: 970px; grid-template-rows: 37px 26px; gap: 5px 22px; grid-template-columns: 183px 153px 1fr; }
+.poker-stage.wide .chips { --chip: 36px; }
+.poker-stage.wide .poker-wager-chip { height: 34px; }
+.poker-stage.wide .range input, .poker-stage.wide .shortcuts button { height: 26px; }
+.poker-stage.wide .amount { height: 34px; }
+.poker-stage.wide .action { grid-area: 1/3/3/4; }
+.poker-stage.wide .settlement .wrap { grid-template-columns: auto 1fr 110px 200px; grid-template-rows: auto; }
+.poker-stage.wide .winning-hand { justify-self: start; }
+.poker-stage .scene:has(.hero .bet:not(.space)) .imprint { visibility: hidden; }
+.poker-stage:not(.wide) .hero:has(.bet:not(.space)) .bet { bottom: calc(100% + 20px); }
+.poker-stage.eight.mobile:not(.wide) .n .hand.shown { --card: 25px; }
+.poker-stage .seat .dealer-anchor { width: 30px; height: 29px; top: auto; right: auto; bottom: calc(100% + 4px); left: 0; font-size: 15px; }
+.poker-stage.mobile .seat .dealer-anchor { width: 20px; height: 20px; left: 2px; }
+.poker-stage.mobile .seat:is(.se,.e,.ne) .dealer-anchor { left: auto; right: 2px; }
+.poker-stage.mobile.eight .show:before, .poker-stage.mobile.eight .show:after { display: none; }
+.poker-stage.mobile.eight .prize { --chip: 21px; font-size: 21px; top: calc(100% + 20px); }
+.poker-stage.mobile.eight.wide .prize { top: 50%; --chip: 17px; font-size: 16px; }
+.poker-stage.mobile.eight .seat .plaque { padding-inline: 7px 5px; --gap: 5px; }
+.poker-stage.mobile.eight .seat .bank { font-size: 16px; }
+.poker-stage.mobile.eight .seat .state { min-width: 2.05em; text-align: right; }
+.poker-stage .seat .state { white-space: nowrap; }
+.poker-stage .mine>.player-label small { font-size: .78em; color: #eace9a; margin-left: 4px; }
+.poker-stage.n3:not(.wide) .seat.w, .poker-stage.n3:not(.wide) .seat.e { top: 22%; }
+.poker-stage.desktop.n3 .w { left: 25%; }
+.poker-stage.desktop.n3 .e { left: 75%; }
+.poker-stage.desktop.n3 .seat:is(.w,.e) .bet { top: calc(100% + 18px); left: 50%; right: auto; transform: translateX(-50%); }
+.poker-stage.mobile.n3:not(.wide) .w { left: 26%; }
+.poker-stage.mobile.n3:not(.wide) .e { left: 74%; }
+.poker-stage .seat .hand.shown { animation: none; bottom: calc(100% + 4px); }
+.poker-stage .hand.shown .holding .poker-card:not(.is-hidden,.is-placeholder) { animation: none; }
+.poker-stage.desktop .seat.n { top: 14%; }
+.poker-stage.mobile.eight:not(.wide) .hand.shown { --card: 25px; }
+.poker-stage.mobile.four:not(.wide) .hand.shown { --card: 27px; }
+.poker-stage.mobile.wide .hand.shown { --card: 17px; }
+.poker-stage .mine .signal { font-size: 14px; }
+.poker-stage.mobile .mine .signal { font-size: 12px; letter-spacing: 0; }
+.poker-stage.wide .mine .signal { font-size: 10px; }
+.poker-stage .seat .state { font-size: var(--caption); line-height: 1.15; }
+.poker-stage.mobile .seat .state { letter-spacing: -.04em; }
+.poker-stage .seat .hand.shown .holding+.holding { margin-left: 0; }
+.poker-stage .seat .won { white-space: nowrap; color: #ffdf97; }
+.poker-stage.desktop .seat.se .won, .poker-stage.desktop .seat.sw .won { font-size: 20px; }
+.poker-stage.mobile .seat.sw .won { left: 23%; }
+.poker-stage.mobile .seat.se .won { left: 79%; }
+.poker-stage.mobile.wide .seat.sw .won { left: -30%; top: 24%; }
+.poker-stage.mobile.wide .seat.se .won { left: 130%; top: 24%; }
+.poker-stage.mobile.wide .seat.n .won { font-size: 15px; }
+.poker-stage.mobile .winner span { font-size: 15px; line-height: 1.35; }
+.poker-stage .winner { min-width: 0; }
+.poker-stage.mobile .winner small { font-size: 12px; }
+.poker-stage.mobile .settlement .wrap { grid-template-columns: 1fr auto; }
+.poker-stage.mobile.wide .settlement .wrap { grid-template-columns: 1fr 190px 120px 164px; }
+.poker-stage.mobile:not(.wide) .settlement .wrap:has(.winning-hand:empty) { grid-template-columns: 1fr 1fr; }
+@keyframes poker-turn-face {
+  0% { transform: rotateY(-180deg); }
+  100% { transform: rotateY(0); }
+}
+@keyframes poker-turn-back {
+  0% { transform: rotateY(0); }
+  100% { transform: rotateY(180deg); }
+}
+.poker-stage .seat.folded .hand { visibility: hidden; }
+.poker-stage .seat .plaque, .poker-stage .seat .portrait { transition: box-shadow .25s ease,border-color .25s ease,filter .3s; }
+.poker-stage .seat { transition: filter .32s ease; }
+.poker-stage .hero .mine { min-height: 111px; }
+.poker-stage.mobile .hero .mine { min-height: 78px; }
+.poker-stage.mobile.wide .hero .mine { min-height: 58px; }
+.poker-stage .signal { letter-spacing: .01em; }
+.poker-stage.mobile.eight .hero .bet { bottom: calc(100% + 23px); }
+.poker-stage.mobile.wide.eight .hero .bet { bottom: calc(100% + 10px); }
+.poker-stage.mobile.eight .seat .state { align-self: end; }
+
+.poker-stage.mobile .hero .signal { max-width: 76px; }
+.poker-stage.mobile .seat .state { font-size: 11px; }
+.poker-stage.wide .seat .state { font-size: 10px; }
+.poker-stage.mobile .primary:disabled { color: #958769; }
+.poker-stage.mobile.eight:not(.wide) .seat .won { font-size: 15px; }
+
+/* Show the entire field in the space already reserved for betting. */
+.poker-stage .comparison-inner {
+  display: grid;
+  grid-template-areas: "result hands next" "detail hands next";
+  grid-template-columns: 178px minmax(0,1fr) 176px;
+  grid-template-rows: 70px 44px;
+  column-gap: 22px;
+  align-items: center;
+  width: min(1352px,100% - 84px);
+  margin: auto;
+}
+.poker-stage .comparison .winner { grid-area: result; white-space: nowrap; gap: 10px; }
+.poker-stage .comparison .winner span { font-size: 22px; }
+.poker-stage .comparison .winner small { font-size: 15px; }
+.poker-stage .comparison .primary { grid-area: next; width: 100%; height: 61px; }
+.poker-stage .comparison .summary { grid-area: detail; justify-self: start; height: 100%; color: #e0d5bd; }
+.poker-stage .lineup {
+  grid-area: hands;
+  display: grid;
+  grid-template-columns: repeat(var(--players),minmax(0,1fr));
+  align-self: stretch;
+  --card: 40px;
+  --crown: 16px;
+}
+.poker-stage .entry {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  align-items: center;
+  grid-template-areas: "name" "cards" "rank";
+  gap: 6px;
+  white-space: nowrap;
+}
+.poker-stage .entry+.entry:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  inset-block: 9%;
+  width: 1px;
+  background: linear-gradient(transparent,#dbc5935c 30% 70%,transparent);
+}
+.poker-stage .pair { grid-area: cards; display: flex; align-items: center; gap: 4px; }
+.poker-stage .player-name {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.poker-stage .player-name svg { width: var(--crown); height: var(--crown); fill: currentColor; stroke-width: 1.4; }
+.poker-stage .hand-rank { grid-area: rank; font: 550 15px/1.2 var(--sans); color: #c6d7cd; }
+.poker-stage .takes-pot { color: #ffdb93; background: linear-gradient(180deg,#e6b85a24,transparent); box-shadow: inset 0 2px #f6cf83; }
+.poker-stage .takes-pot .hand-rank { color: #ffdd98; font-weight: 680; }
+.poker-stage.desktop .lineup.few { --card: 52px; }
+.poker-stage.desktop .few .entry {
+  grid-template-areas: "cards name" "cards rank";
+  column-gap: 14px;
+  row-gap: 11px;
+  justify-items: start;
+  grid-template-rows: 1fr 1fr;
+  padding-block: 10px;
+}
+.poker-stage.desktop .few .player-name { font-size: 18px; align-self: end; }
+.poker-stage.desktop .few .hand-rank { font-size: 16px; align-self: start; }
+.poker-stage.desktop .few .pair { gap: 6px; }
+
+/* Five hands fit across a phone. Six to eight occupy two equal rows. */
+.poker-stage.mobile .comparison-inner {
+  container-type: inline-size;
+  width: min(530px,100% - 24px);
+  grid-template-areas: "hands hands hands" "result detail next";
+  grid-template-columns: 1.1fr .88fr 1.22fr;
+  grid-template-rows: 105px 48px;
+  gap: 8px 6px;
+}
+.poker-stage.mobile .comparison .primary { height: 46px; }
+.poker-stage.mobile .comparison .summary { justify-self: stretch; gap: 2px; }
+.poker-stage.mobile .comparison .winner { gap: 5px; }
+.poker-stage.mobile .comparison .winner span { font-size: 15px; }
+.poker-stage.mobile .comparison .winner small { font-size: 12px; }
+.poker-stage.mobile .lineup { --card: clamp(28px,7.9cqi,33px); --crown: 13px; }
+.poker-stage.mobile .lineup.few { --card: 33px; }
+.poker-stage.mobile .pair { gap: 3px; }
+.poker-stage.mobile .player-name { font-size: clamp(13px,3.54cqi,15px); gap: 3px; }
+.poker-stage.mobile .hand-rank { font-size: clamp(12px,3.28cqi,14px); }
+.poker-stage.mobile .entry { gap: 7px; }
+.poker-stage.mobile:not(.wide) .dense {
+  grid-template-columns: repeat(var(--cols),minmax(0,1fr));
+  grid-template-rows: 1fr 1fr;
+  --card: clamp(20px,5.6cqi,26px);
+  --crown: 10px;
+}
+.poker-stage.mobile:not(.wide) .dense .entry { grid-template-areas: "cards name" "cards rank"; grid-template-rows: 16px 15px; gap: 3px 5px; }
+.poker-stage.mobile:not(.wide) .dense .pair { gap: 2px; }
+.poker-stage.mobile:not(.wide) .dense .player-name { font-size: clamp(12px,3.25cqi,14px); gap: 2px; }
+.poker-stage.mobile:not(.wide) .dense .hand-rank { font-size: clamp(11px,3cqi,13px); }
+.poker-stage.mobile.wide .comparison-inner {
+  width: min(1020px,100% - 28px);
+  grid-template-areas: "result hands next" "detail hands next";
+  grid-template-columns: 106px minmax(0,1fr) 124px;
+  grid-template-rows: 40px 34px;
+  gap: 0 9px;
+}
+.poker-stage.wide .comparison .summary { justify-self: start; }
+.poker-stage.wide .comparison .winner span { font-size: 14px; }
+.poker-stage.wide .comparison .winner small { font-size: 11px; }
+.poker-stage.mobile.wide .lineup { --card: 22px; --crown: 12px; }
+.poker-stage.mobile.wide .entry { gap: 4px; }
+.poker-stage.mobile.wide .player-name { font-size: 12px; }
+.poker-stage.mobile.wide .hand-rank { font-size: 11px; }
+
+/* Keep the actual paid seat distinct from the hand being examined. */
+.poker-stage { --view: #ffe09a; --halo: #ffc75d68; }
+.poker-stage[data-comparing] { --view: #9af1db; --halo: #62f5c452; }
+.poker-stage .poker-card.poker-card:not(.is-hidden,.is-placeholder) { transition: filter .19s ease,box-shadow .18s ease,transform .18s ease; }
+.poker-stage .poker-card.is-dimmed { filter: brightness(.57) saturate(.65); }
+.poker-stage .hero.pass .is-dimmed { filter: none; }
+.poker-stage .poker-card.is-highlighted { outline-color: var(--view); box-shadow: 0 3px 5px #04161264,0 0 17px 3px var(--halo); }
+.poker-stage .inspection { gap: 10px; color: var(--view); animation: none; }
+.poker-stage .inspection span { font: 570 .78em var(--sans); color: var(--ivory); }
+.poker-stage .inspection em { font-style: normal; }
+.poker-stage .inspection span:after {
+  content: "";
+  display: inline-block;
+  height: .85em;
+  vertical-align: -.04em;
+  width: 1px;
+  background: currentColor;
+  margin-left: 10px;
+  opacity: .48;
+}
+.poker-stage.mobile .inspection { font-size: 16px; gap: 7px; }
+.poker-stage.mobile .inspection span:after { margin-left: 7px; }
+.poker-stage.wide .inspection { flex-direction: column; line-height: 1.1; gap: 3px; font-size: 14px; }
+.poker-stage.wide .inspection span:after { display: none; }
+.poker-stage .pot.credit b { color: #ffdc97; }
+.poker-stage .pot.empty { visibility: hidden; }
+.poker-stage .inspect { position: absolute; inset: 0; z-index: 2; border-radius: inherit; }
+.poker-stage .mine .inspect, .poker-stage .mine .credit-light { left: -15%; border-radius: 0 12px 12px 0; }
+.poker-stage .inspect:focus-visible { outline: 2px dashed #fff4d1; outline-offset: 2px; }
+.poker-stage :where(.entry,.plaque,.mine):has(.inspect) { user-select: none; }
+.poker-stage .entry, .poker-stage .mine:before { transition: box-shadow .18s,background-color .18s,border-color .18s; }
+.poker-stage .entry.takes-pot { box-shadow: none; background: none; }
+.poker-stage .entry:has(.inspect[aria-pressed=true]) {
+  background: linear-gradient(180deg,#77dfb922,transparent);
+  box-shadow: inset 0 2px var(--view);
+}
+.poker-stage .entry.takes-pot:has(.inspect[aria-pressed=true]) {
+  background: linear-gradient(180deg,#e6b85a26,transparent);
+  box-shadow: inset 0 2px var(--view);
+}
+.poker-stage .entry:not(.takes-pot):has(.inspect[aria-pressed=true]) :is(.hand-rank,.player-name) { color: var(--view); }
+.poker-stage .seat.is-recipient:not(.live) .plaque, .poker-stage:is(.best,.payout) .hero.lit .mine:before {
+  border-color: #d8b676;
+  box-shadow: inset 0 0 0 3px #192a21,0 3px 10px #06100d88;
+}
+.poker-stage .seat .plaque:has(.inspect[aria-pressed=true]), .poker-stage .hero .mine:has(.inspect[aria-pressed=true]):before {
+  border-color: var(--view);
+  box-shadow: inset 0 0 0 3px #182b23,0 0 16px 2px var(--halo);
+}
+@media (hover:hover) {
+  .poker-stage :is(.entry,.plaque,.mine):has(.inspect:hover) .inspect { background-color: #ffe7b40e; }
+}
+.poker-stage .credit-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(113deg,transparent 35%,#f4b24f24 43%,#fff0b97d 49%,#ffe6a44d 51%,transparent 62%) 100% 0/340% 100%;
+  animation: poker-credit-sweep cubic-bezier(.33,.02,.28,1) both;
+}
+@keyframes poker-credit-sweep {
+  0% { opacity: 0; background-position: 100% 0; }
+  26% { opacity: 1; box-shadow: 0 0 16px 2px #ffd3805e,inset 0 0 0 1px #ffe0a0; }
+  100% { opacity: 0; background-position: 0 0; }
+}
+
+/* Names, amounts and actions use fixed lanes even at the full table. */
+.poker-stage .who { min-width: 0; grid-template-columns: var(--avatar) minmax(0, 1fr); width: 100%; }
+.poker-stage .portrait:has(span) {
+  display: grid;
+  place-items: center;
+  color: #ffdeb1;
+  background: linear-gradient(145deg, #326553, #112b22);
+  font: 650 var(--name) var(--serif);
+}
+.poker-stage .name { max-width: 100%; text-overflow: ellipsis; overflow: hidden; }
+.poker-stage .plaque:has(+ .blind) .name { max-width: calc(100% - 43px); }
+.poker-stage.mobile .plaque:has(+ .blind) .name { max-width: calc(100% - 30px); }
+.poker-stage .poker-seat-meta { position: absolute; right: 12px; bottom: 15px; white-space: nowrap; }
+.poker-stage.mobile .seat .poker-seat-meta { bottom: 9px; right: 6px; }
+.poker-stage.wide .seat .poker-seat-meta { bottom: 5px; }
+.poker-stage .seat .state { font-weight: 550; margin: 0; display: block; }
+.poker-stage .seat .state:empty { display: none; }
+.poker-stage .hero .signal { position: static; }
+.poker-stage .hero .signal .state { font: inherit; color: inherit; }
+.poker-stage .hero .mine { width: 120px; }
+.poker-stage.mobile .hero .mine { width: 86px; }
+.poker-stage.wide .hero .mine { width: 72px; }
+.poker-stage .hero.watching .mine { transform: translateX(-78%); padding-left: 10px; }
+.poker-stage .poker-balance { width: 4.6ch; font: 700 var(--score, 32px)/1.13 var(--numeral); color: #ffedc7; }
+.poker-stage.mobile .hero { --score: 24px; }
+.poker-stage.wide .hero { --score: 17px; }
+.poker-stage .seat .poker-balance { color: var(--ivory); }
+.poker-stage.mobile.eight .seat .poker-balance { font-size: 15px; transform: scaleX(.9); transform-origin: left center; }
+.poker-stage .poker-amount-row { justify-content: flex-start; }
+.poker-stage .poker-balance-digits { display: flex; }
+.poker-stage .poker-balance-sign:empty,
+.poker-stage .poker-balance-digits > :not([data-visible], .poker-balance-sign) { display: none; }
+.poker-stage .poker-win-badge { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.poker-stage .dealer-anchor { position: absolute; width: 35px; height: 34px; }
+.poker-stage .dealer span { position: relative; }
+.poker-stage .dealer svg { position: absolute; width: 100%; height: 100%; fill: #86603a; font: 900 65px var(--serif); }
+.poker-stage .dealer-anchor:empty { visibility: hidden; }
+.poker-stage .dealer { inset: 0; }
+.poker-stage .hand.shown .holding { margin: 0; transform: none; }
+.poker-stage .poker-card [data-red] svg, .poker-result-cards [data-red] svg { color: #b11f23; }
+.poker-compact-face { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.poker-community { perspective: 800px; }
+.poker-stage .poker-community .is-dealing > :first-child,
+.poker-stage .poker-community .poker-dealing-back {
+  animation: poker-turn-face .24s ease-in-out both;
+  backface-visibility: hidden;
+}
+.poker-stage .poker-community .poker-dealing-back { position: absolute; inset: 0; animation-name: poker-turn-back; }
+.poker-burn-card { position: absolute; left: -14%; width: 11%; }
+.poker-stage .poker-pot-summary, .poker-stage .reward { display: flex; align-items: center; gap: inherit; }
+.poker-stage .poker-pot-summary[data-settled-empty] { visibility: hidden; }
+.poker-stage .reward {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 30px;
+  color: #ffdc97;
+}
+.poker-stage.mobile .reward { font-size: 21px; }
+.poker-stage .pot .poker-pot-coins:empty { position: absolute; left: 50%; }
+.poker-stage .poker-pot-stack { display: flex; }
+.poker-stage .hero .bet > b { position: absolute; left: 100%; }
+
+.poker-stage .bet .poker-chip-piles:empty { width: var(--chip); }
+.poker-stage :is(.bet, .pot, .chips, .prize) .poker-chip-piles {
+  --chip-unit: var(--chip);
+  --chip-rise: calc(var(--chip-unit) * .104);
+  transform: translateY(var(--chip-rise));
+  filter: drop-shadow(0 3px 2px #02110f96);
+}
+.poker-stage .poker-chip-sprite { font: 800 calc(var(--chip-unit) * .37)/1 var(--numeral); color: #ffefd2; text-shadow: 0 1px 1px #070306b8; }
+.poker-stage .chip-1 .poker-chip-sprite { color: #3b3026; text-shadow: none; }
+.poker-stage .chip-100 .poker-chip-sprite { font-size: calc(var(--chip-unit) * .285); }
+.poker-stage .poker-chip-sprite b { margin: 0; }
+.poker-stage .poker-chip-sprite:not(:last-child) { filter: brightness(.8); }
+.poker-stage .poker-chip-multiplier { display: none; }
+.poker-stage.mobile .poker-table-chip-motion > span { --chip-unit: 16px; --chip-rise: 2px; }
+.poker-stage .poker-wager-inline { display: contents; }
+.poker-stage .poker-actions { position: relative; }
+.poker-stage .poker-action-intro { position: absolute; left: 50%; bottom: 100%; z-index: 1; transform: translateX(-50%); }
+.poker-stage .poker-final-result { display: none; }
+.poker-stage .poker-wager-chip { width: var(--chip); }
+.poker-stage .amount-box { position: relative; min-width: 0; }
+.poker-stage .amount { cursor: text; }
+.poker-stage .amount:has([aria-invalid=true]) { border-color: #e59168; }
+.poker-stage .amount-box > small {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  background: #412b23;
+  color: #ffe7ce;
+  border-radius: 5px;
+  padding: 6px 10px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.poker-stage .poker-wager-selected {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #162923;
+  border-radius: 6px 6px 0 0;
+  padding: 5px 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.poker-stage .amount-box:is(:hover,:focus-within) .poker-wager-selected { opacity: 1; pointer-events: auto; }
+.poker-stage .poker-wager-selected[data-empty-wager] { visibility: hidden; }
+.poker-stage .poker-wager-pile { --chip-unit: 22px; --chip-rise: 2px; }
+.poker-stage .poker-wager-pile > .poker-chip-piles { gap: 4px; }
+.poker-stage .poker-remove-wager { height: 100%; }
+.poker-stage .poker-actions[data-keyboard-open] { z-index: 8; translate: 0 calc(-1 * var(--poker-keyboard-lift, 0px)); }
+.poker-stage .poker-settlement-actions { display: grid; }
+.poker-stage .comparison .proceed { grid-area: next; }
+.poker-stage .proceed { display: flex; gap: 7px; min-width: 0; align-items: center; justify-content: center; }
+.poker-stage .proceed > button { flex: 1; min-width: 0; }
+.poker-stage .proceed .ui-button { font-size: 15px; height: 46px; padding: 0 6px; white-space: nowrap; border-radius: 8px; }
+.poker-stage .proceed .ui-button:not(.is-primary) { color: #f4ead7; background: #263e36; border: 1px solid #64766a; }
+.poker-stage .proceed .ui-button.is-primary { color: #271d0e; background: linear-gradient(#f6dca8,#e0b776); border: 1px solid #ffe1a3; }
+.poker-stage .proceed:has(> :nth-child(2)) { flex-direction: column; gap: 3px; }
+.poker-stage .proceed:has(> :nth-child(2)) > button { width: 100%; min-height: 29px; flex: auto; height: 31px; font-size: 13px; }
+.poker-stage.mobile:not(.wide) .proceed:has(> :nth-child(2)) { flex-direction: row; }
+.poker-stage.mobile:not(.wide) .proceed:has(> :nth-child(2)) > button { font-size: 12px; height: 42px; padding-inline: 1px; white-space: normal; line-height: 1.25; }
+.poker-stage .poker-next-hand-count { line-height: 1; font-size: .76em; opacity: .72; }
+.poker-stage.mobile .poker-next-hand-action { gap: 5px; font-size: 14px; }
+.poker-stage.mobile.wide .poker-next-hand-action { font-size: 13px; }
+.poker-stage .poker-observing { display: flex; align-items: center; justify-content: space-around; gap: 12px; padding-inline: 15px; }
+.poker-stage .poker-spectator-summary { display: grid; gap: 6px; }
+.poker-stage .poker-practice-result-actions { display: flex; gap: 10px; background: #162822; padding: 6px; border-radius: 8px; }
+.poker-stage .poker-action-tools .poker-text-button { background: #162822; padding: 8px; border-radius: 6px; }
+.poker-stage .poker-action-tools .ui-button { min-height: 30px; }
+.poker-stage .entry { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.poker-stage.desktop .few .entry { grid-template-columns: auto minmax(0, max-content); }
+.poker-stage.mobile:not(.wide) .dense .entry { grid-template-columns: auto minmax(0, max-content); }
+.poker-stage .player-name, .poker-stage .hand-rank, .poker-stage .winner, .poker-stage .winner span { max-width: 100%; min-width: 0; }
+.poker-stage .player-name > span, .poker-stage .winner > span, .poker-stage .inspection > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poker-stage .player-name svg { flex: none; }
+.poker-stage .inspection > span { max-width: 10em; }
+.poker-stage.mobile .inspection > span { max-width: 5em; }
+.poker-stage .hand-rank small { display: none; font-size: inherit; }
+.poker-stage.mobile .dense .hand-rank small { display: inline; }
+.poker-stage.mobile .dense .hand-rank > span { display: none; }
+.poker-stage .credit-light { animation-duration: .6s; }
+.poker-stage .entry:focus-within, .poker-stage .plaque:focus-within { z-index: 3; }
+@media (prefers-reduced-motion: reduce) {
+  .poker-stage *, .poker-stage *::before, .poker-stage *::after { transition: none !important; animation: none !important; }
+  .poker-stage button:not(.inspect):not(:disabled):active { transform: none; }
+}
+
+.poker-stage .result-buttons { display: contents; }
+.poker-stage .poker-seat .poker-seat-meta .state { margin: 0; }
+.poker-stage .signal i { width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
+.poker-stage.wide .imprint { display: none; }
+.poker-stage.mobile .pot .poker-chip-piles { --chip-unit: 21px; }
+.poker-stage.wide .pot .poker-chip-piles { --chip-unit: 17px; }
+.poker-stage.mobile:not(.wide) .pot { bottom: calc(100% + 17px); }
+.poker-stage .pot .poker-chip-piles, .poker-stage .chips .poker-chip-piles { transform: none; }
+.poker-stage .amount-box:is(:hover,:focus-within) .poker-wager-selected:not([data-empty-wager]) + small { bottom: calc(100% + 44px); }
+
+.poker-stage .poker-amount-row[data-award] .poker-balance-digits { font-size: .84em; }
+.poker-stage.mobile.eight .poker-seat-meta .state { font-size: 10.5px; }
+.poker-stage.desktop .poker-seat-meta .state { font-size: 13px; }
+.poker-stage .poker-chip-sprite > b { margin: 0; }

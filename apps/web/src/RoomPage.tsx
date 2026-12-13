@@ -830,7 +830,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
               {room.gameId === 'twenty-four' && <TwentyFourGame state={game.view as TwentyFourView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} serverNowMs={gameClockNow} onAction={submitRoomGameAction} />}
               {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={pokerPresentation.frame?.version ?? game.version} state={pokerPresentation.frame?.view ?? game.view as TexasHoldemView} mySeat={room.mySeat}
                 active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
-                sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
+                onFinishPayout={pokerPresentation.finishPayout} sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
                 title={<h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1>}
                 handTools={pokerAdvice}
                 spectatorSummary={voteSummary} spectatorControls={showPokerRestart && confirmAction !== 'poker-vote' ? voteControls : undefined}

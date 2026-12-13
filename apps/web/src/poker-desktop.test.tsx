@@ -21,6 +21,13 @@ function step(state: TexasHoldemState, seat: PokerSeat, action: TexasHoldemActio
   return next.state;
 }
 
+function touchMedia() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(pointer: coarse) and (hover: none)' || query === '(prefers-reduced-motion: reduce)',
+    addEventListener() {}, removeEventListener() {},
+  }));
+}
+
 function desktopMedia(reduced = false) {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query === pokerDesktopQuery || reduced && query === '(prefers-reduced-motion: reduce)',
@@ -182,6 +189,8 @@ it('uses the same pot and seat controls with reduced motion, followed by one sec
   expect(within(hero).getByRole('img', { name: '小盲' })).toBeInTheDocument();
   expect(screen.getByRole('img', { name: '大盲' })).toBeInTheDocument();
   const slider = screen.getByRole('slider', { name: '本次待投筹码' });
+  expect(slider).toHaveValue('30');
+  fireEvent.change(slider, { target: { value: '0' } });
   expect(slider).toHaveValue('0');
   fireEvent.click(screen.getByRole('button', { name: '添加 25 筹码' }));
   expect(slider).toHaveValue('25');
@@ -231,10 +240,11 @@ it('coalesces slider input for a fixed 125 ms, then follows the bank-to-pile pat
   const tosses = () => [...document.querySelectorAll('.poker-slider-toss')];
 
   fireEvent.pointerDown(slider, { pointerId: 1 });
+  fireEvent.change(slider, { target: { value: '0' } });
   fireEvent.change(slider, { target: { value: '30' } });
   act(() => vi.advanceTimersByTime(60));
-  fireEvent.change(slider, { target: { value: '126' } });
-  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('136');
+  fireEvent.change(slider, { target: { value: '156' } });
+  expect(screen.getByRole('textbox', { name: '加注至' })).toHaveValue('166');
   act(() => vi.advanceTimersByTime(64));
   expect(tosses()).toHaveLength(0);
   expect(animations).toHaveLength(0);
@@ -250,7 +260,7 @@ it('coalesces slider input for a fixed 125 ms, then follows the bank-to-pile pat
   const landingX = /translate\(([-.\d]+)px, 130px\)/.exec(String(landing?.transform))?.[1];
   expect(Number(landingX)).toBeCloseTo(8.72);
 
-  fireEvent.change(slider, { target: { value: '101' } });
+  fireEvent.change(slider, { target: { value: '131' } });
   act(() => vi.advanceTimersByTime(125));
   expect(tosses()).toHaveLength(2);
   expect(tosses()[1]!.firstElementChild).toHaveAttribute('data-pile-value', '25');
@@ -277,7 +287,7 @@ it('skips zero-net batches, caps overlap and cancels queued batches when the edi
   const slider = screen.getByRole('slider', { name: '本次待投筹码' });
   const update = (amount: number) => fireEvent.change(slider, { target: { value: String(amount) } });
   update(20);
-  update(0);
+  update(30);
   act(() => vi.advanceTimersByTime(125));
   expect(animations).toHaveLength(0);
 
@@ -341,7 +351,7 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   expect(screen.queryByRole('button', { name: '准备下一手' })).toBeNull();
   expect(screen.queryByRole('button', { name: '结算明细' })).toBeNull();
   expect(within(screen.getByRole('group', { name: '下注操作' })).getByRole('button', { name: '弃牌' })).toBeDisabled();
-  expect(screen.getByRole('region', { name: '当前派彩牌组' })).toHaveTextContent('其余玩家弃牌，收下底池');
+  expect(screen.queryByRole('list', { name: '摊牌对照' })).toBeNull();
   rendered.rerender(table());
   const actions = screen.getByRole('group', { name: '结算操作' });
   const ready = within(actions).getByRole('button', { name: '准备下一手' });
@@ -349,10 +359,10 @@ it('unlocks the next-hand action only after the selected winner’s chips arrive
   expect(ready).toHaveAccessibleDescription('下一手确认 0/2');
   expect(within(actions).getByRole('button', { name: '结算明细' })).toBeEnabled();
   expect(screen.queryByRole('group', { name: '下注操作' })).toBeNull();
-  expect(screen.getByRole('slider', { name: '本次待投筹码' })).toBeDisabled();
-  const amount = screen.getByRole('textbox', { name: '加注至' });
-  expect(amount).toBeDisabled();
-  expect(amount).toHaveValue('');
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.queryByRole('textbox', { name: '加注至' })).toBeNull();
+  fireEvent.click(within(actions).getByRole('button', { name: '结算明细' }));
+  expect(screen.getByLabelText('当前派彩牌组')).toHaveTextContent('其余玩家弃牌，收下底池');
   expect(screen.getByLabelText('底池筹码已结算')).toHaveTextContent('底池0');
   expect(pot).toHaveAttribute('data-settled-empty', 'true');
   expect(rendered.container.querySelector('.poker-pot-summary')).toBe(pot);
@@ -398,6 +408,8 @@ it('keeps eight mobile seats and fixed card and balance lanes while editing a wa
   expect(screen.getAllByAltText('盖牌')).toHaveLength(14);
   const slider = screen.getByRole('slider', { name: '本次待投筹码' });
   const input = screen.getByRole('textbox', { name: '加注至' });
+  expect(slider).toHaveValue('40');
+  fireEvent.change(slider, { target: { value: '0' } });
   expect(slider).toHaveValue('0');
   expect(container.querySelector('.poker-wager-selected')).toHaveAttribute('data-empty-wager', 'true');
   fireEvent.click(screen.getByRole('button', { name: '添加 25 筹码' }));
@@ -490,6 +502,15 @@ it.each(['mobile', 'desktop'])('keeps earlier eliminations visible during later 
   expect(earlier.getByText('已出局')).toBeVisible();
 });
 
+function openSettlement() {
+  const button = screen.getByRole('button', { name: '结算明细' });
+  fireEvent.click(button);
+  const panel = document.getElementById(button.getAttribute('popovertarget')!)!;
+  // jsdom hides native popovers but does not implement showPopover.
+  if (typeof panel.showPopover !== 'function') panel.style.display = 'block';
+  return panel;
+}
+
 function sidePotFixture() {
   let state = createTexasHoldemState({ seats: [0, 1, 2, 3], dealerSeat: 0, rng: () => .183 });
   [state.players[0]!.stack, state.players[1]!.stack, state.players[2]!.stack, state.players[3]!.stack] = [100, 190, 3630, 50];
@@ -502,6 +523,7 @@ it('pages across every side pot in order and updates the reason for the selected
   const view = sidePotFixture();
   render(<TexasHoldemGame state={view} mySeat={0} active
     onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
+  openSettlement();
   const payout = screen.getByRole('region', { name: '当前派彩牌组' });
   const groups = within(payout).getByRole('group', { name: '切换派彩牌组' });
   const previous = within(groups).getByRole('button', { name: '上一组牌' });
@@ -536,6 +558,7 @@ it('keeps a split neutral and shows each tied winner’s full hand in the detail
   const state = step(step(start, 0, { type: 'allIn' }), 1, { type: 'call' });
   render(<TexasHoldemGame state={snap(state, 3).view} mySeat={0} active
     onAction={vi.fn()} sequencePresentation={{ id: '3' }} />);
+  openSettlement();
   const payout = screen.getByRole('region', { name: '当前派彩牌组' });
   const details = screen.getByLabelText('第 1 手结算');
   expect(payout).toHaveTextContent('牌力相同，平分此池');
@@ -566,6 +589,7 @@ it('reveals the initially selected and keyboard-focused mobile payout buttons in
   try {
     const { container } = render(<TexasHoldemGame state={sidePotFixture()} mySeat={0} active
       onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
+    openSettlement();
     const rail = screen.getByRole('group', { name: '切换派彩牌组' });
     const first = within(rail).getByRole('button', { name: '主池 1' });
     const middle = within(rail).getByRole('button', { name: '边池 1 2' });
@@ -603,6 +627,7 @@ it.each([
   [7, ['near-left', 'left', 'far-left', 'far-right', 'right', 'near-right']],
   [8, ['near-left', 'left', 'far-left', 'far-center', 'far-right', 'right', 'near-right']],
 ] as const)('gives the actual %i-player mobile table unique symmetrical positions', (count, positions) => {
+  touchMedia();
   const seats = ([0, 1, 2, 3, 4, 5, 6, 7] as const).slice(0, count);
   const state = createTexasHoldemState({ seats, dealerSeat: 0, rng: () => .23 });
   const { container } = render(<TexasHoldemGame state={snap(state, 1).view} mySeat={0} active
@@ -625,7 +650,7 @@ it('keeps the original illustrated cards on desktop', () => {
   expect(container.querySelector('.poker-compact-face')).toBeNull();
   const dealer = screen.getByRole('img', { name: '庄家' });
   expect(dealer).toHaveTextContent('庄');
-  expect(dealer.querySelector('svg')).toBeNull();
+  expect(dealer.querySelector('svg text')).toHaveTextContent('庄');
 });
 
 
@@ -633,10 +658,7 @@ it.each([
   { title: 'without a presentation sequence', sequence: undefined },
   { title: 'after the presentation settles', sequence: { id: '3' } },
 ])('uses mobile face cards on the table and in settlement $title', ({ sequence }) => {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(prefers-reduced-motion: reduce)',
-    addEventListener() {}, removeEventListener() {},
-  }));
+  touchMedia();
   const state = step(step(initial(), 0, { type: 'allIn' }), 7, { type: 'call' });
   const { container } = render(<TexasHoldemGame state={snap(state, 3).view} mySeat={0} active
     onAction={vi.fn()} sequencePresentation={sequence} />);
@@ -646,13 +668,14 @@ it.each([
   expect(within(board).getAllByRole('img')).toHaveLength(5);
   expect(hero.querySelectorAll('.poker-compact-face')).toHaveLength(2);
   expect(board.querySelectorAll('.poker-compact-face')).toHaveLength(5);
-  const settlement = container.querySelector('.poker-settlement');
+  const settlement = container.querySelector('.poker-settlement[aria-label="第 1 手结算"]');
   expect(settlement?.querySelectorAll('.poker-result-cards .poker-compact-face')).toHaveLength(4);
   expect(settlement?.querySelector('.poker-result-cards img')).toBeNull();
 });
 
 
 it('draws the original mobile rank and one vector suit without adding an accessibility name', () => {
+  touchMedia();
   const ranks = [
     { rank: 10, suit: 'S', label: '10♠', text: '10' },
     { rank: 11, suit: 'H', label: 'J♥', text: 'J' },
@@ -685,4 +708,82 @@ it('draws the original mobile rank and one vector suit without adding an accessi
   expect(new Set(suitPaths).size).toBe(4);
   expect(suitPaths[0]).toBe(suitPaths[4]);
   expect(within(board).getAllByRole('img')).toHaveLength(5);
+});
+
+it('inspects all public hands at once and keeps the same paid seats when viewing a weaker hand', () => {
+  const view = sidePotFixture();
+  const { container, rerender } = render(<TexasHoldemGame state={view} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '5' }} />);
+  const hands = screen.getByRole('list', { name: '摊牌对照' });
+  const entries = within(hands).getAllByRole('listitem');
+  expect(entries).toHaveLength(4);
+  expect(within(hands).getAllByRole('button', { pressed: true })).toHaveLength(1);
+  expect(within(entries[0]!).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  const table = container.querySelector<HTMLElement>('.poker-table-layout')!;
+  const crowns = () => [...hands.querySelectorAll('[data-player].takes-pot')].map(node => Number(node.getAttribute('data-player'))).sort();
+  const winners = [...view.lastHandResult!.winners].sort();
+  expect(crowns()).toEqual(winners);
+  const selected = () => [...table.querySelectorAll('.is-highlighted img')].map(card => card.getAttribute('alt')!.split('，')[0]).sort();
+  const labels = (seat: number) => view.lastHandResult!.hands.find(item => item.seat === seat)!.value.bestFive
+    .map(card => String(({ 14: 'A', 13: 'K', 12: 'Q', 11: 'J' } as Record<number, string>)[card.rank] ?? card.rank)
+      + ({ S: '♠', H: '♥', D: '♦', C: '♣' })[card.suit]).sort();
+  expect(selected()).toEqual(labels(Number(entries[0]!.dataset.player)));
+  const loser = entries.find(entry => !winners.some(seat => seat === Number(entry.dataset.player)))!;
+  const seat = Number(loser.dataset.player);
+  const target = table.querySelector<HTMLButtonElement>(`[data-seat="${seat}"] button[aria-pressed]`)!;
+  fireEvent.click(target);
+  expect(target).toHaveAttribute('aria-pressed', 'true');
+  expect(within(loser).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  expect(selected()).toEqual(labels(seat));
+  expect(table.querySelectorAll('.is-dimmed')).toHaveLength(8);
+  expect(crowns()).toEqual(winners);
+  expect(screen.queryByRole('slider')).toBeNull();
+  fireEvent.click(within(entries[0]!).getByRole('button'));
+  expect(selected()).toEqual(labels(Number(entries[0]!.dataset.player)));
+  expect(target).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(target);
+  rerender(<TexasHoldemGame state={{ ...view, handNumber: view.handNumber + 1 }} mySeat={0} active
+    onAction={vi.fn()} sequencePresentation={{ id: '6' }} />);
+  expect(selected()).toEqual(labels(Number(entries[0]!.dataset.player)));
+});
+
+it('retains illustrated faces in a narrow non-touch window including opponent, comparison and details', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === pokerPortraitQuery, addEventListener() {}, removeEventListener() {},
+  }));
+  const { container } = render(<TexasHoldemGame state={sidePotFixture()} mySeat={0} active onAction={vi.fn()}
+    sequencePresentation={{ id: '7' }} />);
+  expect(container.querySelector('[data-mobile-table]')).toBeInTheDocument();
+  expect(container.querySelectorAll('.poker-community .poker-card > img')).toHaveLength(5);
+  expect(container.querySelectorAll('.poker-hole-cards .poker-card > img')).toHaveLength(8);
+  expect(container.querySelectorAll('.lineup .poker-card > img')).toHaveLength(8);
+  expect(container.querySelectorAll('.poker-result-cards .poker-card > img')).toHaveLength(8);
+  expect(container.querySelector('.poker-compact-face')).toBeNull();
+});
+
+it('skips only the confirmed payout and keeps the saved balance and following deal', () => {
+  vi.useFakeTimers();
+  const first = initial();
+  const raised = step(first, 0, { type: 'raise', amount: 80 });
+  const fold = step(raised, 7, { type: 'fold' });
+  const ready = step(fold, 7, { type: 'readyNextHand' });
+  const next = step(ready, 0, { type: 'readyNextHand' });
+  const { result, rerender } = renderHook(({ latest }) => usePokerPresentation(latest, [], 'room', true, false),
+    { initialProps: { latest: snap(raised, 2) } });
+  rerender({ latest: snap(fold, 3) });
+  expect(result.current.finishPayout).toBeUndefined();
+  for (let i = 0; i < 12 && !result.current.finishPayout; i++) {
+    act(() => vi.advanceTimersByTime(result.current.frame!.ms));
+  }
+  const finish = result.current.finishPayout!;
+  expect(result.current.frame?.stage).toBe('payout');
+  act(finish);
+  expect(result.current.locked).toBe(false);
+  expect(result.current.stable?.id).toBe('3');
+  rerender({ latest: snap(ready, 4) });
+  rerender({ latest: snap(next, 5) });
+  act(finish);
+  expect(result.current.frame?.stage).toBe('deal');
+  const hero = result.current.frame!.view.players[0]!;
+  expect(hero.stack + hero.streetCommitted).toBe(fold.players[0]!.stack);
 });
