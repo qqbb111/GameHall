@@ -344,6 +344,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, table, stageLabel, 
   const startAmount = min;
   const value = draft?.scope === scope ? draft.text : String(startAmount);
   const action = wagerAction(limits, value);
+  const rangeLabel = canWager ? `可选 ${min} 至 ${max}` : undefined;
   const amount = action ? Number(value) : 0;
   const pendingAddition = (text: string) => /^\d+$/.test(text) ? Math.max(0, Math.min(max, Number(text)) - committed) : 0;
   const addition = pendingAddition(value);
@@ -366,7 +367,9 @@ function PokerActions({ player, pot, scope, canAct, desktop, table, stageLabel, 
     if (!sliderEnabled || start === next || !bankElement || !pileElement || !chips) return;
     const bank = pointAt(bankElement.getBoundingClientRect());
     const pile = pointAt(pileElement.getBoundingClientRect());
-    const size = Number.parseFloat(getComputedStyle(chips).getPropertyValue('--chip-unit')) || 22;
+    // The flight layer lives outside the zoomed table, including when the pile is empty.
+    const size = (Number.parseFloat(getComputedStyle(chips).getPropertyValue('--chip-unit')) || 22)
+      * (pileElement.currentCSSZoom || 1);
     const queued = pendingSliderToss.current;
     if (queued) {
       Object.assign(queued, { next, bank, pile, size });
@@ -447,7 +450,7 @@ function PokerActions({ player, pot, scope, canAct, desktop, table, stageLabel, 
       if (group?.count === 1) bank.focus({ preventScroll: true });
     } : undefined} />
   </span>;
-  const selection = <span className="poker-wager-selected" data-empty-wager={!canWager || addition === 0 || undefined}>
+  const selection = <span className="poker-wager-selected" role="group" aria-label="待投筹码" data-empty-wager={!canWager || addition === 0 || undefined}>
     {pile}<span>待投 <b>{numberFormat.format(addition)}</b></span>
   </span>;
   const percent = addition / (max - committed || 1) * 100;
@@ -485,21 +488,26 @@ function PokerActions({ player, pot, scope, canAct, desktop, table, stageLabel, 
           adjustDraft(committed + addition + 1);
         }}><Plus size={15} /></button>
       </div>
+      {selection}
       <div className="amount-box">
       <label className="poker-wager-target amount" htmlFor={`${id}-amount`}>
-        <span>{kind === 'bet' ? '下注' : '加注至'}</span>
+        <span>
+          <span id={`${id}-label`}>{kind === 'bet' ? '下注' : '加注至'}</span>
+          {canWager && !action && <small role="status" id={`${id}-limits`}>
+            <span className="sr-only">{rangeLabel}</span><i aria-hidden="true">{min}–{max}</i>
+          </small>}
+        </span>
         <input ref={wagerInput} id={`${id}-amount`} autoComplete="off" maxLength={6} onFocus={event => event.currentTarget.select()} type="text" inputMode="numeric" enterKeyHint={touchEditor ? 'done' : undefined}
+          aria-labelledby={`${id}-label`} aria-describedby={canWager && !action ? `${id}-limits` : undefined}
           onKeyDown={(event) => {
             if (touchEditor && event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
           }}
           disabled={!canWager} value={canWager ? value : ''} aria-invalid={canWager && !action}
-          title={canWager ? `可选 ${min} 至 ${max}` : undefined} onChange={event => {
+          title={rangeLabel} onChange={event => {
             cancelPendingSliderToss();
             if (/^\d*$/.test(event.target.value)) setDraft({ scope, text: event.target.value });
           }} />
       </label>
-      {selection}
-      {canWager && !action && <small role="status">可选 {min} – {max}</small>}
       </div>
       <div className="poker-wager-inline-presets shortcuts">
         <button type="button" disabled={!kind} onClick={() => choose(committed + toCall + Math.floor((pot + toCall) / 2))}>半池</button>

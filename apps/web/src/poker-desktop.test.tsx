@@ -205,6 +205,35 @@ it('uses the same pot and seat controls with reduced motion, followed by one sec
   expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'raise', amount: 40 });
 });
 
+it('keeps the removable pending stack and its count after slider flights without focusing the raise field', () => {
+  vi.useFakeTimers();
+  desktopMedia();
+  const onAction = vi.fn();
+  render(<TexasHoldemGame state={snap(initial(), 1).view} mySeat={0} snapshotVersion={1} active onAction={onAction} />);
+  const slider = screen.getByRole('slider', { name: '本次待投筹码' });
+  const target = screen.getByRole('textbox', { name: '加注至' });
+  const pending = screen.getByRole('group', { name: '待投筹码' });
+  slider.focus();
+  fireEvent.change(slider, { target: { value: '949' } });
+  expect(pending).toHaveTextContent('待投 949');
+  expect(target).toHaveValue('959');
+  act(() => vi.advanceTimersByTime(125));
+  act(() => vi.advanceTimersByTime(340));
+  expect(document.querySelector('.poker-slider-toss')).toBeNull();
+  expect(slider).toHaveFocus();
+  const hundreds = within(pending).getByRole('button', { name: '收回 100 筹码' });
+  expect(hundreds).toHaveTextContent('×9');
+  fireEvent.click(hundreds);
+  expect(hundreds).toHaveTextContent('×8');
+  expect(slider).toHaveValue('849');
+  expect(target).toHaveValue('859');
+  fireEvent.change(slider, { target: { value: '1' } });
+  expect(target).toHaveAccessibleName('加注至');
+  expect(target).toHaveAccessibleDescription('可选 40 至 1000');
+  expect(within(pending).getAllByRole('button')).toHaveLength(1);
+  expect(onAction).not.toHaveBeenCalled();
+});
+
 function watchSliderAnimations() {
   const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
   const calls: { frames: Keyframe[]; timing: KeyframeAnimationOptions; onfinish: (() => void) | null; cancel: ReturnType<typeof vi.fn> }[] = [];
