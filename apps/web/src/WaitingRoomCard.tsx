@@ -16,13 +16,14 @@ export function WaitingRoomArtwork({ gameId }: { gameId: GameId }) {
   </div>;
 }
 
-export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, action, pokerControls, boardControls }: {
+export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, action, pokerControls, boardControls, creationNotice }: {
   room: RoomSnapshot;
   multiplayer: boolean;
   title: string;
   headingRef: Ref<HTMLHeadingElement>;
   invite: ReactNode;
   action: ReactNode;
+  creationNotice?: string | undefined;
   pokerControls?: { disabled: boolean; setBot: (seat: PlayerSeat, level: PokerLevel | null) => void } | undefined;
   boardControls?: { disabled: boolean; setBot: (seat: 0 | 1, occupied: boolean) => void } | undefined;
 }) {
@@ -42,7 +43,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
     <WaitingRoomArtwork gameId={room.gameId} />
     <div className="waiting-intro" role="status">
       <h1 id="waiting-title" ref={headingRef} tabIndex={-1}>{title}</h1>
-      <p>{note}</p>
+      <p className={creationNotice ? 'creation-notice' : undefined}>{creationNotice ?? note}</p>
     </div>
     {invite}
     <div className="waiting-seats" aria-label="房间成员">

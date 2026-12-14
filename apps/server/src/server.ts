@@ -39,6 +39,7 @@ import { loadConfig, type ServerConfig } from './config';
 import { GameHallDatabase } from './database';
 import { GomokuOdds, parseSoloGomokuPosition } from './gomoku-odds';
 import { RoomService, type GameHallIo, type GameHallSocket, type SocketData } from './room-service';
+import { RoomCreationNotices } from './room-creation-notices';
 import { hasAudioSignature, parseVoiceDuration, parseVoiceType } from './room-voice';
 import { createSessionToken, hashToken, SlidingWindowLimiter, socketProof, verifySocketProof } from './security';
 
@@ -95,6 +96,7 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
   const roomService = new RoomService(database, io, rapfiDirectory);
   const gomokuOdds = new GomokuOdds(rapfiDirectory);
   const limiter = new SlidingWindowLimiter();
+  const creationNotices = new RoomCreationNotices();
   let closing = false;
 
   function writeRuntimeHeartbeat(nowMs: number): void {
@@ -421,12 +423,14 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
 
     socket.on('room:create', (payload, callback) => {
       dispatchSocketCommand(socket, 'room:create', callback, () => {
-        const limited = rateLimitAck(socket, 'room:create', 8, 60_000, '创建房间太频繁');
+        // Guard request floods separately from ordinary navigation between rooms.
+        const limited = rateLimitAck(socket, 'room:create', 30, 1_000, '请求过快，请稍后再试');
         if (limited) return limited;
         const parsed = createRoomSchema.safeParse(payload);
-        return parsed.success
-          ? roomService.createRoom(socket.data.sessionId, parsed.data)
-          : { ok: false, error: commandError('room:create', null, 'INVALID_PAYLOAD', '创建参数不合法') };
+        if (!parsed.success) return { ok: false, error: commandError('room:create', null, 'INVALID_PAYLOAD', '创建参数不合法') };
+        const result = roomService.createRoom(socket.data.sessionId, parsed.data);
+        return result.ok && creationNotices.record(socket.data.sessionId)
+          ? { ...result, warning: 'FREQUENT_ROOM_CREATION' } : result;
       });
     });
 
@@ -547,7 +551,7 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
 
     socket.on('room:leave', (payload, callback) => {
       dispatchSocketCommand(socket, 'room:leave', callback, () => {
-        const limited = rateLimitAck(socket, 'room:leave', 10, 60_000, '离开请求太频繁');
+        const limited = rateLimitAck(socket, 'room:leave', 30, 1_000, '请求过快，请稍后再试');
         if (limited) return limited;
         const parsed = leaveRoomSchema.safeParse(payload);
         return parsed.success
@@ -650,7 +654,10 @@ export function createGameHallServer(configOverrides: Partial<ServerConfig> = {}
     }
   }, 250);
   sweepTimer.unref();
-  const limiterTimer = setInterval(() => limiter.sweep(), 60_000);
+  const limiterTimer = setInterval(() => {
+    limiter.sweep();
+    creationNotices.sweep();
+  }, 60_000);
   limiterTimer.unref();
   let lastHeartbeatErrorAtMs = 0;
   const heartbeatTimer = setInterval(() => {

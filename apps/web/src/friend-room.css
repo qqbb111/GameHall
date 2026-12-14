@@ -432,7 +432,8 @@
     }
     .friend-room .waiting-panel[data-poker] .waiting-invite-actions svg { display: none; }
     .friend-room .waiting-panel[data-poker] .waiting-intro h1 { font-size: 18px; letter-spacing: 0; }
-    .friend-room .waiting-panel[data-poker] .waiting-intro p { display: none; }
+    .friend-room .waiting-panel[data-poker] .waiting-intro p:not(.creation-notice) { display: none; }
+    .friend-room .waiting-panel[data-poker] .waiting-intro .creation-notice { font-size: 11px; }
     .friend-room .waiting-panel[data-poker] .waiting-invite { gap: 6px; }
   }
 }
@@ -445,7 +446,11 @@
   .room-shell.friend-room.room-status-waiting .waiting-panel[data-poker] { padding-block: 7px; }
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro { margin-block-start: 0; }
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro h1 { font-size: 20px; }
-  .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro p { display: none; }
+  .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro p:not(.creation-notice) { display: none; }
+  .friend-room .waiting-panel[data-poker] .waiting-intro:has(.creation-notice) {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro .creation-notice { margin: 0; font-size: 12px; }
   .room-shell.friend-room .waiting-panel[data-poker] :is(.waiting-invite,.waiting-seats,.ready-button) { margin-block-start: 6px; }
 }
 @container waiting-room (width < 470px) and (height < 405px) {

@@ -198,7 +198,7 @@ export type CommandError = {
 };
 
 export type CommandAck =
-  | { ok: true; roomId?: string; code?: string; version?: number; pokerAdvice?: PokerAdvice }
+  | { ok: true; roomId?: string; code?: string; version?: number; pokerAdvice?: PokerAdvice; warning?: 'FREQUENT_ROOM_CREATION' }
   | { ok: false; error: CommandError };
 
 export type PokerAdvice = {

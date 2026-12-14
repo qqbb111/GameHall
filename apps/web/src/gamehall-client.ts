@@ -75,6 +75,7 @@ export function useGameHallClient() {
   const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting');
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [creationNoticeRoomId, setCreationNoticeRoomId] = useState<string | null>(null);
   const latestRoomRef = useRef<RoomSnapshot | null>(null);
   const [game, setGame] = useState<GameSnapshot | null>(null);
   const [pokerSnapshots, setPokerSnapshots] = useState<PokerSnapshot[]>([]);
@@ -82,6 +83,12 @@ export function useGameHallClient() {
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [messageToasts, setMessageToasts] = useState<RoomMessage[]>([]);
   const receivedMessageIds = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!creationNoticeRoomId) return;
+    const timer = window.setTimeout(() => setCreationNoticeRoomId(null), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [creationNoticeRoomId]);
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current === null) return;
@@ -99,6 +106,7 @@ export function useGameHallClient() {
     latestRoomRef.current = null;
     receivedMessageIds.current.clear();
     setRoom(null);
+    setCreationNoticeRoomId(null);
     setGame(null);
     setMessages([]);
     setMessageToasts([]);
@@ -412,6 +420,7 @@ export function useGameHallClient() {
     const result = await emitWithAck('room:create', { commandId, nickname, gameId }, commandId, { relevant: isCurrentAdmission });
     if (!isCurrentAdmission()) return result;
     if (result.ok) {
+      setCreationNoticeRoomId(result.warning === 'FREQUENT_ROOM_CREATION' ? result.roomId ?? null : null);
       expectedRoomRef.current = latestRoomRef.current?.roomId === result.roomId ? null : result.roomId ? { roomId: result.roomId } : { anyNew: true };
     } else if (result.error.code !== 'ACK_TIMEOUT' && result.error.code !== 'CONNECTION_CHANGED') expectedRoomRef.current = null;
     return result;
@@ -624,6 +633,8 @@ export function useGameHallClient() {
     connection,
     session,
     room,
+    ...(room?.roomId === creationNoticeRoomId && room.status === 'waiting' && room.version === 0
+      ? { creationNotice: '短时间内已多次建房' } : {}),
     game,
     pokerSnapshots,
     error,

@@ -234,6 +234,29 @@ describe('useGameHallClient connection recovery', () => {
     vi.unstubAllGlobals();
   });
 
+  it('建房成功的频率提醒仅在对应的等待房显示三秒，不触发错误或重复建房', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionResponse()));
+    const { result } = renderHook(() => useGameHallClient());
+    await waitFor(() => expect(socketMocks.sockets).toHaveLength(1));
+    const socket = socketMocks.sockets[0]!;
+    socket.connected = true;
+    act(() => socket.trigger('connect'));
+    vi.useFakeTimers();
+    await act(async () => {
+      const pending = result.current.createRoom('小松', 'texas-holdem');
+      socket.timedEmits[0]!.ack(null, { ok: true, roomId: 'new', warning: 'FREQUENT_ROOM_CREATION' });
+      expect(await pending).toMatchObject({ ok: true });
+    });
+    expect(result.current.creationNotice).toBeUndefined();
+    act(() => socket.trigger('room:snapshot', { roomId: 'new', code: 'ABC234', status: 'waiting', version: 0 }));
+    expect(result.current.creationNotice).toBe('短时间内已多次建房');
+    expect(result.current.error).toBeNull();
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(result.current.creationNotice).toBeUndefined();
+    expect(result.current.room?.roomId).toBe('new');
+    expect(socket.timedEmits.map(item => item.event)).toEqual(['room:create']);
+  });
+
   it('首次会话失败后，手动重连会重新获取会话并创建 Socket', async () => {
     const fetchMock = vi.fn()
       .mockRejectedValueOnce(new Error('server not ready'))

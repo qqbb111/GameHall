@@ -55,6 +55,32 @@ afterEach(async () => {
 });
 
 describe('GameHall realtime rooms', () => {
+  it('连续建房与离房都成功，只有第九次成功建房给创建者一次提醒', async () => {
+    const running = await startServer();
+    const [host, other] = track(await createPeer(running.url), await createPeer(running.url));
+    const errors: string[] = [];
+    host.socket.on('command:error', error => errors.push(error.code));
+    expect(await createRoom(host, '  ', 'gomoku')).toMatchObject({ ok: false });
+    await waitFor(() => errors.length === 1);
+    errors.length = 0;
+    for (let n = 1; n <= 13; n++) {
+      const result = await createRoom(host, '小松', n % 2 ? 'texas-holdem' : 'gomoku');
+      if (!result.ok || !result.roomId) throw new Error(`第 ${n} 次建房失败`);
+      expect(result.warning).toBe(n === 9 ? 'FREQUENT_ROOM_CREATION' : undefined);
+      expect(host.room).toMatchObject({ roomId: result.roomId, status: 'waiting', code: result.code });
+      expect(await leaveRoom(host, result.roomId)).toMatchObject({ ok: true });
+      if (n === 8) {
+        const independent = await createRoom(other, '白露', 'texas-holdem');
+        expect(independent).toMatchObject({ ok: true });
+        expect(independent).not.toHaveProperty('warning');
+        host.socket.disconnect();
+        await reconnectPeer(host);
+      }
+    }
+    expect(errors).toEqual([]);
+    expect(await createRoom(other, '白露', 'gomoku')).toMatchObject({ ok: false, error: { code: 'ALREADY_IN_ROOM' } });
+  });
+
   it('五子棋双方确认悔棋，暂停冻结棋钟，恢复后按服务端截止时间判负', async () => {
     const running = await startServer();
     const { host, guest, roomId } = await startTwoPlayerRoom(running.url, 'gomoku');

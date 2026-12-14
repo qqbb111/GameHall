@@ -730,6 +730,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             online={client.connection === 'online'} busy={pending} headingRef={roomHeadingRef}
             onBack={() => setBoardOpeningRoomId(null)} onStart={(setup) => void run(() => client.startRoom(setup), true)} />
             : waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
+            creationNotice={client.creationNotice}
             pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
               disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),
