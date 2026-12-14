@@ -63,6 +63,14 @@ function Seat({ place, controls, inspect }: {
   const empty = state === 'empty';
   const slot = useRef<HTMLDivElement>(null);
   const wasEmpty = useRef(empty);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current || controls?.disabled) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body) {
+      slot.current?.querySelector<HTMLButtonElement>(empty ? 'button.lounge-member' : '.lounge-remove-bot')?.focus({ preventScroll: true });
+    }
+  }, [empty, controls?.disabled]);
   useLayoutEffect(() => {
     const joined = wasEmpty.current && !empty;
     wasEmpty.current = empty;
@@ -87,6 +95,7 @@ function Seat({ place, controls, inspect }: {
   const manage = controls?.kind === 'poker' && Boolean(level);
   const action = empty ? `座位 ${seat + 1} 添加电脑`
     : manage ? `座位 ${seat + 1} 难度，${label}` : `${name}，${label}`;
+  const removeLabel = `移除座位 ${seat + 1} 的电脑`;
   function activate() {
     if (!empty) inspect();
     else if (controls?.kind === 'board' && (seat === 0 || seat === 1)) controls.setBot(seat, true);
@@ -101,16 +110,19 @@ function Seat({ place, controls, inspect }: {
       <small>{state === 'host' ? <Crown /> : bot ? <Bot /> : !empty && <i />}{label}{manage && <ChevronDown />}</small>
     </span>
   </>;
-  return <div ref={slot} className="lounge-place" data-slot={seat} data-state={state}>
-    {(empty && !controls) || (bot && !manage) ? <div className="lounge-member">
-      {content}
-      {bot && controls?.kind === 'board' && (seat === 0 || seat === 1) &&
-        <button type="button" className="lounge-remove-bot" disabled={controls.disabled}
-          aria-label={`移除座位 ${seat + 1} 的电脑`} onClick={() => controls.setBot(seat, false)}>
-          <Trash2 size={16} />移除
-        </button>}
-    </div> : <button type="button" className="lounge-member" aria-haspopup={empty ? undefined : 'dialog'}
-      aria-label={action} disabled={(empty || bot) && controls?.disabled} title={action} onClick={activate}>{content}</button>}
+  return <div ref={slot} className="lounge-place" data-slot={seat} data-state={state}
+    data-bot-controls={empty || bot ? controls?.kind : undefined}>
+    {(empty && !controls) || (bot && !manage) ? <div className="lounge-member">{content}</div>
+      : <button type="button" className="lounge-member" aria-haspopup={empty ? undefined : 'dialog'}
+          aria-label={action} disabled={(empty || bot) && controls?.disabled} title={action} onClick={activate}>{content}</button>}
+    {bot && controls && <button type="button" className="lounge-remove-bot" disabled={controls.disabled}
+      aria-label={removeLabel} title={removeLabel} onClick={event => {
+        restoreFocus.current = event.detail === 0;
+        if (controls.kind === 'poker') controls.setBot(seat, null);
+        else if (seat === 0 || seat === 1) controls.setBot(seat, false);
+      }}>
+      <Trash2 size={16} aria-hidden="true" /><span>移除</span>
+    </button>}
   </div>;
 }
 
@@ -121,7 +133,7 @@ function SeatDetails({ place, controls, close }: { place: Place; controls: Poker
     node.showModal();
     return () => node.close();
   }, []);
-  const set = (level: PokerLevel | null) => {
+  const set = (level: PokerLevel) => {
     if (!controls || controls.disabled) return;
     close();
     if (place.level !== level) controls.setBot(place.seat, level);
@@ -135,14 +147,12 @@ function SeatDetails({ place, controls, close }: { place: Place; controls: Poker
     <header><h2 id="lounge-name">{place.name}</h2>
       <button type="button" aria-label="关闭座位详情" onClick={close}><X size={19} /></button>
     </header>
-    {place.level && controls ? <>
+    {place.level && controls ?
       <div className="lounge-levels" role="group" aria-label="电脑难度">
         {pokerLevels.map(level => <button type="button" key={level} disabled={controls.disabled}
           aria-pressed={level === place.level} onClick={() => set(level)}>{pokerDifficultyNames[level]}</button>)}
       </div>
-      <button type="button" className="lounge-remove" disabled={controls.disabled} aria-label={`移除座位 ${place.seat + 1} 的电脑`}
-        onClick={() => set(null)}><Trash2 size={16} />移除电脑</button>
-    </> : <p>{place.seat + 1} 号位 · {place.label}</p>}
+      : <p>{place.seat + 1} 号位 · {place.label}</p>}
   </dialog>;
 }
 

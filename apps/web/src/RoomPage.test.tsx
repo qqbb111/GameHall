@@ -1171,7 +1171,7 @@ describe('RoomPage result copy', () => {
     render(<RoomPage client={client} />);
     expect(screen.getByText('/ 8')).toHaveTextContent('3 / 8');
     expect(screen.getByRole('region', { name: '房间成员' })).toHaveTextContent('困难');
-    expect(screen.queryByRole('button', { name: /添加电脑|座位 .* 难度/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /添加电脑|座位 .* 难度|移除座位/ })).toBeNull();
     expect(screen.getByRole('button', { name: '取消准备' })).toBeEnabled();
   });
 
@@ -1199,13 +1199,17 @@ describe('RoomPage result copy', () => {
     rerender(<RoomPage client={client} />);
     expect(start()).toBeEnabled();
     const level = screen.getByRole('button', { name: '座位 2 难度，普通' });
+    const remove = screen.getByRole('button', { name: '移除座位 2 的电脑' });
+    expect(remove.parentElement).toBe(level.parentElement);
     fireEvent.click(level);
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /移除/ })).toBeNull();
     expect(screen.getByRole('button', { name: '普通' })).toHaveAttribute('aria-pressed', 'true');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '困难' })));
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: 'hard' });
     expect(screen.queryByRole('checkbox', { name: '允许牌桌建议' })).toBeNull();
-    fireEvent.click(level);
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除座位 2 的电脑' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => fireEvent.click(remove));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: null });
     await act(async () => fireEvent.click(start()));
     expect(client.startRoom).toHaveBeenCalledOnce();
@@ -1377,6 +1381,7 @@ describe('RoomPage result copy', () => {
     const { rerender } = render(<RoomPage client={client} />);
     expect(screen.getByText('本机对局中')).toBeVisible();
     expect(screen.getByRole('button', { name: '座位 4 难度，困难' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '移除座位 4 的电脑' })).toBeDisabled();
     expect(screen.queryByRole('checkbox', { name: '允许牌桌建议' })).toBeNull();
     const owner = client.room;
     client.room = { ...owner, mySeat: 1 };
@@ -1393,6 +1398,7 @@ describe('RoomPage result copy', () => {
     expect(screen.getByText(host!.nickname, { selector: '.waiting-name' })).toBeVisible();
     expect(screen.getByText(guest!.nickname, { selector: '.waiting-name' })).toBeVisible();
     expect(screen.getByRole('button', { name: '座位 4 难度，困难' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '移除座位 4 的电脑' })).toBeEnabled();
   });
 
   it('24 点独处时可进入单人练习，有好友入席时恢复双人准备', async () => {

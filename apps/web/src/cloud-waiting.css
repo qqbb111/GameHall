@@ -100,6 +100,9 @@
 .lounge-roster .lounge-diamond:nth-child(2) { scale: 1.45; color: var(--honey); }
 .lounge-places { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 2.2cqw; border-top: 1px solid #bea2706b; }
 .lounge-place { height: var(--row-height); border-bottom: 1px solid #b4ceba38; }
+.lounge-place[data-bot-controls] {
+  display: grid; grid-template-columns: minmax(0,1fr) var(--remove-width, 74px); align-items: center;
+}
 .lounge-member {
   display: flex; align-items: center; width: 100%; height: 100%; gap: 1.25cqw;
   color: inherit; padding: 0; border: 0; background: none; text-align: left; font: inherit;
@@ -117,11 +120,20 @@ button.lounge-member { cursor: pointer; }
 .lounge-avatar svg { width: 50%; height: 50%; }
 .lounge-place[data-state=empty] div.lounge-member .lounge-avatar { opacity: .7; }
 .lounge-remove-bot {
-  display: flex; gap: .4em; align-items: center; flex: none; min-height: 44px; padding-inline: .65em; margin-left: auto;
+  display: flex; gap: .4em; align-items: center; justify-content: center; height: min(44px,100%); padding: 0;
   border: 0; border-radius: 7px; background: none; color: #d7cbb1; font: 550 var(--sub)/1 'Noto Sans SC',sans-serif;
 }
-.lounge-remove-bot svg { width: 1.16em; height: 1.16em; }
+.lounge-remove-bot svg { width: max(16px,1.16em); height: max(16px,1.16em); }
 .lounge-remove-bot:not(:disabled):is(:hover,:focus-visible) { color: var(--honey); background-color: #fff1c20b; }
+.lounge-remove-bot:not(:disabled):active { background-color: #fff1c222; }
+@container lounge (width < 1120px) {
+  .lounge-place[data-bot-controls=poker] { --remove-width: 40px; }
+  .lounge-place[data-bot-controls=poker] .lounge-remove-bot span { display: none; }
+}
+@container lounge (width < 850px) and (aspect-ratio >= 1.55) {
+  .lounge-place[data-bot-controls=poker] { --remove-width: 36px; }
+  .lounge-place[data-bot-controls=poker] .lucide-bot { display: none; }
+}
 .lounge-identity { display: grid; gap: .34em; min-width: 0; font-size: var(--name); }
 .cloud-waiting .lounge-identity .waiting-name {
   max-width: 100%; min-width: 0; font: 640 var(--name)/1.24 'Noto Sans SC',sans-serif; color: inherit;
@@ -186,7 +198,6 @@ button.lounge-member { cursor: pointer; }
 .lounge-dialog button[aria-pressed=true] { color: #251d0e; background: linear-gradient(#ffe6b6,#dfbc7b); font-weight: 700; }
 .lounge-dialog button:not([aria-pressed=true]):hover { background: #a1d7c31a; color: #ebcb8e; }
 .lounge-dialog button:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
-.lounge-dialog .lounge-remove { width: 100%; margin-top: 18px; border-color: #c98d743d; color: #f2bda3; }
 
 @media (max-width:1099px), (max-height:544px) {
   .room-shell.friend-room.cloud-waiting { --room-top-height: calc(48px + env(safe-area-inset-top)); }
