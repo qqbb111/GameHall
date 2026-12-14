@@ -139,7 +139,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const narrowRoom = narrowWindow || shortWindow;
   const shortPokerWindow = useMediaQuery('(max-height: 430px)');
   const [chatRoomId, setChatRoomId] = useState<string | null>(null);
-  const [closedChatRoomId, setClosedChatRoomId] = useState<string | null>(null);
+  const [closedChatRoomId, setClosedChatRoomId] = useState<string | null>(() =>
+    room?.status === 'waiting' && room.gameId === 'texas-holdem' ? room.roomId : null);
   const waiting = room?.status === 'waiting';
   const practiceLocked = room?.practiceSeat != null;
   const wasWaiting = useRef(waiting);
@@ -667,7 +668,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   />;
   const mobileMatch = gomokuMatch && narrowRoom;
   const mobileResign = mobileMatch && confirmAction === 'resign';
-  const tableClass = waiting ? '' : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
+  const tableClass = waiting ? (room.gameId === 'texas-holdem' ? 'poker-waiting' : '')
+    : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
   return (
@@ -730,7 +732,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             online={client.connection === 'online'} busy={pending} headingRef={roomHeadingRef}
             onBack={() => setBoardOpeningRoomId(null)} onStart={(setup) => void run(() => client.startRoom(setup), true)} />
             : waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
-            creationNotice={client.creationNotice}
+            creationNotice={client.creationNotice} codeCopied={copiedTarget === 'code'}
             pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
               disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),

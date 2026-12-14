@@ -174,8 +174,6 @@
 .waiting-seat[data-state='empty'] { border-style: dashed; background: transparent; }
 .waiting-seat[data-state='ready'] { border-color: color-mix(in srgb, var(--waiting-ready) 49%, var(--line)); }
 .waiting-seat[data-state='bot'] { border-color: color-mix(in srgb, var(--waiting-ready) 30%, var(--line)); }
-.waiting-panel[data-poker] .waiting-seat { gap: 6px; padding-inline: 7px; }
-.waiting-panel[data-poker] .waiting-avatar { width: 32px; height: 32px; }
 .waiting-bot-controls {
   grid-column: 3;
   grid-row: 1;
@@ -414,31 +412,6 @@
   .waiting-panel[data-multiplayer] .waiting-avatar { width: 28px; height: 28px; font-size: 15px; }
   .waiting-panel[data-multiplayer] .waiting-actions { grid-area: ready; }
   .room-status-waiting .waiting-panel[data-multiplayer] .ready-button { margin-top: 0; }
-}
-@media (max-width: 580px) and (max-height: 850px), (min-width: 500px) and (max-height: 510px) and (orientation: landscape) {
-  .waiting-panel[data-poker] .waiting-seat {
-    gap: 1px 5px;
-    min-height: 58px;
-    padding: 3px 6px;
-  }
-  .waiting-panel[data-poker] .waiting-avatar { width: 24px; height: 24px; font-size: 13px; }
-  .waiting-panel[data-poker] .waiting-avatar svg { width: 14px; height: 14px; }
-  .waiting-panel[data-poker] .waiting-name { font-size: 13px; }
-}
-@media (max-width: 580px) and (max-height: 850px) and (orientation: portrait) {
-  .room-status-waiting .waiting-panel[data-poker] { padding-block: 12px; }
-  .waiting-panel[data-poker] .waiting-art { --board-size: clamp(55px, 10vh, 82px); }
-  .waiting-panel[data-poker] .waiting-intro { margin-top: 0; }
-  .waiting-panel[data-poker] .waiting-intro h1 { font-size: 24px; }
-  .waiting-panel[data-poker] .waiting-intro p { margin-top: 4px; }
-  .waiting-panel[data-poker] .waiting-invite { margin-top: 8px; padding: 6px 7px; }
-  .waiting-panel[data-poker] .waiting-code { margin-bottom: 5px; }
-  .waiting-panel[data-poker] .waiting-invite-actions .ui-button { height: 36px; min-height: 36px; }
-  .room-status-waiting .waiting-panel[data-poker] .waiting-seats { margin-top: 8px; gap: 5px; }
-  .room-status-waiting .waiting-panel[data-poker] .ready-button { margin-top: 6px; }
-}
-@media (max-width: 580px) and (max-height: 660px) and (orientation: portrait) {
-  .waiting-panel[data-poker] .waiting-art { display: none; }
 }
 @media (max-height: 410px) and (orientation: landscape) {
   .waiting-seat { block-size: 65px; }

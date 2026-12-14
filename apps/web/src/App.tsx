@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { PokerEntrance } from './PokerEntrance';
 import { X } from 'lucide-react';
 import { HomePage } from './HomePage';
 import { RoomPage } from './RoomPage';
@@ -204,15 +205,22 @@ export function App() {
     }
   }
 
+  function present(content: ReactNode) {
+    if ((practiceGame ?? visibleRoom?.gameId) !== 'texas-holdem') return content;
+    const waiting = practiceGame ? practiceRoute.waiting : visibleRoom?.status === 'waiting';
+    const scope = practiceGame ? binding?.roomId ?? 'local' : visibleRoom?.roomId;
+    return <PokerEntrance key={scope} waiting={Boolean(waiting)} practice={Boolean(practiceGame)}>{content}</PokerEntrance>;
+  }
+
   if (practiceGame && practiceRoute.waiting && isRoomPracticeGame(practiceGame)) {
-    return <LocalPracticeWaiting gameId={practiceGame} onStart={() => {
+    return present(<LocalPracticeWaiting gameId={practiceGame} onStart={() => {
       pushPracticeAddress(practiceGame, undefined, true);
       updatePracticeRoute(readPracticeAddress(), 'push');
     }} onLeave={() => {
       setHomeGame(practiceGame);
       setDeferredRoomId(client.room?.roomId);
       updatePracticeRoute(replacePracticeAddress(null), 'replace');
-    }} />;
+    }} />);
   }
   if (practiceGame === 'sokoban') return <SokobanPracticePage onExit={exitPractice} />;
   if (practiceGame === 'lights-out') return <LightsOutPracticePage onExit={exitPractice} />;
@@ -226,7 +234,7 @@ export function App() {
     const friendsSignature = matchedRoom && matchedRoom.members.length > 1
       ? `${matchedRoom.roomId}:${matchedRoom.members.filter(({ seat }) => seat !== matchedRoom.mySeat).map(({ seat, nickname }) => `${seat}:${nickname}`).join(',')}` : null;
     const friendsWaiting = friendsSignature !== null && dismissedFriends !== friendsSignature;
-    return <>
+    return present(<>
       {practiceGame === 'twenty-four' ? <TwentyFourPracticePage {...props} />
         : practiceGame === 'texas-holdem' ? <PokerPracticePage {...props} initialConfig={binding?.pokerConfig} />
         : <SoloPracticePage key={practiceGame} {...props} gameId={practiceGame} initialDifficulty={binding?.boardLevel}
@@ -244,13 +252,13 @@ export function App() {
           updatePracticeRoute(replacePracticeAddress(practiceGame, true), 'replace');
         }}>回本机等待房</button>}
       </aside>}
-    </>;
+    </>);
   }
-  return visibleRoom ? <RoomPage client={client} onPractice={(gameId) => {
+  return visibleRoom ? present(<RoomPage client={client} onPractice={(gameId) => {
     setHomeGame(gameId);
     pushPracticeAddress(gameId, practiceBinding(visibleRoom));
     updatePracticeRoute(readPracticeAddress(), 'push');
-  }} />
+  }} />)
     : <><HomePage client={client} initialGame={homeGame} onSelectGame={setHomeGame}
       onPractice={enterPractice} onFriendEntry={(origin) => { homeFriendEntry.current = { origin, top: window.scrollY }; }} />
       {client.room && <aside className="practice-room-notice"><button className="ui-button" type="button"

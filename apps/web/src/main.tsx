@@ -16,6 +16,7 @@ import './solo-gomoku.css';
 import './motion.css';
 import './texas-holdem.css';
 import './poker-table.css';
+import './poker-waiting.css';
 
 const root = document.getElementById('root');
 

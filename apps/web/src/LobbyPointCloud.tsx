@@ -48,15 +48,30 @@ function dotSeed(index: number) {
   return number - Math.floor(number);
 }
 
-function frame(width: number, height: number) {
+function model(game: LobbyGameId, count: number, waiting: boolean) {
+  const source = makeCloud(game, count);
+  if (!waiting) return source;
+  // A warmer brass and ivory palette without modifying the lobby cache.
+  const colors = source.colors.slice();
+  for (let i = 0; i < colors.length; i += 3) {
+    const warm = colors[i + 1]! < colors[i]! * .815;
+    const value = Math.min(1, colors[i]! * 1.14);
+    colors[i] = value;
+    colors[i + 1] = value * (warm ? .756 : .92);
+    colors[i + 2] = value * (warm ? .402 : .73);
+  }
+  return { positions: source.positions, colors };
+}
+
+function frame(width: number, height: number, waiting: boolean) {
   const aspect = width / height;
-  const viewHeight = Math.max(5.66, 7.72 / aspect);
+  const viewHeight = waiting ? Math.max(5.77, 6.1 / aspect) : Math.max(5.66, 7.72 / aspect);
   return { viewWidth: viewHeight * aspect, viewHeight };
 }
 
-function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: LobbyGameId, onLoss: () => void) {
+function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: LobbyGameId, waiting: boolean, onLoss: () => void) {
   const context = canvas.getContext('webgl2', {
-    alpha: true, antialias: false, powerPreference: 'low-power',
+    alpha: true, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: waiting,
   });
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
@@ -67,7 +82,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   const pixelScale = { value: 1 };
   const brightness = { value: 1 };
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: true, depthTest: true,
+    transparent: true, depthWrite: !waiting, depthTest: !waiting,
     uniforms: { pixelScale, brightness },
     vertexShader, fragmentShader,
   });
@@ -75,9 +90,18 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   const compact = window.matchMedia(compactQuery);
   const reduced = window.matchMedia(reducedQuery);
   let game = selected;
-  let capacity = compact.matches ? compactPoints : desktopPoints;
+  const budget = () => compact.matches ? compactPoints : waiting ? 12_000 : desktopPoints;
+  let capacity = budget();
+  let targetYaw = 0, targetPitch = 0, tiltX = 0, tiltY = 0;
+  function steer(e: PointerEvent) {
+    if (reduced.matches || e.pointerType === 'touch') return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    targetYaw = .25 * Math.min(1, Math.max(-1, (e.clientX - rect.left) / rect.width * 2 - 1));
+    targetPitch = .13 * Math.min(1, Math.max(-1, (e.clientY - rect.top) / rect.height * 2 - 1));
+  }
   let geometry = new THREE.BufferGeometry();
-  const loadCloud = () => makeCloud(game, capacity);
+  const loadCloud = () => model(game, capacity, waiting);
   let target = loadCloud();
   let positions = target.positions.slice();
   let colors = target.colors.slice();
@@ -112,12 +136,14 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
       brightness.value = 1;
       return;
     }
+    tiltX += (targetPitch - tiltX) * .085;
+    tiltY += (targetYaw - tiltY) * .085;
     const grid = game === 'connect-four';
     const yaw = grid ? Math.sin(orbitClock * tau / 12000) * (2 * Math.PI / 180) : Math.sin(orbitClock / 4800) * 0.074;
     const pitch = grid ? 0 : Math.sin(orbitClock / 6600) * 0.034;
     const eased = progress * progress * (3 - 2 * progress);
-    points.rotation.y = startRotation.y + (yaw - startRotation.y) * eased;
-    points.rotation.x = startRotation.x + (pitch - startRotation.x) * eased;
+    points.rotation.y = startRotation.y + (yaw + tiltY - startRotation.y) * eased;
+    points.rotation.x = startRotation.x + (pitch + tiltX - startRotation.x) * eased;
     points.position.y = Math.sin(orbitClock * tau / 9600) * 1.9 * worldPerPixel;
     brightness.value = 1 + Math.sin(orbitClock * tau / 10800) * 0.054;
   }
@@ -220,9 +246,9 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     width = rect.width;
     height = rect.height;
     if (!width || !height) return;
-    if (capacity !== (compact.matches ? compactPoints : desktopPoints)) {
+    if (capacity !== budget()) {
       const previousCount = capacity;
-      capacity = compact.matches ? compactPoints : desktopPoints;
+      capacity = budget();
       target = loadCloud();
       positions = target.positions.slice();
       colors = target.colors.slice();
@@ -241,7 +267,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
       createAttributes();
       advance(performance.now());
     }
-    const { viewWidth, viewHeight } = frame(width, height);
+    const { viewWidth, viewHeight } = frame(width, height, waiting);
     worldPerPixel = viewHeight / height;
     camera.left = -viewWidth / 2;
     camera.right = viewWidth / 2;
@@ -251,7 +277,8 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     const ratio = Math.min(window.devicePixelRatio || 1, compact.matches ? 1.6 : 1.75);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
-    pixelScale.value = ratio * Math.min(1.15, Math.max(0.85, width / 510));
+    pixelScale.value = ratio * (waiting ? Math.max(.78, Math.min(1.39, height / viewHeight * .011 + .34))
+      : Math.min(1.15, Math.max(0.85, width / 510)));
     draw();
   }
 
@@ -263,6 +290,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     settle();
     onLoss();
   };
+  if (waiting) document.addEventListener('pointermove', steer);
   canvas.addEventListener('webglcontextlost', lose);
   reduced.addEventListener('change', syncMotion);
   compact.addEventListener('change', resize);
@@ -287,6 +315,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     dispose() {
       stopLoop();
       observe.disconnect();
+      document.removeEventListener('pointermove', steer);
       canvas.removeEventListener('webglcontextlost', lose);
       reduced.removeEventListener('change', syncMotion);
       compact.removeEventListener('change', resize);
@@ -298,11 +327,12 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   };
 }
 
-function StaticCloud({ game }: { game: LobbyGameId }) {
+function StaticCloud({ game, waiting }: { game: LobbyGameId; waiting: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useLayoutEffect(() => {
     const canvas = ref.current!;
+    if (typeof ResizeObserver === 'undefined') return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const compact = window.matchMedia(compactQuery);
@@ -313,9 +343,9 @@ function StaticCloud({ game }: { game: LobbyGameId }) {
       canvas.width = width * ratio;
       canvas.height = height * ratio;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const count = compact.matches ? compactPoints : desktopPoints;
-      const { positions, colors } = makeCloud(game, count);
-      const scale = height / frame(width, height).viewHeight;
+      const count = compact.matches ? compactPoints : waiting ? 12_000 : desktopPoints;
+      const { positions, colors } = model(game, count, waiting);
+      const scale = height / frame(width, height, waiting).viewHeight;
       const order = Array.from({ length: count }, (_, i) => i);
       order.sort((a, b) => positions[a * 3 + 2]! - positions[b * 3 + 2]!);
       for (const i of order) {
@@ -336,18 +366,18 @@ function StaticCloud({ game }: { game: LobbyGameId }) {
       observer.disconnect();
       compact.removeEventListener('change', draw);
     };
-  }, [game]);
+  }, [game, waiting]);
 
   return <canvas ref={ref} />;
 }
 
-export default function LobbyPointCloud({ game, ref }: { game: LobbyGameId; ref?: Ref<PointCloudControl> }) {
+export default function LobbyPointCloud({ game, ref, waiting = false }: { game: LobbyGameId; waiting?: boolean; ref?: Ref<PointCloudControl> }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof createStage> | null>(null);
   const [fallback, setFallback] = useState(false);
 
-  const mountStage = useEffectEvent((onLoss: () => void) => createStage(host.current!, canvas.current!, game, onLoss));
+  const mountStage = useEffectEvent((onLoss: () => void) => createStage(host.current!, canvas.current!, game, waiting, onLoss));
 
   useEffect(() => {
     if (fallback) return;
@@ -376,6 +406,6 @@ export default function LobbyPointCloud({ game, ref }: { game: LobbyGameId; ref?
   }), []);
 
   return <div className="point-cloud" ref={host} aria-hidden="true" data-renderer={fallback ? 'static' : 'webgl'}>
-    {fallback ? <StaticCloud game={game} /> : <canvas ref={canvas} />}
+    {fallback ? <StaticCloud game={game} waiting={waiting} /> : <canvas ref={canvas} />}
   </div>;
 }

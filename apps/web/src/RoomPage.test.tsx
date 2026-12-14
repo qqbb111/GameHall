@@ -1123,25 +1123,47 @@ describe('RoomPage result copy', () => {
     expect(screen.queryByText(/牌桌建议/)).toBeNull();
   });
 
-  it('德州房主能配置独立电脑座位并与一位电脑开局', async () => {
+  it('德州等待房统计真人和电脑，访客只能准备，不能管理电脑', () => {
+    const client = playableClient('texas-holdem');
+    client.game = null;
+    client.room = { ...client.room!, status: 'waiting', mySeat: 1, botSeats: [{ seat: 7, level: 'hard' }] };
+    render(<RoomPage client={client} />);
+    expect(screen.getByText('/ 8')).toHaveTextContent('3 / 8');
+    expect(screen.getByRole('region', { name: '房间成员' })).toHaveTextContent('困难');
+    expect(screen.queryByRole('button', { name: /添加电脑|座位 .* 难度/ })).toBeNull();
+    expect(screen.getByRole('button', { name: '取消准备' })).toBeEnabled();
+  });
+
+  it('德州房主能配置独立电脑座位并与一位电脑开局', async ({ onTestFinished }) => {
+    // jsdom does not implement modal dialogs. Keep the shim local to this case.
+    const proto = HTMLDialogElement.prototype;
+    const originals = { showModal: proto.showModal, close: proto.close };
+    proto.showModal = function () { this.open = true; };
+    proto.close = function () { this.open = false; };
+    onTestFinished(() => { Object.assign(proto, originals); });
     const client = playableClient('texas-holdem');
     client.game = null;
     const human = client.room!.members.find(({ seat }) => seat === 0)!;
     client.room = { ...client.room!, status: 'waiting', members: [human], botSeats: [], pokerAdviceEnabled: false };
+    client.creationNotice = '短时间内已多次建房';
     client.pokerCommand = vi.fn().mockResolvedValue({ ok: true });
     client.startRoom = vi.fn().mockResolvedValue({ ok: true });
     const { rerender } = render(<RoomPage client={client} />);
     const start = () => screen.getByRole('button', { name: '开始游戏' });
+    expect(screen.getByText('短时间内已多次建房')).toHaveAttribute('role', 'status');
     expect(start()).toBeDisabled();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '座位 2 添加电脑' })));
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: 'normal' });
     client.room = { ...client.room, botSeats: [{ seat: 1, level: 'normal' }] };
     rerender(<RoomPage client={client} />);
     expect(start()).toBeEnabled();
-    const level = screen.getByRole('combobox', { name: '座位 2 难度' });
-    await act(async () => fireEvent.change(level, { target: { value: 'hard' } }));
+    const level = screen.getByRole('button', { name: '座位 2 难度，普通' });
+    fireEvent.click(level);
+    expect(screen.getByRole('button', { name: '普通' })).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '困难' })));
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: 'hard' });
     expect(screen.queryByRole('checkbox', { name: '允许牌桌建议' })).toBeNull();
+    fireEvent.click(level);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除座位 2 的电脑' })));
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: null });
     await act(async () => fireEvent.click(start()));
@@ -1304,7 +1326,7 @@ describe('RoomPage result copy', () => {
     client.setRoomPractice = vi.fn().mockResolvedValue({ ok: true });
     const { rerender } = render(<RoomPage client={client} />);
     expect(screen.getByText('本机对局中')).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '座位 4 难度' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '座位 4 难度，困难' })).toBeDisabled();
     expect(screen.queryByRole('checkbox', { name: '允许牌桌建议' })).toBeNull();
     const owner = client.room;
     client.room = { ...owner, mySeat: 1 };
@@ -1320,7 +1342,7 @@ describe('RoomPage result copy', () => {
     rerender(<RoomPage client={client} />);
     expect(screen.getByText(host!.nickname, { selector: '.waiting-name' })).toBeVisible();
     expect(screen.getByText(guest!.nickname, { selector: '.waiting-name' })).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '座位 4 难度' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '座位 4 难度，困难' })).toBeEnabled();
   });
 
   it('24 点独处时可进入单人练习，有好友入席时恢复双人准备', async () => {

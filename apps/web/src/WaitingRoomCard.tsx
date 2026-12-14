@@ -1,10 +1,9 @@
 import { Bot, UserRound } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
-import { pokerLevels, supportsBoardBots, type GameId, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
-import { TEXAS_HOLDEM_SEATS, type PokerLevel } from '@gamehall/game-core';
+import { supportsBoardBots, type GameId, type RoomSnapshot } from '@gamehall/protocol';
 import { GameArtwork } from './GameArtwork';
 import bowls from './assets/gomoku/stone-bowls.webp';
-import { pokerBotName, pokerDifficultyNames } from './poker-labels';
+import { PokerWaitingRoom, type PokerWaitingControls } from './PokerWaitingRoom';
 
 export function WaitingRoomArtwork({ gameId }: { gameId: GameId }) {
   return <div className="waiting-art" aria-hidden="true">
@@ -16,7 +15,7 @@ export function WaitingRoomArtwork({ gameId }: { gameId: GameId }) {
   </div>;
 }
 
-export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, action, pokerControls, boardControls, creationNotice }: {
+export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, action, pokerControls, boardControls, creationNotice, codeCopied }: {
   room: RoomSnapshot;
   multiplayer: boolean;
   title: string;
@@ -24,22 +23,23 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
   invite: ReactNode;
   action: ReactNode;
   creationNotice?: string | undefined;
-  pokerControls?: { disabled: boolean; setBot: (seat: PlayerSeat, level: PokerLevel | null) => void } | undefined;
+  codeCopied?: boolean;
+  pokerControls?: PokerWaitingControls | undefined;
   boardControls?: { disabled: boolean; setBot: (seat: 0 | 1, occupied: boolean) => void } | undefined;
 }) {
-  const poker = room.gameId === 'texas-holdem';
+  if (room.gameId === 'texas-holdem') return <PokerWaitingRoom key={room.roomId} room={room} controls={pokerControls}
+    title={title} headingRef={headingRef} invite={invite} action={action} notice={codeCopied ? '邀请码已复制' : creationNotice} />;
   const boardBots = supportsBoardBots(room.gameId);
   const singleHuman = room.members.length === 1;
   const hasBot = Boolean(room.botSeats?.length || room.boardBotSeats?.length);
   const note = room.practiceSeat != null ? '本机对局结束后可以一起开局。'
     : singleHuman && hasBot ? '你将与电脑对弈。'
-    : singleHuman && (poker || boardBots) ? '邀请好友或添加电脑入座。'
+    : singleHuman && boardBots ? '邀请好友或添加电脑入座。'
     : singleHuman && room.gameId === 'twenty-four' ? '邀请好友抢答，或独自练习。'
     : singleHuman ? '把邀请链接发给好友，一起对弈。'
     : room.members.some(member => !member.online) ? '好友暂时离线，座位会保留。'
     : multiplayer ? '成员准备且在线后，由房主开局。' : '双方点击准备后立即开局。';
-  return <section className="waiting-panel" aria-labelledby="waiting-title" data-multiplayer={multiplayer || undefined}
-    data-poker={poker || undefined}>
+  return <section className="waiting-panel" aria-labelledby="waiting-title" data-multiplayer={multiplayer || undefined}>
     <WaitingRoomArtwork gameId={room.gameId} />
     <div className="waiting-intro" role="status">
       <h1 id="waiting-title" ref={headingRef} tabIndex={-1}>{title}</h1>
@@ -47,36 +47,27 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
     </div>
     {invite}
     <div className="waiting-seats" aria-label="房间成员">
-      {(poker ? TEXAS_HOLDEM_SEATS : multiplayer ? [0, 1, 2, 3] as const : [0, 1] as const).map(seat => {
+      {(multiplayer ? [0, 1, 2, 3] as const : [0, 1] as const).map(seat => {
         const member = room.members.find(item => item.seat === seat);
-        const pokerBot = room.botSeats?.find(item => item.seat === seat);
         const boardBot = room.boardBotSeats?.find(item => item.seat === seat);
-        const bot = pokerBot ?? boardBot;
         const mine = room.mySeat === seat;
         const host = multiplayer && room.hostSeat === seat;
         const online = !!member?.online;
-        const state = bot ? 'bot' : !member ? 'empty' : !online ? 'offline' : member.ready ? 'ready' : 'online';
-        const label = member && room.practiceSeat === seat ? '本机对局中' : pokerBot ? pokerDifficultyNames[pokerBot.level] : boardBot ? '已入席'
+        const state = boardBot ? 'bot' : !member ? 'empty' : !online ? 'offline' : member.ready ? 'ready' : 'online';
+        const label = member && room.practiceSeat === seat ? '本机对局中' : boardBot ? '已入席'
           : !member ? '好友待入席' : host ? online ? '房主' : '房主已离线' : !online ? '暂时离线' : member.ready ? '已准备' : '未准备';
         return <div className="waiting-seat" data-state={state} key={seat}>
-          <span className="waiting-avatar" aria-hidden="true">{member ? Array.from(member.nickname)[0] : bot ? <Bot size={18} /> : <UserRound size={18} />}<i /></span>
+          <span className="waiting-avatar" aria-hidden="true">{member ? Array.from(member.nickname)[0] : boardBot ? <Bot size={18} /> : <UserRound size={18} />}<i /></span>
           <div className="waiting-seat-copy">
             <div className="waiting-seat-title">
-              <span className="waiting-name" tabIndex={member ? 0 : undefined}>{member?.nickname ?? (pokerBot ? pokerBotName(seat) : boardBot ? '电脑玩家' : '空座位')}</span>
+              <span className="waiting-name" tabIndex={member ? 0 : undefined}>{member?.nickname ?? (boardBot ? '电脑玩家' : '空座位')}</span>
               {member && <span className="waiting-name-tip" aria-hidden="true">{member.nickname}</span>}
               {mine && <span className="waiting-self">你</span>}
             </div>
-            <span className="waiting-member-state">{pokerBot && pokerControls ? '电脑玩家' : label}</span>
+            <span className="waiting-member-state">{label}</span>
           </div>
-          {(pokerControls || boardControls) && <div className="waiting-bot-controls">
-            {pokerControls && !member && (pokerBot ? <>
-              <select className="ui-input" value={pokerBot.level} aria-label={`座位 ${seat + 1} 难度`} disabled={pokerControls.disabled}
-                onChange={(event) => pokerControls.setBot(seat, event.target.value as PokerLevel)}>
-                {pokerLevels.map((level) => <option key={level} value={level}>{pokerDifficultyNames[level]}</option>)}
-              </select>
-              <button type="button" className="ui-button is-quiet" aria-label={`移除座位 ${seat + 1} 的电脑`} disabled={pokerControls.disabled} onClick={() => pokerControls.setBot(seat, null)}>移除</button>
-            </> : <button type="button" className="ui-button is-quiet" aria-label={`座位 ${seat + 1} 添加电脑`} disabled={pokerControls.disabled} onClick={() => pokerControls.setBot(seat, 'normal')}>添加电脑</button>)}
-            {boardControls && !member && (seat === 0 || seat === 1) && <button type="button" className="ui-button is-quiet" disabled={boardControls.disabled}
+          {boardControls && <div className="waiting-bot-controls">
+            {!member && (seat === 0 || seat === 1) && <button type="button" className="ui-button is-quiet" disabled={boardControls.disabled}
               aria-label={boardBot ? `移除座位 ${seat + 1} 的电脑` : `座位 ${seat + 1} 添加电脑`}
               onClick={() => boardControls.setBot(seat, !boardBot)}>
               {boardBot ? '移除' : '添加电脑'}
