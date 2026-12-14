@@ -91,7 +91,11 @@ describe('房间语音录制', () => {
       requestRematch: ack, startRoom: ack, reopenRoom: ack, returnToWaiting: ack, setRoomPractice: ack, sendMessage: ack,
     };
     render(<RoomPage client={client} />);
+    const open = screen.getByRole('button', { name: '展开房间消息' });
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(open);
     const toggle = screen.getByRole('button', { name: '收起房间消息' });
+    expect(toggle).toBe(open);
     fireEvent.click(screen.getByRole('button', { name: '录制语音' }));
     const stop = await screen.findByRole('button', { name: '停止录音' });
     expect(toggle).toHaveAttribute('aria-disabled', 'true');

@@ -140,7 +140,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const shortPokerWindow = useMediaQuery('(max-height: 430px)');
   const [chatRoomId, setChatRoomId] = useState<string | null>(null);
   const [closedChatRoomId, setClosedChatRoomId] = useState<string | null>(() =>
-    room?.status === 'waiting' && room.gameId === 'texas-holdem' ? room.roomId : null);
+    room?.status === 'waiting' ? room.roomId : null);
   const waiting = room?.status === 'waiting';
   const practiceLocked = room?.practiceSeat != null;
   const wasWaiting = useRef(waiting);
@@ -668,7 +668,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   />;
   const mobileMatch = gomokuMatch && narrowRoom;
   const mobileResign = mobileMatch && confirmAction === 'resign';
-  const tableClass = waiting ? (room.gameId === 'texas-holdem' ? 'poker-waiting' : '')
+  const tableClass = waiting ? (boardOpening ? '' : 'cloud-waiting')
     : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
@@ -731,13 +731,14 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
           {boardOpening && boardBot ? <BoardRoomOpening gameId={boardOpening} initialLevel={boardBot.level}
             online={client.connection === 'online'} busy={pending} headingRef={roomHeadingRef}
             onBack={() => setBoardOpeningRoomId(null)} onStart={(setup) => void run(() => client.startRoom(setup), true)} />
-            : waiting && <WaitingRoomCard room={room} multiplayer={multiplayer} title={statusText} headingRef={roomHeadingRef}
-            creationNotice={client.creationNotice} codeCopied={copiedTarget === 'code'}
-            pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
+            : waiting && <WaitingRoomCard key={room.roomId} room={room} title={statusText} headingRef={roomHeadingRef}
+            notice={copiedTarget === 'code' ? '邀请码已复制' : client.creationNotice}
+            controls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
+              kind: 'poker',
               disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),
-            } : undefined}
-            boardControls={supportsBoardBots(room.gameId) && isHost ? {
+            } : supportsBoardBots(room.gameId) && isHost ? {
+              kind: 'board',
               disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, occupied) => void run(() => client.setBoardBot(seat, occupied ? 'easy' : null)),
             } : undefined}

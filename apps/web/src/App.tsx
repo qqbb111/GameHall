@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { PokerEntrance } from './PokerEntrance';
+import { RoomEntrance } from './RoomEntrance';
 import { X } from 'lucide-react';
 import { HomePage } from './HomePage';
 import { RoomPage } from './RoomPage';
@@ -206,10 +206,10 @@ export function App() {
   }
 
   function present(content: ReactNode) {
-    if ((practiceGame ?? visibleRoom?.gameId) !== 'texas-holdem') return content;
+    const poker = (practiceGame ?? visibleRoom?.gameId) === 'texas-holdem';
     const waiting = practiceGame ? practiceRoute.waiting : visibleRoom?.status === 'waiting';
     const scope = practiceGame ? binding?.roomId ?? 'local' : visibleRoom?.roomId;
-    return <PokerEntrance key={scope} waiting={Boolean(waiting)} practice={Boolean(practiceGame)}>{content}</PokerEntrance>;
+    return <RoomEntrance key={scope} poker={poker} waiting={Boolean(waiting)} practice={Boolean(practiceGame)}>{content}</RoomEntrance>;
   }
 
   if (practiceGame && practiceRoute.waiting && isRoomPracticeGame(practiceGame)) {

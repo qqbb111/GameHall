@@ -1,6 +1,6 @@
 import { Component, createRef, type ReactNode } from 'react';
 
-type Props = { waiting: boolean; practice: boolean; children: ReactNode };
+type Props = { waiting: boolean; practice: boolean; poker: boolean; children: ReactNode };
 type Snapshot = { seats: Map<number, DOMRect>; cloud?: HTMLCanvasElement; bounds?: DOMRect };
 
 function seats(root: HTMLElement, waiting: boolean, practice: boolean) {
@@ -22,7 +22,7 @@ const reduced = () => document.hidden || !Element.prototype.animate || window.ma
 
 // Read positions immediately before React swaps room and table. The overlays
 // never change room state, delay a command or keep a previous hand mounted.
-export class PokerEntrance extends Component<Props, object, Snapshot | null> {
+export class RoomEntrance extends Component<Props, object, Snapshot | null> {
   private root = createRef<HTMLDivElement>();
   private stop?: () => void;
 
@@ -30,7 +30,7 @@ export class PokerEntrance extends Component<Props, object, Snapshot | null> {
     const root = this.root.current;
     if (!root || prev.waiting === this.props.waiting || reduced() || root.querySelector('.room-main[aria-hidden=true]')) return null;
     const from: Snapshot = { seats: new Map() };
-    seats(root, prev.waiting, this.props.practice || prev.practice).forEach((node, id) => {
+    if (prev.poker) seats(root, prev.waiting, this.props.practice || prev.practice).forEach((node, id) => {
       from.seats.set(id, node.getBoundingClientRect());
     });
     const canvas = root.querySelector<HTMLCanvasElement>('.lounge-cloud canvas');
@@ -50,7 +50,7 @@ export class PokerEntrance extends Component<Props, object, Snapshot | null> {
     this.stop?.();
     const root = this.root.current;
     if (!root || !from) return;
-    const { waiting } = this.props;
+    const { waiting, poker } = this.props;
     const practice = this.props.practice || prev.practice;
     const running: Animation[] = [];
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -81,7 +81,8 @@ export class PokerEntrance extends Component<Props, object, Snapshot | null> {
     }
     const play = () => {
       if (reduced()) return end();
-      const target = root.querySelector<HTMLElement>(waiting ? '.lounge-body' : '.poker-stage');
+      const target = root.querySelector<HTMLElement>(waiting ? '.lounge-body'
+        : poker ? '.poker-stage' : '.game-stage, .practice-shell');
       if (!target) {
         // The server can deliver the room and first game snapshot separately.
         if (performance.now() - start < 350) raf = window.requestAnimationFrame(play);
@@ -89,7 +90,7 @@ export class PokerEntrance extends Component<Props, object, Snapshot | null> {
         return;
       }
       const zoom = Number(target.style.zoom) || Number(getComputedStyle(target).zoom) || 1;
-      seats(root, waiting, practice).forEach((el, id) => {
+      if (poker) seats(root, waiting, practice).forEach((el, id) => {
         const a = from.seats.get(id);
         if (!a?.width) return;
         const b = el.getBoundingClientRect();
@@ -97,7 +98,7 @@ export class PokerEntrance extends Component<Props, object, Snapshot | null> {
         const dy = (a.y + a.height / 2 - b.y - b.height / 2) / zoom;
         move(el, [{ translate: dx + 'px ' + dy + 'px', scale: Math.min(1.25, a.width / b.width) }, { translate: '0 0', scale: 1 }], 420);
       });
-      const board = target.querySelector('.board')?.getBoundingClientRect();
+      const board = (poker ? target.querySelector('.board') : target)?.getBoundingClientRect();
       if (from.cloud && from.bounds && board) {
         const src = from.bounds;
         const dx = board.left + board.width / 2 - src.left - src.width / 2;
@@ -110,7 +111,8 @@ export class PokerEntrance extends Component<Props, object, Snapshot | null> {
         const cloud = target.querySelector('.lounge-cloud');
         if (cloud) move(cloud, [{ opacity: 0, scale: .45, rotate: '-9deg' }, { opacity: 1, scale: 1, rotate: '0deg' }], 505);
       }
-      root.querySelectorAll(waiting ? '.lounge-identity,.lounge-title,.lounge-dock' : '.board,.poker-actions,.poker-hand-meta')
+      if (!waiting && !poker) move(target, fade, 310);
+      else root.querySelectorAll(waiting ? '.lounge-identity,.lounge-title,.lounge-dock' : '.board,.poker-actions,.poker-hand-meta')
         .forEach(node => move(node, fade, 290, 115));
       Promise.allSettled(running.map(a => a.finished)).then(() => { if (this.stop === end) end(); });
     };

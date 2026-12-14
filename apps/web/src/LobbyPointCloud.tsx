@@ -48,9 +48,16 @@ function dotSeed(index: number) {
   return number - Math.floor(number);
 }
 
-function model(game: LobbyGameId, count: number, waiting: boolean) {
+function pointCount(compact: boolean, waiting: boolean, pokerTable: boolean) {
+  // The lounge gives the model a smaller fraction of the screen. Keep the
+  // fine board edges and facets when downsampling it into a narrow column.
+  if (compact) return waiting && !pokerTable ? 4_800 : compactPoints;
+  return pokerTable ? 12_000 : desktopPoints;
+}
+
+function model(game: LobbyGameId, count: number, pokerTable: boolean) {
   const source = makeCloud(game, count);
-  if (!waiting) return source;
+  if (!pokerTable) return source;
   // A warmer brass and ivory palette without modifying the lobby cache.
   const colors = source.colors.slice();
   for (let i = 0; i < colors.length; i += 3) {
@@ -63,13 +70,14 @@ function model(game: LobbyGameId, count: number, waiting: boolean) {
   return { positions: source.positions, colors };
 }
 
-function frame(width: number, height: number, waiting: boolean) {
+function frame(width: number, height: number, pokerTable: boolean) {
   const aspect = width / height;
-  const viewHeight = waiting ? Math.max(5.77, 6.1 / aspect) : Math.max(5.66, 7.72 / aspect);
+  const viewHeight = pokerTable ? Math.max(5.77, 6.1 / aspect) : Math.max(5.66, 7.72 / aspect);
   return { viewWidth: viewHeight * aspect, viewHeight };
 }
 
 function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: LobbyGameId, waiting: boolean, onLoss: () => void) {
+  const pokerTable = waiting && selected === 'texas-holdem';
   const context = canvas.getContext('webgl2', {
     alpha: true, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: waiting,
   });
@@ -82,7 +90,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   const pixelScale = { value: 1 };
   const brightness = { value: 1 };
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: !waiting, depthTest: !waiting,
+    transparent: true, depthWrite: !pokerTable, depthTest: !pokerTable,
     uniforms: { pixelScale, brightness },
     vertexShader, fragmentShader,
   });
@@ -90,7 +98,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   const compact = window.matchMedia(compactQuery);
   const reduced = window.matchMedia(reducedQuery);
   let game = selected;
-  const budget = () => compact.matches ? compactPoints : waiting ? 12_000 : desktopPoints;
+  const budget = () => pointCount(compact.matches, waiting, pokerTable);
   let capacity = budget();
   let targetYaw = 0, targetPitch = 0, tiltX = 0, tiltY = 0;
   function steer(e: PointerEvent) {
@@ -101,7 +109,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     targetPitch = .13 * Math.min(1, Math.max(-1, (e.clientY - rect.top) / rect.height * 2 - 1));
   }
   let geometry = new THREE.BufferGeometry();
-  const loadCloud = () => model(game, capacity, waiting);
+  const loadCloud = () => model(game, capacity, pokerTable);
   let target = loadCloud();
   let positions = target.positions.slice();
   let colors = target.colors.slice();
@@ -267,7 +275,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
       createAttributes();
       advance(performance.now());
     }
-    const { viewWidth, viewHeight } = frame(width, height, waiting);
+    const { viewWidth, viewHeight } = frame(width, height, pokerTable);
     worldPerPixel = viewHeight / height;
     camera.left = -viewWidth / 2;
     camera.right = viewWidth / 2;
@@ -277,7 +285,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     const ratio = Math.min(window.devicePixelRatio || 1, compact.matches ? 1.6 : 1.75);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
-    pixelScale.value = ratio * (waiting ? Math.max(.78, Math.min(1.39, height / viewHeight * .011 + .34))
+    pixelScale.value = ratio * (waiting ? Math.max(pokerTable ? .78 : .9, Math.min(1.39, height / viewHeight * .011 + .34))
       : Math.min(1.15, Math.max(0.85, width / 510)));
     draw();
   }
@@ -343,9 +351,10 @@ function StaticCloud({ game, waiting }: { game: LobbyGameId; waiting: boolean })
       canvas.width = width * ratio;
       canvas.height = height * ratio;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const count = compact.matches ? compactPoints : waiting ? 12_000 : desktopPoints;
-      const { positions, colors } = model(game, count, waiting);
-      const scale = height / frame(width, height, waiting).viewHeight;
+      const pokerTable = waiting && game === 'texas-holdem';
+      const count = pointCount(compact.matches, waiting, pokerTable);
+      const { positions, colors } = model(game, count, pokerTable);
+      const scale = height / frame(width, height, pokerTable).viewHeight;
       const order = Array.from({ length: count }, (_, i) => i);
       order.sort((a, b) => positions[a * 3 + 2]! - positions[b * 3 + 2]!);
       for (const i of order) {

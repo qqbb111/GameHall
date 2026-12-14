@@ -6,6 +6,11 @@ import type { GameHallClient } from './gamehall-client';
 import { RoomPage } from './RoomPage';
 import { resultMessage } from './room-result';
 import { onlineGameHeading } from './online-game-heading';
+import { LocalPracticeWaiting } from './LocalPracticeWaiting';
+
+vi.mock('./LobbyPointCloud', () => ({
+  default: ({ game, waiting }: { game: string; waiting?: boolean }) => waiting ? <canvas data-testid="cloud" data-game={game} /> : null,
+}));
 
 const state = createTwentyFourState([
   { id: 0, suit: 'S', rank: 1 },
@@ -349,15 +354,51 @@ describe('RoomPage result copy', () => {
     },
   );
 
+  it.each([
+    ['gomoku', 2], ['quoridor', 2], ['twenty-four', 2], ['connect-four', 2], ['reversi', 2],
+    ['dots-and-boxes', 2], ['splendor', 4], ['texas-holdem', 8],
+  ] as const)('%s 等待房沿用自己的大厅点云，保留 %i 个座位及邀请入口', async (gameId, capacity) => {
+    const client = finishedClient('gomoku');
+    client.room = { ...client.room!, gameId, status: 'waiting', members: client.room!.members.slice(0, 1) };
+    client.game = null;
+    render(<RoomPage client={client} />);
+    expect(await screen.findByTestId('cloud')).toHaveAttribute('data-game', gameId);
+    const roster = screen.getByRole('region', { name: '房间成员' });
+    expect(roster.querySelectorAll('[data-slot]')).toHaveLength(capacity);
+    expect(roster.querySelectorAll('[data-state="empty"]')).toHaveLength(capacity - 1);
+    expect(screen.getByText('/ ' + capacity)).toHaveTextContent('1 / ' + capacity);
+    expect(screen.getByRole('button', { name: '复制邀请链接' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '复制邀请码' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '展开房间消息' })).toHaveAttribute('aria-expanded', 'false');
+    if (gameId === 'twenty-four' || gameId === 'quoridor' || gameId === 'splendor') {
+      expect(within(roster).queryByRole('button', { name: /添加电脑/ })).toBeNull();
+    }
+  });
+
+  it.each(['gomoku', 'connect-four', 'reversi', 'dots-and-boxes', 'twenty-four', 'texas-holdem'] as const)(
+    '%s 本机等待房使用匹配点云，不显示好友邀请或空位管理', async gameId => {
+      const start = vi.fn();
+      render(<LocalPracticeWaiting gameId={gameId} onStart={start} onLeave={vi.fn()} />);
+      expect(await screen.findByTestId('cloud')).toHaveAttribute('data-game', gameId);
+      expect(screen.queryByRole('button', { name: /复制邀请|添加电脑|移除座位/ })).toBeNull();
+      if (gameId !== 'texas-holdem') {
+        expect(screen.getByRole('region', { name: '房间成员' }).querySelectorAll('[data-slot]'))
+          .toHaveLength(gameId === 'twenty-four' ? 1 : 2);
+      }
+      fireEvent.click(screen.getByRole('button', { name: gameId === 'twenty-four' ? '单人练习' : '开始游戏' }));
+      expect(start).toHaveBeenCalledOnce();
+    },
+  );
+
   it('璀璨宝石四座等待区由房主确认开局，中止可保留邀请码返回等待区', async () => {
     const client = finishedClient('gomoku');
     client.room = { ...client.room!, gameId: 'splendor', status: 'waiting', members: client.room!.members.map(member => ({ ...member, ready: member.seat !== 0 })) };
     client.game = null;
     client.startRoom = vi.fn().mockResolvedValue({ ok: true }); client.returnToWaiting = vi.fn().mockResolvedValue({ ok: true });
     const rendered = render(<RoomPage client={client} />);
-    expect(rendered.container.querySelectorAll('.waiting-seats .waiting-seat')).toHaveLength(4);
+    expect(rendered.container.querySelectorAll('.lounge-places .lounge-place')).toHaveLength(4);
     expect(screen.queryByRole('button', { name: '准备' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('房主')).toHaveLength(1);
+    expect(screen.getAllByText('房主 · 你')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
     await waitFor(() => expect(client.startRoom).toHaveBeenCalledTimes(1));
     client.room = { ...client.room!, status: 'finished' };
@@ -1186,6 +1227,15 @@ describe('RoomPage result copy', () => {
     client.room = { ...client.room, boardBotSeats: [{ seat: 1, level: 'easy' }] };
     rerender(<RoomPage client={client} />);
     expect(screen.getByRole('button', { name: '移除座位 2 的电脑' })).toBeEnabled();
+    fireEvent.click(screen.getByText('电脑玩家'));
+    expect(client.setBoardBot).toHaveBeenCalledTimes(1);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除座位 2 的电脑' })));
+    expect(client.setBoardBot).toHaveBeenLastCalledWith(1, null);
+    client.room = { ...client.room, boardBotSeats: [] };
+    rerender(<RoomPage client={client} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '座位 2 添加电脑' })));
+    client.room = { ...client.room, boardBotSeats: [{ seat: 1, level: 'easy' }] };
+    rerender(<RoomPage client={client} />);
     fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
     expect(screen.getByRole('heading', { name: '开局设置' })).toHaveFocus();
     expect(client.setReady).not.toHaveBeenCalled();
