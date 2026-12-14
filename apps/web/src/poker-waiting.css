@@ -130,7 +130,7 @@ button.lounge-member { cursor: pointer; }
   grid-column: 2; display: flex; gap: 14px; align-items: center; padding: 0; border: none; color: #ccd2c0;
 }
 .poker-waiting .lounge-dock .waiting-code span { font: 550 clamp(14px,1.22cqw,18px) 'Noto Sans SC',sans-serif; color: inherit; }
-.poker-waiting .lounge-dock .waiting-code strong { font: 700 clamp(20px,2.13cqw,33px) Cambria,var(--book); color: #f7e4be; letter-spacing: .13em; user-select: text; }
+.poker-waiting .lounge-dock .waiting-code strong { font: 700 clamp(20px,2.13cqw,33px) var(--font-mono); font-variant-ligatures: none; color: #f7e4be; letter-spacing: .13em; user-select: text; }
 .poker-waiting .lounge-dock .ui-button {
   grid-row: 1; grid-column: 5; margin: 0; display: flex; justify-content: center; gap: .53em; min-width: 0; min-height: 0;
   height: var(--btn); width: 100%; padding: 0; border: 1px solid #82927e90; border-radius: 9px;
