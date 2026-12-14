@@ -1,7 +1,13 @@
 import { Component, createRef, type ReactNode } from 'react';
 
 type Props = { waiting: boolean; practice: boolean; poker: boolean; children: ReactNode };
-type Snapshot = { seats: Map<number, DOMRect>; cloud?: HTMLCanvasElement; bounds?: DOMRect };
+type Snapshot = {
+  seats: Map<number, DOMRect>;
+  cloud?: HTMLCanvasElement;
+  bounds?: DOMRect;
+  background?: string;
+  opacity?: number;
+};
 
 function seats(root: HTMLElement, waiting: boolean, practice: boolean) {
   const result = new Map<number, HTMLElement>();
@@ -29,7 +35,16 @@ export class RoomEntrance extends Component<Props, object, Snapshot | null> {
   override getSnapshotBeforeUpdate(prev: Props): Snapshot | null {
     const root = this.root.current;
     if (!root || prev.waiting === this.props.waiting || reduced() || root.querySelector('.room-main[aria-hidden=true]')) return null;
+    const lounge = root.querySelector('.game-lounge');
+    if (prev.waiting && !lounge) return null;
     const from: Snapshot = { seats: new Map() };
+    if (!prev.poker) {
+      if (lounge) from.background = getComputedStyle(lounge).backgroundImage;
+      // Reverse from the current mix instead of flashing the page underneath.
+      const surface = this.stop && root.querySelector(prev.waiting ? '.cloud-waiting' : '.room-departure');
+      if (surface) from.opacity = Number(getComputedStyle(surface).opacity);
+      if (!prev.waiting || (from.opacity ?? 1) < 1) return from;
+    }
     if (prev.poker) seats(root, prev.waiting, this.props.practice || prev.practice).forEach((node, id) => {
       from.seats.set(id, node.getBoundingClientRect());
     });
@@ -38,7 +53,9 @@ export class RoomEntrance extends Component<Props, object, Snapshot | null> {
       const copy = document.createElement('canvas');
       copy.width = canvas.width;
       copy.height = canvas.height;
-      copy.getContext('2d')?.drawImage(canvas, 0, 0);
+      const context = copy.getContext('2d');
+      if (!context) return from;
+      context.drawImage(canvas, 0, 0);
       from.cloud = copy;
       from.bounds = canvas.getBoundingClientRect();
     }
@@ -54,11 +71,13 @@ export class RoomEntrance extends Component<Props, object, Snapshot | null> {
     const practice = this.props.practice || prev.practice;
     const running: Animation[] = [];
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let backdrop: HTMLDivElement | undefined;
     let raf = 0;
     const start = performance.now();
     const end = () => {
       window.cancelAnimationFrame(raf);
       from.cloud?.remove();
+      backdrop?.remove();
       for (const animation of running) animation.cancel();
       motion.removeEventListener('change', end);
       document.removeEventListener('visibilitychange', end);
@@ -69,20 +88,45 @@ export class RoomEntrance extends Component<Props, object, Snapshot | null> {
     window.addEventListener('resize', end);
     motion.addEventListener('change', end);
     document.addEventListener('visibilitychange', end);
-    function move(el: Element, frames: Keyframe[], duration: number, delay = 0) {
-      running.push(el.animate(frames, { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.32,.04,.18,1)' }));
+    function move(el: Element, frames: Keyframe[], duration: number, delay = 0, easing = 'cubic-bezier(.32,.04,.18,1)') {
+      running.push(el.animate(frames, { duration, delay, fill: 'both', easing }));
     }
+    const finish = () => Promise.allSettled(running.map(a => a.finished)).then(() => { if (this.stop === end) end(); });
+    const fade = [{ opacity: 0 }, { opacity: 1 }];
     if (from.cloud && from.bounds) {
       const { x, y, width, height } = from.bounds;
       Object.assign(from.cloud.style, { position: 'fixed', zIndex: 8, pointerEvents: 'none',
         left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' });
       from.cloud.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(from.cloud);
+    }
+    if (!poker) {
+      // Practice can open on settings, a saved board, or a loading status.
+      // Keep the departing model on its own opaque surface until it is gone.
+      if (!waiting) {
+        backdrop = document.createElement('div');
+        backdrop.className = 'room-departure';
+        backdrop.setAttribute('aria-hidden', 'true');
+        if (from.background) backdrop.style.backgroundImage = from.background;
+        root.appendChild(backdrop);
+        const retreat = from.cloud ? 120 : 0;
+        if (from.cloud) {
+          backdrop.appendChild(from.cloud);
+          move(from.cloud, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: .88 }], retreat, 0, 'ease-in');
+        }
+        move(backdrop, [{ opacity: from.opacity ?? 1 }, { opacity: 0 }], 230, retreat);
+      } else {
+        const room = root.querySelector('.cloud-waiting');
+        const cloud = room?.querySelector('.lounge-cloud');
+        // Tint the first frame so the bare page background never flashes.
+        if (room) move(room, [{ opacity: from.opacity ?? .18 }, { opacity: 1 }], 255);
+        if (cloud) move(cloud, [{ scale: .88 }, { scale: 1 }], 385);
+      }
+      void finish();
+      return;
     }
     const play = () => {
       if (reduced()) return end();
-      const target = root.querySelector<HTMLElement>(waiting ? '.lounge-body'
-        : poker ? '.poker-stage' : '.game-stage, .practice-shell');
+      const target = root.querySelector<HTMLElement>(waiting ? '.lounge-body' : '.poker-stage');
       if (!target) {
         // The server can deliver the room and first game snapshot separately.
         if (performance.now() - start < 350) raf = window.requestAnimationFrame(play);
@@ -90,7 +134,7 @@ export class RoomEntrance extends Component<Props, object, Snapshot | null> {
         return;
       }
       const zoom = Number(target.style.zoom) || Number(getComputedStyle(target).zoom) || 1;
-      if (poker) seats(root, waiting, practice).forEach((el, id) => {
+      seats(root, waiting, practice).forEach((el, id) => {
         const a = from.seats.get(id);
         if (!a?.width) return;
         const b = el.getBoundingClientRect();
@@ -98,25 +142,24 @@ export class RoomEntrance extends Component<Props, object, Snapshot | null> {
         const dy = (a.y + a.height / 2 - b.y - b.height / 2) / zoom;
         move(el, [{ translate: dx + 'px ' + dy + 'px', scale: Math.min(1.25, a.width / b.width) }, { translate: '0 0', scale: 1 }], 420);
       });
-      const board = (poker ? target.querySelector('.board') : target)?.getBoundingClientRect();
+      const board = target.querySelector('.board')?.getBoundingClientRect();
       if (from.cloud && from.bounds && board) {
+        root.appendChild(from.cloud);
         const src = from.bounds;
         const dx = board.left + board.width / 2 - src.left - src.width / 2;
         const dy = board.top + board.height / 2 - src.top - src.height / 2;
         move(from.cloud, [{ opacity: 1 }, { opacity: .68, offset: .59 },
           { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(.32) rotate(-9deg)` }], 530);
       }
-      const fade = [{ opacity: 0 }, { opacity: 1 }];
       if (waiting) {
         const cloud = target.querySelector('.lounge-cloud');
         if (cloud) move(cloud, [{ opacity: 0, scale: .45, rotate: '-9deg' }, { opacity: 1, scale: 1, rotate: '0deg' }], 505);
       }
-      if (!waiting && !poker) move(target, fade, 310);
-      else root.querySelectorAll(waiting ? '.lounge-identity,.lounge-title,.lounge-dock' : '.board,.poker-actions,.poker-hand-meta')
+      root.querySelectorAll(waiting ? '.lounge-identity,.lounge-title,.lounge-dock' : '.board,.poker-actions,.poker-hand-meta')
         .forEach(node => move(node, fade, 290, 115));
-      Promise.allSettled(running.map(a => a.finished)).then(() => { if (this.stop === end) end(); });
+      void finish();
     };
-    raf = window.requestAnimationFrame(play);
+    play();
   }
 
   override componentWillUnmount() { this.stop?.(); }

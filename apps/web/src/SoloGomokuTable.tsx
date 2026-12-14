@@ -102,12 +102,13 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           {actions}<div className="practice-hint-space">{hintFeedback}</div>
         </section>}
         <section id="practice-table-options" className="practice-preferences" hidden={!showSettings}>
-          <div className="practice-opening-heading"><h2>{state ? '新一局设置' : '练习设置'}</h2>
-            <span role="status">{settingsChanged && '下一局应用'}</span>
-          </div>
-          {booted ? <>{settings}<div className="practice-settings-footer">
-            {startAction}
-          </div></> : <p role="status">正在读取上次练习…</p>}
+          {booted ? <>
+            <div className="practice-opening-heading"><h2>{state ? '新一局设置' : '练习设置'}</h2>
+              <span role="status">{settingsChanged && '下一局应用'}</span>
+            </div>
+            {settings}
+            <div className="practice-settings-footer">{startAction}</div>
+          </> : <p role="status">正在读取上次练习…</p>}
         </section>
         {saveNotice && !railOnLandscape && <p className="practice-save-status" role="status">{saveNotice}</p>}
       </aside>

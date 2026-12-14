@@ -36,6 +36,9 @@
   background: radial-gradient(ellipse 51% 87% at 30% 50%,#19443388,transparent 93%),
               radial-gradient(ellipse at 23% 26%,#16312c,#0b1916 65%,#0b1614);
 }
+.room-departure {
+  position: fixed; inset: 0; z-index: 26; pointer-events: none; background-color: #0c1715;
+}
 .game-lounge :is(button,h1):focus { outline: none; }
 .game-lounge button { user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .game-lounge button:disabled { cursor: default; opacity: .5; }

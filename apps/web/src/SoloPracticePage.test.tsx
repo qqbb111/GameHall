@@ -194,6 +194,14 @@ describe('local computer practice', () => {
     expect(odds).toHaveTextContent('黑胜 60%和棋 30%白胜 10%');
   });
 
+  it('五子棋读取存档时不提前显示练习设置标题', async () => {
+    render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
+    expect(screen.getByText('正在读取上次练习…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '练习设置' })).toBeNull();
+    expect(await screen.findByRole('button', { name: '开始练习' })).toBeEnabled();
+    expect(screen.getByRole('heading', { name: '练习设置' })).toBeVisible();
+  });
+
   it('五子棋提示只标落点；采用、电脑应手、悔棋、迟到回包和刷新恢复共享进度', async () => {
     const view = await start('gomoku');
     expect(screen.getByRole('grid', { name: '15乘15五子棋棋盘' }).querySelectorAll('[role="gridcell"]')).toHaveLength(225);

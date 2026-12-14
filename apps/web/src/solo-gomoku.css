@@ -32,6 +32,7 @@ html[data-gomoku-practice-viewport] .solo-gomoku { touch-action: pan-y; }
   padding: 0 clamp(20px, 4vw, 36px); border: 0; background: transparent;
 }
 .practice-table-layout[data-opening] .practice-opening-heading { justify-content: center; margin-bottom: clamp(8px, 3vh, 28px); }
+.practice-table-layout[data-opening] .practice-preferences > [role='status'] { text-align: center; }
 .practice-table-layout[data-opening] .practice-opening-heading h2 { font-size: clamp(23px, 3.2vh, 32px); }
 .practice-opening-heading [role='status']:empty { display: none; }
 .practice-table-layout[data-opening] .practice-settings-footer { margin-top: clamp(6px, 2vh, 20px); }
