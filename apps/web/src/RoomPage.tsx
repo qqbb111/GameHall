@@ -1,7 +1,7 @@
 import { BrandMark } from './BrandMark';
 import { ArrowLeft, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Clipboard, DoorOpen, Flag, Link2, LoaderCircle, LogOut, MessageCircle, RotateCcw, Send, ShieldCheck, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView, type PokerDecision } from '@gamehall/game-core';
+import { gomokuPositionAt, requireBinaryPlayer, type GomokuState, type ConnectFourState, type ReversiState, type DotsAndBoxesState, type QuoridorView, type TwentyFourView, type SplendorView, type TexasHoldemView } from '@gamehall/game-core';
 import { supportsBoardBots, type BoardBotLevel, type GameActionCommand, type PokerRestartCommand, type RoomMemberView } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
 import { GomokuGame, QuoridorGame, TexasHoldemGame, TwentyFourGame } from './game-components';
@@ -26,7 +26,6 @@ import { RoomVoiceComposer, VoiceMessageButton } from './RoomVoiceControls';
 import { useRoomVoicePlayback, useRoomVoiceRecorder } from './room-voice';
 import { RoomMessagePreview } from './RoomMessagePreview';
 import { useRoomMessagePreview } from './useRoomMessagePreview';
-import { PokerAdvice } from './PokerAdvice';
 import { usePokerPresentation } from './usePokerPresentation';
 import type { PokerSnapshot } from './poker-presentation';
 
@@ -161,20 +160,6 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const pokerLatest = useMemo(() => pokerMatch && game ? { view: game.view as TexasHoldemView, version: game.version } : null, [game, pokerMatch]);
   const pokerPresentation = usePokerPresentation(pokerLatest, client.pokerSnapshots ?? noPokerSnapshots, room?.roomId ?? '',
     client.connection === 'online' && room?.status !== 'paused', waitingPokerRoom === room?.roomId && pokerLatest?.view.actionSequence === 0);
-  const [adviceAttempt, setAdviceAttempt] = useState(0);
-  const [adviceResult, setAdviceResult] = useState<{ request: string; decision: PokerDecision | undefined }>({ request: '', decision: undefined });
-  const canPokerAdvice = Boolean(room?.pokerAdviceEnabled && pokerLatest && pokerLatest.view.turn === room.mySeat &&
-    room.status === 'active' && room.version === pokerLatest.version && client.connection === 'online');
-  const adviceRequest = canPokerAdvice ? `${room?.roomId}:${pokerLatest?.version}:${adviceAttempt}` : '';
-  const requestPokerAdvice = client.pokerCommand;
-  useEffect(() => {
-    if (!adviceRequest || !requestPokerAdvice) return;
-    let current = true;
-    void requestPokerAdvice('poker:advice').then((result) => {
-      if (current) setAdviceResult({ request: adviceRequest, decision: result.ok ? result.pokerAdvice : undefined });
-    });
-    return () => { current = false; };
-  }, [adviceRequest, requestPokerAdvice]);
   const pokerCompact = pokerMatch && (narrowWindow || shortPokerWindow);
   const gomoku = gomokuMatch ? game.view as GomokuState : null;
   const recordTrigger = useRef<HTMLButtonElement>(null);
@@ -684,10 +669,6 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const mobileResign = mobileMatch && confirmAction === 'resign';
   const tableClass = waiting ? '' : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
-  const pokerAdvice = pokerMatch && room.pokerAdviceEnabled && <PokerAdvice key={`${room.roomId}:${pokerLatest?.version}`}
-    decision={!pokerPresentation.locked && adviceResult.request === adviceRequest ? adviceResult.decision : undefined}
-    toCall={pokerLatest?.view.players.find(({ seat }) => seat === room.mySeat)?.toCall ?? 0} canRequest={canPokerAdvice}
-    failed={Boolean(adviceRequest && adviceResult.request === adviceRequest && !adviceResult.decision)} onRetry={() => setAdviceAttempt((current) => current + 1)} />;
 
   return (
     <div className={`room-shell friend-room room-status-${room.status} ${gomokuMatch ? 'gomoku-room' : ''} ${tableClass}`}
@@ -752,7 +733,6 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             pokerControls={room.gameId === 'texas-holdem' && isHost && client.pokerCommand ? {
               disabled: pending || practiceLocked || client.connection !== 'online',
               setBot: (seat, level) => void run(() => client.pokerCommand('poker:bot:set', { seat, level })),
-              setAdvice: (enabled) => void run(() => client.pokerCommand('poker:advice:set', { enabled })),
             } : undefined}
             boardControls={supportsBoardBots(room.gameId) && isHost ? {
               disabled: pending || practiceLocked || client.connection !== 'online',
@@ -832,7 +812,6 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
                 active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
                 onFinishPayout={pokerPresentation.finishPayout} sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}
                 title={<h1 ref={roomHeadingRef} tabIndex={-1}>{gameNames[room.gameId]}</h1>}
-                handTools={pokerAdvice}
                 spectatorSummary={voteSummary} spectatorControls={showPokerRestart && confirmAction !== 'poker-vote' ? voteControls : undefined}
                 resultStatus={result && !pokerRestart ? <>
                   <div ref={resultStatusRef} className="room-result-status sr-only" role="status" tabIndex={-1}>{result}</div>

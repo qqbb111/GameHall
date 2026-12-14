@@ -23,7 +23,7 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
   headingRef: Ref<HTMLHeadingElement>;
   invite: ReactNode;
   action: ReactNode;
-  pokerControls?: { disabled: boolean; setBot: (seat: PlayerSeat, level: PokerLevel | null) => void; setAdvice: (enabled: boolean) => void } | undefined;
+  pokerControls?: { disabled: boolean; setBot: (seat: PlayerSeat, level: PokerLevel | null) => void } | undefined;
   boardControls?: { disabled: boolean; setBot: (seat: 0 | 1, occupied: boolean) => void } | undefined;
 }) {
   const poker = room.gameId === 'texas-holdem';
@@ -84,8 +84,6 @@ export function WaitingRoomCard({ room, multiplayer, title, headingRef, invite, 
         </div>;
       })}
     </div>
-    {poker && (pokerControls ? <label className="poker-option-check waiting-advice-setting"><input type="checkbox" checked={Boolean(room.pokerAdviceEnabled)} disabled={pokerControls.disabled} onChange={(event) => pokerControls.setAdvice(event.target.checked)} />允许牌桌建议</label>
-      : room.pokerAdviceEnabled ? <p className="waiting-advice-setting">已开启牌桌建议</p> : null)}
     <div className="waiting-actions">{action}</div>
   </section>;
 }

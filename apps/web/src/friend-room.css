@@ -150,6 +150,8 @@
 }
 .room-shell.friend-room.room-status-waiting .waiting-panel[data-poker] { padding-block: clamp(9px, 2vh, 18px); }
 .room-shell.friend-room .waiting-panel[data-poker] .waiting-art { --board-size: clamp(42px, 10.5vh, 84px); }
+.room-shell.friend-room .waiting-panel[data-poker] .game-artwork { grid-template-rows: minmax(0, 1fr); }
+.room-shell.friend-room .waiting-panel[data-poker] .game-artwork img { min-height: 0; }
 .room-shell.friend-room .waiting-panel[data-poker] :is(.waiting-intro, .waiting-invite, .waiting-seats) { margin-block-start: clamp(5px, 1.4vh, 10px); }
 .room-shell.friend-room .waiting-panel[data-poker] .ready-button { margin-block-start: 10px; }
 @media (max-width: 380px) and (max-height: 640px) {
@@ -158,7 +160,6 @@
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro h1 { font-size: 25px; }
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-invite { padding: 6px; }
   .room-shell.friend-room .waiting-panel[data-poker] .waiting-seat { gap: 4px; padding-block: 5px; }
-  .waiting-panel[data-poker] .waiting-advice-setting { margin-block-start: 7px; }
 }
 .room-shell.friend-room .room-other-game {
   display: flex; flex-direction: column; gap: 6px; height: 100%;
@@ -306,16 +307,7 @@
 }
 
 .room-shell.friend-room.poker-room .room-main { display: grid; grid-template-rows: minmax(0,1fr); }
-.poker-advice { position: relative; min-width: 0; color: var(--muted); font-size: 13px; }
-.poker-advice > summary { min-height: 27px; align-content: center; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
-.poker-advice-icon { display: none; }
-.poker-advice-equity { margin-inline-start: 7px; }
-.poker-advice > summary strong, .poker-advice-detail { color: var(--ink); }
-.poker-advice-detail, .poker-practice-save { margin: 3px 0; font-size: 12px; overflow-wrap: anywhere; }
-.poker-advice-detail .poker-text-button { display: inline-flex; min-height: 26px; padding-block: 2px; }
-.poker-practice-settings { position: fixed; inset: 0; margin: auto; }
-.poker-practice-settings > label { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-block: 9px; }
-.poker-practice-settings :is(select, input) { accent-color: var(--primary); }
+.poker-practice-save { margin: 3px 0; font-size: 12px; overflow-wrap: anywhere; }
 .room-shell.friend-room.poker-practice:not([data-compact]) > .room-layout,
 .room-shell.friend-room.poker-practice > .friend-room-topbar { grid-template-columns: minmax(0, 1fr) auto; }
 .room-shell.friend-room.poker-room .game-stage { min-height: 0; }
@@ -402,7 +394,7 @@
 @container waiting-room (width >= 470px) and (height <= 425px) {
   .friend-room.room-status-waiting .waiting-panel[data-poker] {
     display: grid;
-    grid-template: 'intro intro' auto 'invite invite' auto 'seats seats' auto 'advice ready' auto / minmax(0, 1fr) minmax(0, 1fr);
+    grid-template: 'intro intro' auto 'invite invite' auto 'seats seats' auto 'ready ready' auto / minmax(0, 1fr) minmax(0, 1fr);
     gap: 6px 10px;
     align-items: center;
     padding: 10px 12px;
@@ -430,15 +422,15 @@
     margin: 0;
     gap: 5px;
   }
-  .friend-room .waiting-panel[data-poker] .waiting-advice-setting { grid-area: advice; margin: 0; }
   .friend-room .waiting-panel[data-poker] .waiting-actions { grid-area: ready; }
+  .room-shell.friend-room .waiting-panel[data-poker] :is(.waiting-intro, .waiting-invite, .waiting-seats, .ready-button) { margin-block-start: 0; }
   .room-shell.friend-room .waiting-panel[data-poker] .ready-button { margin: 0; }
   @media (max-width: 700px) and (max-height: 350px) and (orientation: landscape) {
     .friend-room.room-status-waiting .waiting-panel[data-poker] {
-      grid-template: 'intro invite' auto 'seats seats' auto 'advice ready' auto / minmax(105px, .4fr) minmax(0, 1fr);
+      grid-template: 'intro invite' auto 'seats seats' auto 'ready ready' auto / minmax(105px, .4fr) minmax(0, 1fr);
       padding: 7px 10px;
     }
-    .room-shell.friend-room .waiting-panel[data-poker] :is(.waiting-intro, .waiting-invite, .waiting-seats) { margin-block-start: 0; }
+    .friend-room .waiting-panel[data-poker] .waiting-invite-actions svg { display: none; }
     .friend-room .waiting-panel[data-poker] .waiting-intro h1 { font-size: 18px; letter-spacing: 0; }
     .friend-room .waiting-panel[data-poker] .waiting-intro p { display: none; }
     .friend-room .waiting-panel[data-poker] .waiting-invite { gap: 6px; }
@@ -448,6 +440,13 @@
   .friend-room.room-status-waiting .waiting-panel { padding-block: 10px; }
   .friend-room .waiting-art { --board-size: clamp(40px,10cqh,68px); }
   .friend-room.room-status-waiting .waiting-panel :is(.waiting-intro,.waiting-invite,.waiting-seats,.ready-button) { margin-block-start: 7px; }
+}
+@container waiting-room (width < 470px) and (height <= 540px) {
+  .room-shell.friend-room.room-status-waiting .waiting-panel[data-poker] { padding-block: 7px; }
+  .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro { margin-block-start: 0; }
+  .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro h1 { font-size: 20px; }
+  .room-shell.friend-room .waiting-panel[data-poker] .waiting-intro p { display: none; }
+  .room-shell.friend-room .waiting-panel[data-poker] :is(.waiting-invite,.waiting-seats,.ready-button) { margin-block-start: 6px; }
 }
 @container waiting-room (width < 470px) and (height < 405px) {
   .friend-room .waiting-art { display: none; }

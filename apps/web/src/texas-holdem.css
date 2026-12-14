@@ -75,23 +75,6 @@
 .poker-blinds small { font-size: .9em; color: #a3b5a7; }
 .poker-history-button { border: 0; background: none; color: inherit; width: 30px; height: 30px; display: grid; place-content: center; }
 .poker-history-button:hover { color: var(--gold); }
-.poker-room .poker-advice { color: #dbddc9; }
-.poker-room .poker-advice > summary strong { color: var(--gold); }
-.poker-room .poker-advice-detail {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  width: min(310px, 64vw);
-  padding: 12px;
-  background: #172821;
-  border: 1px solid #b99a6763;
-  border-radius: 9px;
-  box-shadow: 0 6px 24px #00160f88;
-  line-height: 1.55;
-  white-space: normal;
-  color: var(--ivory);
-}
-.poker-room .poker-advice-equity { display: none; }
 .poker-hand-meta .poker-practice-save { position: absolute; top: 100%; right: 8px; padding: 6px; background: #402d1e; color: #ffeec6; }
 .poker-room .poker-text-button { border: 0; background: none; color: var(--gold); }
 @media (min-width: 1100px) and (min-height: 545px) {
@@ -103,7 +86,7 @@
     width: calc(100vw - 2 * var(--zone-inset) - 425px);
     padding: 0;
   }
-  .poker-practice .poker-hand-meta { width: calc(100vw - 2 * var(--zone-inset) - 330px); }
+  .poker-practice .poker-hand-meta { width: calc(100vw - 2 * var(--zone-inset) - 284px); }
   .poker-street { font-size: 15px; }
 }
 @media (max-width: 1099px), (max-height: 544px) {
@@ -113,10 +96,6 @@
   .room-shell.friend-room.poker-room .brand strong { display: block; font: 700 18px/1 var(--font-heading); }
   .room-shell.friend-room.poker-room .brand svg { width: 21px; height: 21px; }
   .poker-street, .poker-blinds, .poker-hand-tools { gap: 7px; }
-  .poker-room .poker-advice > summary { display: grid; place-items: center; width: 26px; }
-  .poker-room .poker-advice-icon { display: block; }
-  .poker-room .poker-advice-summary { display: none; }
-  .poker-room .poker-advice-detail { right: -48px; }
 }
 @media (max-width: 510px) {
   .poker-room:not(.poker-practice) .poker-hand-meta h1 { left: calc(var(--zone-inset) + 35px); }
@@ -203,7 +182,7 @@ html[data-poker-viewport] .poker-room {
   touch-action: pan-x pan-y;
 }
 html[data-poker-viewport] .poker-room :is(.poker-seat, .poker-community, .poker-pot-tray) { touch-action: none; }
-html[data-poker-viewport] .poker-room :is(dialog, .poker-settlement, .message-list, .poker-advice-detail) {
+html[data-poker-viewport] .poker-room :is(dialog, .poker-settlement, .message-list) {
   overscroll-behavior: contain;
   touch-action: pan-y;
 }

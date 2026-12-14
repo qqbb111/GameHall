@@ -1109,7 +1109,21 @@ describe('RoomPage result copy', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('等待准备与房主开局');
   });
 
-  it('德州房主能配置独立电脑座位和建议并与一位电脑开局', async () => {
+  it('德州旧房间即使开启过建议，也不显示建议或发送评估请求', () => {
+    const client = playableClient('texas-holdem');
+    client.pokerCommand = vi.fn().mockResolvedValue({ ok: true });
+    client.room = { ...client.room!, pokerAdviceEnabled: true };
+    const { rerender } = render(<RoomPage client={client} />);
+    expect(screen.getByRole('button', { name: /跟注 10/ })).toBeEnabled();
+    expect(screen.queryByText(/行动建议|正在估算/)).toBeNull();
+    expect(client.pokerCommand).not.toHaveBeenCalled();
+    client.game = null;
+    client.room = { ...client.room, status: 'waiting', mySeat: 1 };
+    rerender(<RoomPage client={client} />);
+    expect(screen.queryByText(/牌桌建议/)).toBeNull();
+  });
+
+  it('德州房主能配置独立电脑座位并与一位电脑开局', async () => {
     const client = playableClient('texas-holdem');
     client.game = null;
     const human = client.room!.members.find(({ seat }) => seat === 0)!;
@@ -1127,8 +1141,7 @@ describe('RoomPage result copy', () => {
     const level = screen.getByRole('combobox', { name: '座位 2 难度' });
     await act(async () => fireEvent.change(level, { target: { value: 'hard' } }));
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: 'hard' });
-    await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: '允许牌桌建议' })));
-    expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:advice:set', { enabled: true });
+    expect(screen.queryByRole('checkbox', { name: '允许牌桌建议' })).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除座位 2 的电脑' })));
     expect(client.pokerCommand).toHaveBeenLastCalledWith('poker:bot:set', { seat: 1, level: null });
     await act(async () => fireEvent.click(start()));
@@ -1292,7 +1305,7 @@ describe('RoomPage result copy', () => {
     const { rerender } = render(<RoomPage client={client} />);
     expect(screen.getByText('本机对局中')).toBeVisible();
     expect(screen.getByRole('combobox', { name: '座位 4 难度' })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: '允许牌桌建议' })).toBeDisabled();
+    expect(screen.queryByRole('checkbox', { name: '允许牌桌建议' })).toBeNull();
     const owner = client.room;
     client.room = { ...owner, mySeat: 1 };
     rerender(<RoomPage client={client} />);

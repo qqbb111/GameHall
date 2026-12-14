@@ -1,14 +1,12 @@
 import { BrandMark } from './BrandMark';
-import { ArrowLeft, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyTexasHoldemAction, fallbackPokerAction, observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemAction } from '@gamehall/game-core';
 import { RoomHeader } from './RoomHeader';
 import { RoomOptions } from './RoomOptions';
 import type { PracticeControls } from './solo-navigation';
-import { PokerAdvice } from './PokerAdvice';
 import { TexasHoldemGame } from './TexasHoldemGame';
-import { pokerDifficultyNames, type PokerDifficulty } from './poker-labels';
-import { createPokerPractice, pokerPracticeCounts, practiceBotLevel, readPokerPractice, samePracticeBots, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
+import { createPokerPractice, practiceBotLevel, readPokerPractice, samePracticeBots, savePokerPractice, type PokerPracticeConfig } from './poker-practice';
 import type { PokerSnapshot } from './poker-presentation';
 import { useMediaQuery } from './useMediaQuery';
 import { usePokerPresentation } from './usePokerPresentation';
@@ -28,17 +26,11 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
   });
   const [table, setTable] = useState(1);
   const [observing, setObserving] = useState(false);
-  const [settings, setSettings] = useState(initialConfig ?? match.config);
   const [storageFailed, setStorageFailed] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const options = useRef<HTMLButtonElement>(null);
   const narrow = useMediaQuery('(max-width: 959px), (max-height: 430px)');
   const evaluate = usePokerWorker();
-  const [retry, retryAdvice] = useState(0);
-  const [advice, setAdvice] = useState<{ revision: number; table: number; retry: number; decision: PokerDecision | undefined }>();
   const { state: matchState, revision: matchRevision, config } = match;
   const stopBot = useRef<(() => void) | null>(null);
-  const stopAdvice = useRef<AbortController | null>(null);
   const latest = useMemo(() => ({ view: texasHoldemDefinition.viewFor(match.state, 0, 0), version: match.revision }), [match.revision, match.state]);
   const presentation = usePokerPresentation(latest, noSnapshots, String(table), true, match.revision === 1);
   const { view } = latest;
@@ -84,29 +76,14 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
     return () => { cancel(); stopBot.current = null; };
   }, [config, evaluate, matchRevision, matchState, paused, presentation.locked, returning]);
 
-  const canRequest = match.config.advice && view.turn === 0;
-  useEffect(() => {
-    if (!canRequest || returning) return;
-    const observation = observePokerTurn(view);
-    if (!observation) return;
-    const controller = new AbortController();
-    stopAdvice.current = controller;
-    void evaluate(observation, 'hard', controller.signal).then((decision) => {
-      if (!controller.signal.aborted) setAdvice({ decision, revision: latest.version, retry, table });
-    });
-    return () => { controller.abort(); stopAdvice.current = null; };
-  }, [canRequest, evaluate, latest.version, retry, returning, table, view]);
-
   useImperativeHandle(prepareExitRef, () => () => {
     stopBot.current?.();
-    stopAdvice.current?.abort();
   }, []);
 
-  function start(config: PokerPracticeConfig) {
+  function restart() {
     setObserving(false);
     setMatch(createPokerPractice(config));
     setTable((value) => value + 1);
-    if (dialog.current?.open) dialog.current.close();
   }
 
   async function submit(action: TexasHoldemAction) {
@@ -118,18 +95,9 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
     });
   }
 
-  const currentAdvice = advice && advice.revision === latest.version && advice.table === table && advice.retry === retry ? advice : undefined;
-  const optionsButton = <button ref={options} className="ui-button is-quiet" type="button" aria-label="新一局设置" title="新一局设置" aria-haspopup="dialog"
-    onClick={() => dialog.current?.showModal()}><SlidersHorizontal size={19} aria-hidden="true" /></button>;
-  const advicePanel = <>
-    {match.config.advice && <PokerAdvice key={`${table}:${latest.version}`}
-      canRequest={canRequest} failed={Boolean(currentAdvice && !currentAdvice.decision)} decision={presentation.locked ? undefined : currentAdvice?.decision}
-      toCall={view.players[0]?.toCall ?? 0} onRetry={() => retryAdvice((attempt) => attempt + 1)} />}
-    {storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
-  </>;
   const settled = view.phase === 'hand-complete' || finished;
   const endedActions = <>
-    <button className="ui-button is-primary" type="button" onClick={() => start(settings)}>再开一局</button>
+    <button className="ui-button is-primary" type="button" onClick={restart}>再开一局</button>
     {eliminated && !finished && <button className={settled ? 'ui-button' : 'poker-text-button'} type="button" onClick={() => setObserving(!observing)}>
       {observing ? '暂停观战' : '继续观战'}
     </button>}
@@ -143,7 +111,6 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
           <BrandMark /><strong>GameHall</strong>
         </span>
       } actions={<>
-        {optionsButton}
         <RoomOptions gameId="texas-holdem" practice inviteCode={inviteCode} />
         <button className="ui-button is-quiet room-return-trigger" type="button" onClick={onExit} disabled={returning}
           aria-label="返回等待房" title="返回等待房"><ArrowLeft size={17} aria-hidden="true" /></button>
@@ -154,35 +121,12 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
           <TexasHoldemGame key={table} state={presentation.frame?.view ?? view} snapshotVersion={presentation.frame?.version ?? latest.version}
             mySeat={0} active={!presentation.locked || Boolean(presentation.finishPayout)} botSeats={view.players.filter(({ seat }) => seat !== 0)}
             onAction={(action) => submit(action as TexasHoldemAction)} onFinishPayout={presentation.finishPayout} sequencePresentation={presentation.frame ?? presentation.stable}
-            title={<h1 tabIndex={-1}>德州扑克</h1>} handTools={advicePanel}
+            title={<h1 tabIndex={-1}>德州扑克</h1>}
+            handTools={storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
             actionStatus={eliminated ? observing && !finished ? '观战中' : '已出局' : undefined}
             resultControls={endedControls} />
         </div>
       </section>
     </main>
-    <dialog ref={dialog} className="ui-dialog poker-practice-settings" aria-label="新一局设置" onClose={() => options.current?.focus({ preventScroll: true })}>
-      <h2>新一局设置</h2>
-      <label>电脑玩家<select className="ui-input" value={settings.count} onChange={(event) => {
-        const count = Number(event.target.value) as PokerPracticeConfig['count'];
-        setSettings({ ...settings, count, botLevels: settings.botLevels ? Array.from({ length: count }, (_, index) =>
-          practiceBotLevel(settings, pokerPracticeCounts[index]!)) : undefined });
-      }}>
-        {pokerPracticeCounts.map((count) => <option key={count} value={count}>{count} 位</option>)}
-      </select></label>
-      <label>难度<select className="ui-input" value={settings.botLevels ? 'configured' : settings.difficulty}
-        onChange={(event) => setSettings({ ...settings, difficulty: event.target.value as PokerDifficulty, botLevels: undefined })}>
-        {settings.botLevels && <option value="configured" disabled>等待房难度</option>}
-        {Object.entries(pokerDifficultyNames).map(([difficulty, name]) => <option key={difficulty} value={difficulty}>{name}</option>)}
-      </select></label>
-      <label>显示建议<input type="checkbox" checked={settings.advice} onChange={(event) => {
-        const enabled = event.target.checked;
-        setSettings({ ...settings, advice: enabled });
-        setMatch((current) => ({ ...current, config: { ...current.config, advice: enabled } }));
-      }} /></label>
-      <div className="ui-dialog-actions">
-        <button className="ui-button" type="button" onClick={() => dialog.current?.close()}>关闭</button>
-        <button className="ui-button is-primary" type="button" onClick={() => start(settings)}>另开一局</button>
-      </div>
-    </dialog>
   </div>;
 }

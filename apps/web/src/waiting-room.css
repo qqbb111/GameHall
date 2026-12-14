@@ -209,8 +209,6 @@
   .waiting-seat:has(.waiting-bot-controls) .waiting-seat-copy { gap: 1px; line-height: 1.15; }
   .waiting-seat:has(.waiting-bot-controls) .waiting-member-state { line-height: 1.15; }
 }
-.waiting-advice-setting { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
-.waiting-advice-setting input { accent-color: var(--primary); }
 .waiting-avatar {
   position: relative;
   grid-column: 1;
@@ -437,7 +435,6 @@
   .waiting-panel[data-poker] .waiting-code { margin-bottom: 5px; }
   .waiting-panel[data-poker] .waiting-invite-actions .ui-button { height: 36px; min-height: 36px; }
   .room-status-waiting .waiting-panel[data-poker] .waiting-seats { margin-top: 8px; gap: 5px; }
-  .waiting-panel[data-poker] .waiting-advice-setting { margin-top: 5px; }
   .room-status-waiting .waiting-panel[data-poker] .ready-button { margin-top: 6px; }
 }
 @media (max-width: 580px) and (max-height: 660px) and (orientation: portrait) {

@@ -48,7 +48,7 @@ export function practiceBinding(room: RoomSnapshot): RoomPracticeBinding {
   const difficulty = first && levels.every((level) => level === first) ? first : 'mixed';
   return { roomId: room.roomId, code: room.code, enteredVersion: room.version + (room.practiceSeat == null ? 1 : 0),
     boardLevel: room.boardBotSeats?.[0]?.level,
-    pokerConfig: count === undefined ? undefined : { count, difficulty, botLevels: levels, advice: Boolean(room.pokerAdviceEnabled) },
+    pokerConfig: count === undefined ? undefined : { count, difficulty, botLevels: levels, advice: false },
   };
 }
 

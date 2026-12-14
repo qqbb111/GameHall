@@ -45,9 +45,9 @@ function stubPokerWorker() {
 }
 
 describe('poker practice', () => {
-  it('maps sparse waiting-room seats to local bot levels and applies edited settings only to the next match', () => {
+  it('uses the configured waiting-room levels without a second settings dialog', () => {
     const config = practiceBinding({ roomId: 'room', code: 'ABC234', gameId: 'texas-holdem', status: 'waiting', version: 4,
-      hostSeat: 0, mySeat: 0, members: [], pauseReason: null, restartDeadlineMs: null, serverTimeMs: 0, pokerAdviceEnabled: false,
+      hostSeat: 0, mySeat: 0, members: [], pauseReason: null, restartDeadlineMs: null, serverTimeMs: 0, pokerAdviceEnabled: true,
       botSeats: [{ seat: 7, level: 'easy' }, { seat: 3, level: 'hard' }] }).pokerConfig!;
     expect(config).toEqual({ count: 2, difficulty: 'mixed', advice: false, botLevels: ['hard', 'easy'] });
     const { container } = render(<PokerPracticePage initialConfig={config} onExit={vi.fn()} />);
@@ -56,22 +56,26 @@ describe('poker practice', () => {
     expect(saved.config).toEqual(config);
     expect(practiceBotLevel(saved.config, 1)).toBe('hard');
     expect(practiceBotLevel(saved.config, 2)).toBe('easy');
-    const settings = container.querySelector<HTMLDialogElement>('.poker-practice-settings')!;
-    settings.showModal = () => settings.setAttribute('open', '');
-    settings.close = () => settings.removeAttribute('open');
-    fireEvent.click(screen.getByRole('button', { name: '新一局设置' }));
-    expect(within(settings).queryByRole('button', { name: '玩法规则' })).not.toBeInTheDocument();
-    fireEvent.change(within(settings).getByRole('combobox', { name: '电脑玩家' }), { target: { value: '1' } });
-    fireEvent.change(within(settings).getByRole('combobox', { name: '难度' }), { target: { value: 'easy' } });
-    expect(readPokerPractice()).toEqual(saved);
-    fireEvent.click(within(settings).getByRole('button', { name: '关闭' }));
-    expect(readPokerPractice()).toEqual(saved);
-    fireEvent.click(screen.getByRole('button', { name: '新一局设置' }));
-    fireEvent.click(within(settings).getByRole('button', { name: '另开一局' }));
-    expect(container.querySelectorAll('.poker-seat')).toHaveLength(2);
-    expect(readPokerPractice()?.config).toEqual({ count: 1, difficulty: 'easy', advice: false });
+    expect(screen.queryByRole('button', { name: '新一局设置' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '新一局设置', hidden: true })).toBeNull();
+    expect(screen.getByRole('button', { name: '房间选项' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '返回等待房' })).toBeEnabled();
     const invalid = { ...saved, config: { ...config, botLevels: ['hard'] } };
     expect(readPokerPractice({ getItem: () => JSON.stringify(invalid) })).toBeNull();
+  });
+
+  it('ignores legacy player advice while the computer can still act', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {} }));
+    const worker = stubPokerWorker();
+    const old = createPokerPractice({ count: 1, difficulty: 'hard', advice: true }, () => .2);
+    savePokerPractice(old);
+    render(<PokerPracticePage onExit={vi.fn()} />);
+    expect(readPokerPractice()).toEqual(old);
+    expect(screen.queryByText(/行动建议|正在估算/)).toBeNull();
+    expect(worker.requests).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /跟注 10/ }));
+    expect(readPokerPractice()?.state.turn).toBe(1);
+    expect(worker.requests.map(request => request.level)).toEqual(['hard']);
   });
 
   it('starts heads-up when a waiting room replaces four saved opponents with one', () => {
@@ -214,6 +218,7 @@ describe('poker practice', () => {
     expect(worker.requests).toHaveLength(1);
     fireEvent.click(actions.getByRole('button', { name: '再开一局' }));
     expect(readPokerPractice()?.state.players[0]?.eliminated).toBe(false);
+    expect(readPokerPractice()?.config).toEqual(config);
     expect(screen.queryByRole('button', { name: '继续观战' })).toBeNull();
   });
 

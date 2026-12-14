@@ -8,7 +8,7 @@ const possibleLevels: PokerLevel[] = ['easy', 'normal', 'hard'];
 export const pokerPracticeCounts = TEXAS_HOLDEM_SEATS.filter((seat): seat is Exclude<PokerSeat, 0> => seat !== 0);
 export type PokerPracticeConfig = { count: typeof pokerPracticeCounts[number]; difficulty: PokerDifficulty; advice: boolean; botLevels?: PokerLevel[] | undefined };
 export type PokerPracticeMatch = { version: 1; revision: number; config: PokerPracticeConfig; state: TexasHoldemState };
-export const defaultPokerConfig: PokerPracticeConfig = { count: 3, difficulty: 'normal', advice: true };
+export const defaultPokerConfig: PokerPracticeConfig = { count: 3, difficulty: 'normal', advice: false };
 
 export function createPokerPractice(config: PokerPracticeConfig = defaultPokerConfig, rng?: () => number): PokerPracticeMatch {
   const seats = TEXAS_HOLDEM_SEATS.slice(0, config.count + 1);
