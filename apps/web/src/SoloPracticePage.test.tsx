@@ -1526,6 +1526,14 @@ describe('local computer practice', () => {
     expect(screen.getByText(/当前棋盘：4 步.*最近第 4 列/)).toBeInTheDocument();
     expect(screen.getByText(/已保存：4 步.*最近第 4 列/)).toBeInTheDocument();
     expect(screen.getByText(/两盘有 4 格棋子归属或颜色不同/)).toBeInTheDocument();
+    const summary = screen.getByText('选择要保留的棋局');
+    const details = summary.closest('details');
+    expect(details).toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByRole('grid', { name: /已投放 4 枚棋子/ })).toBeVisible();
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute('open');
     const previews = container.querySelectorAll('.solo-conflict-preview');
     expect(previews).toHaveLength(2);
     expect(previews[0]!.querySelectorAll('.solo-preview-board > span')).toHaveLength(42);

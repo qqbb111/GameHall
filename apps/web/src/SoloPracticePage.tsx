@@ -1039,7 +1039,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       {(saveNotice || unsaved || conflict || board && (shareLimited || localOnly) || problem) &&
         <div className="four-notices">
           {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}
-          {conflict ? <details open><summary>练习进度冲突</summary>{storageNotices}</details> : storageNotices}
+          {conflict ? <details open><summary>选择要保留的棋局</summary>{storageNotices}</details> : storageNotices}
           {problem && <p role="alert">{problem}</p>}
         </div>}
       {!boot ? <p className="four-loading" role="status">正在读取上次练习…</p> : !board ?
