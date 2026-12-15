@@ -155,6 +155,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     wasPracticing.current = practiceLocked;
   }, [practiceLocked, waiting]);
   const gomokuMatch = room?.gameId === 'gomoku' && room.status !== 'waiting' && game?.gameId === 'gomoku';
+  const fourMatch = room?.gameId === 'connect-four' && !waiting && game?.gameId === 'connect-four';
   const pokerMatch = room?.gameId === 'texas-holdem' && !waiting && game?.gameId === 'texas-holdem';
   const [waitingPokerRoom, setWaitingPokerRoom] = useState<string>();
   if (waiting && room?.gameId === 'texas-holdem' && room.roomId !== waitingPokerRoom) setWaitingPokerRoom(room.roomId);
@@ -668,7 +669,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   />;
   const mobileMatch = gomokuMatch && narrowRoom;
   const mobileResign = mobileMatch && confirmAction === 'resign';
-  const tableClass = waiting ? (boardOpening ? '' : 'cloud-waiting')
+  const tableClass = fourMatch || boardOpening === 'connect-four' ? 'four-shell' : waiting ? (boardOpening ? '' : 'cloud-waiting')
     : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
@@ -681,7 +682,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             disabled={pending || client.connection !== 'online'}
             onClick={(event) => waiting ? openConfirmation('leave', event.currentTarget) : requestReturn(event.currentTarget)}>
             <BrandMark />
-            <strong>GameHall</strong>
+            <strong>{fourMatch ? '四子连线' : 'GameHall'}</strong>
           </button>
       } actions={<>
           {connectionBadge}
@@ -705,7 +706,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
       <RoomMessagePreview notices={notices} />
 
       <main className="room-layout" data-chat-open={chatOpen || undefined}>
-        <section className={`room-main ${!waiting && !gomokuMatch && !pokerMatch ? 'room-other-game' : ''}`} inert={chatOpen} aria-hidden={chatOpen || undefined}
+        <section className={`room-main ${!waiting && !gomokuMatch && !pokerMatch && !fourMatch ? 'room-other-game' : ''}`} inert={chatOpen} aria-hidden={chatOpen || undefined}
           onKeyDown={event => {
             if (event.key !== 'Escape' || event.nativeEvent.isComposing || confirmAction) return;
             if (boardOpening && !pendingRef.current) setBoardOpeningRoomId(null);
@@ -715,11 +716,12 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             event.preventDefault();
             event.stopPropagation();
           }}>
-          {!gomokuMatch && !waiting && !pokerMatch && <div className="room-game-heading room-heading">
+          {fourMatch && <div className="sr-only">{heading}</div>}
+          {!gomokuMatch && !waiting && !pokerMatch && !fourMatch && <div className="room-game-heading room-heading">
             {heading}
             <div className="room-top-actions">{result ? resultAction : (room.status === 'active' || room.status === 'paused') && resign}</div>
           </div>}
-          {!gomokuMatch && !pokerMatch && !waiting && <div className="active-seats" aria-label="座位">
+          {!gomokuMatch && !pokerMatch && !waiting && !fourMatch && <div className="active-seats" aria-label="座位">
             {multiplayer ? room.members.map(member => <PlayerCard key={member.seat} member={member} mine={member.seat === room.mySeat} host={member.seat === room.hostSeat} playing />) : <>
               <PlayerCard member={me} mine playing />
               <PlayerCard member={opponent} botLevel={boardBot?.level} mine={false} playing />
@@ -807,7 +809,11 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
                   </footer>,
                 },
               }} state={game.view as GomokuState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
-              {room.gameId === 'connect-four' && <ConnectFourGame state={game.view as ConnectFourState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} opponentLabel={boardBot ? '电脑' : '好友'} availability={availability} actionPending={gameActionPending} />}
+              {fourMatch && <ConnectFourGame state={game.view as ConnectFourState} mySeat={requireBinaryPlayer(room.mySeat)}
+                active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
+                myName={me?.nickname} opponentName={opponent?.nickname} opponentLabel={boardBot ? '电脑' : '好友'}
+                opponentDetail={boardBot ? difficultyNames[boardBot.level] : opponent && !opponent.online ? '离线' : undefined}
+                actions={result ? resultAction : resign} />}
               {room.gameId === 'reversi' && <ReversiGame state={game.view as ReversiState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} opponentLabel={boardBot ? '电脑' : '好友'} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'dots-and-boxes' && <DotsAndBoxesGame state={game.view as DotsAndBoxesState} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} opponentLabel={boardBot ? '电脑' : '好友'} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'quoridor' && <QuoridorGame state={game.view as QuoridorView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}

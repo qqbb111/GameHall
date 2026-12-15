@@ -19,14 +19,63 @@ describe('四子连线棋盘', () => {
     expect(onAction).toHaveBeenCalledTimes(2);
   });
 
-  it('投放预览使用当前玩家的金色或珊瑚色', () => {
+  it('只播放新落下的一枚，重发局面、悔棋和恢复进度时不补播', () => {
+    const state = createConnectFourState(0);
+    const move = applyConnectFourAction(state, 0, { type: 'drop', col: 3 });
+    if (!move.ok) throw new Error('setup failed');
+    const action = vi.fn();
+    const board = (position: typeof state) => <ConnectFourGame state={position} active mySeat={0} onAction={action} />;
+    const { rerender, unmount } = render(board(state));
+    const cell = screen.getByRole('gridcell', { name: '第 6 行第 4 列，空位' });
+    const animate = vi.fn();
+    cell.querySelector('i')!.animate = animate;
+    const media = vi.fn().mockReturnValue({ matches: false });
+    vi.stubGlobal('matchMedia', media);
+    try {
+      rerender(board(move.state));
+      expect(cell).toHaveAccessibleName('第 6 行第 4 列，白棋，上一步');
+      expect(animate).toHaveBeenCalledOnce();
+      expect(animate.mock.calls[0]![0][0].transform).toBe('translateY(-600%)');
+      rerender(board({ ...move.state }));
+      rerender(board(state));
+      expect(animate).toHaveBeenCalledOnce();
+      media.mockReturnValue({ matches: true });
+      rerender(board(move.state));
+      expect(animate).toHaveBeenCalledOnce();
+      unmount();
+      const restored = render(board(move.state));
+      expect(restored.container.querySelectorAll('.four-hole .is-last')).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('滑动和多指操作不落子，松手后可正常点选', async () => {
+    const onAction = vi.fn().mockResolvedValue({ ok: true });
+    render(<ConnectFourGame state={createConnectFourState(0)} mySeat={0} active onAction={onAction} />);
+    const cell = screen.getByRole('gridcell', { name: '第 6 行第 4 列，空位' });
+    const touch = { pointerType: 'touch', isPrimary: true, clientX: 40, clientY: 40 };
+    fireEvent.pointerDown(cell, touch);
+    fireEvent.pointerMove(cell, { ...touch, clientY: 95 });
+    fireEvent.click(cell, { detail: 1 });
+    fireEvent.pointerDown(cell, touch);
+    fireEvent.pointerDown(cell, { ...touch, isPrimary: false });
+    fireEvent.click(cell, { detail: 1 });
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.pointerDown(cell, touch);
+    fireEvent.click(cell, { detail: 1 });
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: 'drop', col: 3 });
+    await waitFor(() => expect(screen.getByRole('button', { name: '投放第 4 列' })).toBeEnabled());
+  });
+
+  it('投放预览使用当前玩家的白棋或红棋', () => {
     const state = createConnectFourState(0);
     const { rerender } = render(<ConnectFourGame state={state} mySeat={0} active onAction={vi.fn()} />);
     const cell = screen.getByRole('gridcell', { name: '第 6 行第 1 列，空位' });
     fireEvent.pointerEnter(cell);
-    expect(cell).toHaveClass('preview-gold');
+    expect(cell).toHaveClass('is-preview');
+    expect(cell.querySelector('i')).toHaveClass('is-white');
     rerender(<ConnectFourGame state={{ ...state, turn: 1 }} mySeat={1} active onAction={vi.fn()} />);
-    expect(cell).toHaveClass('preview-coral');
+    expect(cell).toHaveClass('is-preview');
+    expect(cell.querySelector('i')).toHaveClass('is-red');
   });
 
   it('指针从空列移到已有棋子的列时，预览切换到该列最低空格，移出棋盘后消失', () => {

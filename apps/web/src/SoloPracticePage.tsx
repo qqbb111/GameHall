@@ -4,13 +4,13 @@ import type { PracticeControls } from './solo-navigation';
 import { createPortal } from 'react-dom';
 import {
   applyConnectFourAction, applyDotsAndBoxesAction, applyGomokuAction, applyReversiAction, createConnectFourState, createDotsAndBoxesState, createGomokuState, createReversiState, legalReversiMoves,
-  type ConnectFourState, type DotsAndBoxesState, type ReversiState,
+  type DotsAndBoxesState, type ReversiState,
 } from '@gamehall/game-core';
 import type { GameActionCommand } from '@gamehall/protocol';
 import { ConnectFourGame } from './ConnectFourGame';
 import { ReversiGame } from './ReversiGame';
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
-import { Check, Lightbulb, Redo2, RotateCcw, Undo2, X } from 'lucide-react';
+import { Check, Lightbulb, Redo2, RefreshCw, RotateCcw, Undo2, X } from 'lucide-react';
 import { GomokuOddsBar } from './GomokuOddsBar';
 import { SoloGomokuTable } from './SoloGomokuTable';
 import { BoardOpeningChoices } from './BoardOpeningChoices';
@@ -68,7 +68,7 @@ function progressSummary(state: SoloState, starter: SoloStarter, difficulty: Pra
 }
 
 function previewColor(state: SoloState, player: 0 | 1): string {
-  if (state.kind === 'connect-four') return state.firstPlayer === player ? '金色' : '珊瑚色';
+  if (state.kind === 'connect-four') return state.firstPlayer === player ? '白色' : '红色';
   if (state.kind === 'dots-and-boxes') return player === 0 ? '金色' : '珊瑚色';
   return state.blackPlayer === player ? '黑色' : '白色';
 }
@@ -112,7 +112,7 @@ function ConflictBoardPreview({ title, state, starter, difficulty, differences }
     <div className={`solo-preview-board ${state.kind}`} aria-hidden="true">
       {state.board.map((cell, index) => {
         const color = cell === null ? '' : previewColor(state, cell);
-        return <span key={index} className={`${cell === null ? 'is-empty' : color === '金色' ? 'is-gold' : color === '珊瑚色' ? 'is-coral' : color === '黑色' ? 'is-black' : 'is-white'} ${differences.includes(index) ? 'is-different' : ''}`} data-cell={`${Math.floor(index / columns) + 1}-${index % columns + 1}`} data-owner={cell === null ? 'empty' : cell === 0 ? 'human' : 'computer'}><i /></span>;
+        return <span key={index} className={`${cell === null ? 'is-empty' : color === '金色' ? 'is-gold' : color === '珊瑚色' ? 'is-coral' : color === '黑色' ? 'is-black' : color === '红色' ? 'is-red' : 'is-white'} ${differences.includes(index) ? 'is-different' : ''}`} data-cell={`${Math.floor(index / columns) + 1}-${index % columns + 1}`} data-owner={cell === null ? 'empty' : cell === 0 ? 'human' : 'computer'}><i /></span>;
       })}
     </div>
   </figure>;
@@ -702,7 +702,13 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
 
   function requestRestart() {
     const current = stateRef.current;
-    if (!current || current.phase === 'finished' || ((current.kind === 'dots-and-boxes' ? current.edgeCount : current.moveCount) === 0 && !redoMoves.current.length)) { start(); return; }
+    if (current?.kind === 'connect-four') {
+      setStarter(activeStarter);
+      setDifficulty(activeDifficulty);
+    } else if (!current || current.phase === 'finished' || ((current.kind === 'dots-and-boxes' ? current.edgeCount : current.moveCount) === 0 && !redoMoves.current.length)) {
+      start();
+      return;
+    }
     restartOpenRef.current = true;
     hintFocusTarget.current = null;
     setConfirmRestart(true);
@@ -726,7 +732,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); closeRestart(); return; }
       if (event.key !== 'Tab') return;
-      const buttons = Array.from(restartDialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+      const buttons = Array.from(restartDialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:checked') ?? []);
       if (!buttons.length) return;
       const first = buttons[0]!;
       const last = buttons[buttons.length - 1]!;
@@ -969,11 +975,25 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       : index < 24 ? `竖边第 ${Math.floor((index - 12) / 4) + 1} 行第 ${(index - 12) % 4 + 1} 列`
         : `方格第 ${Math.floor((index - 24) / 3) + 1} 行第 ${(index - 24) % 3 + 1} 列`).join('、')
     : differentCells.map((index) => `第 ${Math.floor(index / previewColumns) + 1} 行第 ${index % previewColumns + 1} 列`).join('、');
+  const settingsFields = <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={difficulty}
+    onStarter={setStarter} onDifficulty={setDifficulty} modelSource="browser" />;
+  const fourRestart = state?.kind === 'connect-four';
   const restartDialog = confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
-    <div ref={restartDialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
+    <div ref={restartDialogRef} className={fourRestart ? 'ui-dialog four-panel' : 'ui-dialog'} role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
+      {fourRestart ? <>
+        <h2 id="solo-restart-title">新一局</h2>
+        <button className="four-close" type="button" aria-label="关闭" onClick={() => closeRestart()}><X size={19} /></button>
+        {settingsFields}
+        <p id="solo-restart-description" hidden={state.phase === 'finished' || !state.moveCount}>开始后将结束当前棋局。</p>
+        <div className="four-decisions">
+          <button type="button" ref={cancelRestartRef} onClick={() => closeRestart()}>取消</button>
+          <button type="button" onClick={() => { closeRestart(false); start(); }}>开始新局</button>
+        </div>
+      </> : <>
       <h2 id="solo-restart-title">{gameId === 'gomoku' ? '开启新一局？' : '重新开始这局？'}</h2>
       <p id="solo-restart-description">这盘练习会清空{canRedo && '，悔掉的棋也无法再恢复'}，新一局会用“{starter === 'human' ? '我先手' : '电脑先手'} · {difficultyNames[difficulty]}”设置。</p>
       <div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestartRef} type="button" onClick={() => closeRestart()}>继续这盘</button><button type="button" className="ui-button is-danger" onClick={() => { closeRestart(false); start(); }}>清空并重新开始</button></div>
+      </>}
     </div>
   </div>, document.body);
   const storageNotices = <>
@@ -991,8 +1011,49 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       <div className="solo-conflict-actions">{conflict.read.kind === 'valid' && <button className="ui-button" ref={conflictAdoptButton} type="button" disabled={resolvingConflict} onClick={requestResumeShared}>{resolvingConflict ? '正在核对…' : '接着已保存的练习'}</button>}<button className="ui-button" ref={conflictSaveButton} type="button" disabled={resolvingConflict || shareLimited} onClick={requestSaveCurrent}>{resolvingConflict ? '正在保存…' : '保存当前棋局'}</button></div>
     </div>}
   </>;
-  const settingsFields = <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={difficulty}
-    onStarter={setStarter} onDifficulty={setDifficulty} modelSource="browser" />;
+  if (gameId === 'connect-four') {
+    const board = state?.kind === 'connect-four' ? state : null;
+    const col = hint?.action.type === 'drop' ? hint.action.col : null;
+    const cancelAdvice = () => { cancelHint(); hintFocusTarget.current = 'button'; };
+    const problem = error ?? (hintState.kind === 'error' ? hintState.message : null);
+    const status = error ? '等待重试' : col !== null ? `建议第 ${col + 1} 列`
+      : board?.result?.type === 'draw' ? '平局'
+        : board?.result?.type === 'win' ? board.result.winner === 0 ? '你赢了' : '电脑获胜'
+          : board?.turn === 1 ? '电脑回合' : '轮到你';
+    const actions = <>
+      {error ? <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>
+        : col !== null ? <button type="button" ref={adoptButtonRef} onClick={adoptHint} aria-label="采用这步" title={hint?.reason}><Check />采用</button>
+          : <button type="button" ref={hintButtonRef} disabled={board?.phase !== 'playing' || board.turn !== 0 || hintState.kind === 'pending'}
+              onClick={requestHint}><Lightbulb />{hintState.kind === 'pending' ? '计算中…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>}
+      {col !== null ? <button type="button" onClick={cancelAdvice} aria-label="取消提示"><X />取消</button>
+        : <button type="button" onClick={undo} disabled={!canUndo} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>}
+      <button type="button" ref={restartButtonRef} aria-haspopup="dialog" onClick={requestRestart}>
+        <RefreshCw />{board?.phase === 'finished' ? '再来一局' : '新一局'}
+      </button>
+    </>;
+    return <><main className="practice-shell solo-shell four-shell" inert={returning} ref={shellRef}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && col !== null && !confirmRestart && !event.defaultPrevented && !event.currentTarget.querySelector('dialog[open]')) cancelAdvice();
+      }}>
+      <PracticeHeader gameId={gameId} title={name} onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
+      {(saveNotice || unsaved || conflict || board && (shareLimited || localOnly) || problem) &&
+        <div className="four-notices">
+          {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}
+          {conflict ? <details open><summary>练习进度冲突</summary>{storageNotices}</details> : storageNotices}
+          {problem && <p role="alert">{problem}</p>}
+        </div>}
+      {!boot ? <p className="four-loading" role="status">正在读取上次练习…</p> : !board ?
+        <section className="four-panel" aria-label="练习设置">
+          <h2>开局设置</h2>
+          {settingsFields}
+          <button type="button" className="four-start" onClick={start}>开始练习</button>
+        </section>
+        : <ConnectFourGame key={round} state={board} mySeat={0} active={!thinking} onAction={humanAction}
+            statusLabel={status} statusRef={element => { playStatus.current = element; }}
+            opponentLabel="电脑" opponentDetail={difficultyNames[activeDifficulty]} hintColumn={col} actions={actions} />}
+      {hint && <span className="sr-only" role="status">{hint.reason}</span>}
+    </main>{restartDialog}</>;
+  }
   if (gameId === 'gomoku') {
     const board = state?.kind === 'gomoku' ? state : null;
     const placement = hint?.action.type === 'place' ? hint.action : null;
@@ -1031,16 +1092,14 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
     {!state ? <section className="solo-setup" aria-label="练习设置">
       <h2>开始前选一下</h2>
       {settingsFields}
-      <p>{gameId === 'connect-four' ? '先手执金色，点击整列投放，先连成四子获胜。' : gameId === 'reversi' ? '先手执黑色，夹住对方棋子才能落子；无合法步会自动跳过。' : '轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。'}</p>
+      <p>{gameId === 'reversi' ? '先手执黑色，夹住对方棋子才能落子；无合法步会自动跳过。' : '轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。'}</p>
       <button type="button" className="ui-button is-primary solo-primary" onClick={start}>开始练习</button>
     </section> : <div className="solo-play solo-match">
       <div className="solo-toolbar">
         <strong ref={playStatus} tabIndex={-1} role="status" aria-live="polite">{error ? '电脑这步遇到问题' : resultText(state)}</strong>
         <span>{activeStarter === 'human' ? '你先手' : '电脑先手'} · {difficultyNames[activeDifficulty]}</span>
       </div>
-      {state.kind === 'connect-four'
-        ? <ConnectFourGame key={round} state={state as ConnectFourState} mySeat={0} active={!thinking} opponentLabel="电脑" hintColumn={hint?.action.type === 'drop' ? hint.action.col : null} onAction={humanAction} />
-        : state.kind === 'reversi' ? <ReversiGame key={round} state={state as ReversiState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'placeDisc' ? hint.action : null} onAction={humanAction} />
+      {state.kind === 'reversi' ? <ReversiGame key={round} state={state as ReversiState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'placeDisc' ? hint.action : null} onAction={humanAction} />
           : <DotsAndBoxesGame key={round} state={state as DotsAndBoxesState} mySeat={0} active={!thinking} opponentLabel="电脑" hintEdge={hint?.action.type === 'drawEdge' ? hint.action : null} onAction={humanAction} />}
       <div className="solo-match-controls">
         {error && <div className="solo-error" role="alert">{error}<button className="ui-button" type="button" onClick={retryComputer}>重试这步</button></div>}

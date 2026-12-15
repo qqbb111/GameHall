@@ -18,7 +18,7 @@ GameHall 是一个浏览器棋牌桌游平台。大厅选中游戏后打开等�
 | --- | --- | --- | --- |
 | 五子棋 | 2 座 | 15 × 15 棋盘，连续五子取胜 | 电脑对弈，含地狱难度 |
 | 德州扑克 | 2–8 座 | 单桌锦标赛，每 8 手升盲，真人和电脑可同桌 | 1–7 位电脑，每个座位可单独设置难度 |
-| 四子连线 | 2 座 | 7 列 6 行，横竖斜四连取胜 | 电脑对弈 |
+| 四子连线 | 2 座 | 7 列 6 行，白先红后，横竖斜四连取胜 | 电脑对弈 |
 | 璀璨宝石 | 2–4 人 | 收集宝石、购买发展卡、争取贵族 | — |
 | 黑白棋 | 2 座 | 8 × 8 棋盘，夹子翻转、按棋子数结算 | 电脑对弈 |
 | 点格棋 | 2 座 | 画边封格得分，得分后继续回合 | 电脑对弈 |
@@ -54,7 +54,7 @@ GameHall 是一个浏览器棋牌桌游平台。大厅选中游戏后打开等�
 - **等待房**沿用大厅中对应游戏的点云，好友房底栏可复制邀请码和邀请链接。双人游戏保留两个座位，璀璨宝石有四座，德州扑克有八座。每个座位都为姓名和状态留出固定空间。桌面消息默认收起，可从顶栏展开。开局时，德州点云收拢到牌桌，其他游戏的点云先在等待房底色上淡出，再显示练习或对局。系统开启「减少动态效果」后使用静态画面。
 - **电脑与练习**支持在五子棋、四子连线、黑白棋、点格棋和德州扑克等待房中点空位添加电脑。房主可用电脑座位右侧的垃圾桶按钮直接移除该电脑。德州点击电脑头像或名字可单独调整难度。独自在 24 点等待房时可开始或继续单人练习，好友入席后双方准备即可抢答。直达练习后返回的本机等待房使用同款点云，只显示本机参与者，不提供邀请操作。
 - **对局**：终局保留棋面并显示胜负及原因，五子棋用金线标出获胜连珠。认输、悔棋与复赛在游戏区内。双人五子棋双方同意复赛后交换黑白。等待房、好友对局和本机练习通过顶栏「房间选项」打开玩法规则与主题，好友对局和绑定好友房的练习也可在此复制原邀请链接。
-- **主题**：大厅和等待房主画面使用深绿与金色。好友对局和练习页可即时切换清新纸面与经典深绿，浏览器记住选择。等待房和滚动弹层的滚动条随主题配色。五子棋两种主题共用随包加载的木纹。桌面深色主题采用暖棕木面，盘沿的细边与近侧投影突出木板厚度。
+- **主题**：大厅和等待房主画面使用深绿与金色。好友对局和练习页可即时切换清新纸面与经典深绿，浏览器记住选择。等待房和滚动弹层的滚动条随主题配色。四子连线在两种主题下都使用深绿桌布与胡桃木棋架，房间选项和消息面板跟随所选主题。五子棋两种主题共用随包加载的木纹。桌面深色主题采用暖棕木面，盘沿的细边与近侧投影突出木板厚度。
 - **可访问性**：规则和确认弹窗支持键盘操作与关闭后回焦。大厅弹窗打开时锁定背景滚动，保留页面的滚动条占位与阅读位置。落子、翻棋和发牌反馈遵从系统减少动态效果设置。
 
 <details>
@@ -117,6 +117,8 @@ GameHall 的棋盘标志用于大厅、房间顶栏和浏览器图标。界面�
 | 推箱子十关解谜 | `?practice=sokoban` |
 | 连灯解谜十二关 | `?practice=lights-out` |
 | 德州扑克电脑练习 | `?practice=texas-holdem` |
+
+四子连线的先手执白，后手执红。轻点列号或任一棋孔即可投放。落点预览显示在所选列的最低空位，实心小点标出上一手，成线后会画出获胜连线。电脑练习中，「新一局」可以重选棋子和难度，点「开始新局」才会替换当前棋盘。好友局结束后，双方均同意「再来一局」就会互换先后手。
 
 四子连线残局入口已下线，旧链接按大厅地址处理，历史存档保留在浏览器。
 
@@ -401,7 +403,7 @@ pnpm --filter @gamehall/web test -- PokerPracticePage poker-presentation poker-d
 pnpm --filter @gamehall/game-core test -- connect-four
 pnpm --filter @gamehall/server test -- board-games-migration
 pnpm --filter @gamehall/server test:integration -- connect-four
-pnpm --filter @gamehall/web test -- ConnectFourGame
+pnpm --filter @gamehall/web test -- ConnectFourGame ConnectFourPuzzlePage SoloPracticePage RoomPage App.practice
 pnpm --filter @gamehall/web test -- solo-ai solo-progress SoloPracticePage SoloPracticePass App HomePage
 pnpm --filter @gamehall/game-core test -- reversi
 pnpm --filter @gamehall/server test:integration -- reversi
@@ -414,7 +416,7 @@ pnpm --filter @gamehall/web test -- solo-ai
 pnpm --filter @gamehall/web test -- dots-solo solo-progress SoloPracticePage DotsAndBoxesGame HomePage App.practice
 ```
 
-四子连线的棋孔随列宽保持正圆。验证落点预览时，运行 `pnpm dev:web`，打开 `/?practice=connect-four` 并选电脑先手。在桌面与手机宽度下，将鼠标从空列移到已有棋子的列，再移出棋盘，确认预览从底行移到棋子上方后消失，棋孔的尺寸和位置始终稳定。
+运行 `pnpm dev:web`，打开 `/?practice=connect-four`，选「执红 后手」。在桌面和手机横竖屏分别检查棋架、双方棋子和底部操作区。将指针从空列移到已有棋子的列，再移出棋盘，预览应从底行移到棋子上方后消失。采用或取消提示、悔棋和重开时，棋架与按钮位置应保持稳定。刷新续局不重播落子。在本地双人房连成四子，核对两端的棋色和胜负，再确认复赛后换先。
 
 **大厅与等待房交互**
 

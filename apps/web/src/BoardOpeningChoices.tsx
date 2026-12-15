@@ -44,6 +44,22 @@ function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty, mo
 export function BoardOpeningChoices({ gameId, ...choices }: OpeningChoiceProps & { gameId: SoloGameId }) {
   const { difficulty, onDifficulty, starter, onStarter } = choices;
   if (gameId === 'gomoku') return <GomokuOpeningChoices {...choices} />;
+  if (gameId === 'connect-four') return <>
+    <fieldset className="four-choice">
+      <legend>你的棋子</legend>
+      {(['human', 'computer'] as const).map(side => <label key={side}>
+        <input type="radio" name="practice-starter" checked={starter === side} onChange={() => onStarter(side)} />
+        <span><i aria-hidden="true" />{side === 'human' ? '执白' : '执红'} <small>{side === 'human' ? '先手' : '后手'}</small></span>
+      </label>)}
+    </fieldset>
+    <fieldset className="four-choice">
+      <legend>难度</legend>
+      {(['easy', 'thoughtful'] as const).map(level => <label key={level}>
+        <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)} />
+        <span>{difficultyNames[level]}</span>
+      </label>)}
+    </fieldset>
+  </>;
   return <>
     <fieldset className="ui-choice-grid">
       <legend>难度</legend>

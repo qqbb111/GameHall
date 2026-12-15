@@ -175,8 +175,8 @@ export function ConnectFourPuzzlePage({ recoveredRoom, onExit }: { recoveredRoom
     finishPuzzle({ ...attempt, moves: [col], completed: true, hintShown: false });
   }
 
-  const color = puzzle.firstPlayer === 0 ? '金色' : '珊瑚色';
-  const opponentColor = puzzle.firstPlayer === 0 ? '珊瑚色' : '金色';
+  const color = puzzle.firstPlayer === 0 ? '白色' : '红色';
+  const opponentColor = puzzle.firstPlayer === 0 ? '红色' : '白色';
   const hintText = isFinalStep
     ? `对手刚应在${columnName(attempt.moves[1]!)}；试着从${columnName(hintColumns[0]!)}完成四连。`
     : puzzle.kind === 'defend'

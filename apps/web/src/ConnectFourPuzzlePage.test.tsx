@@ -38,7 +38,7 @@ describe('四子连线残局闯关', () => {
     expect(screen.getByText('已通关 1/9')).toBeInTheDocument();
   });
 
-  it('防守错着展示对手真实即胜列，选对列后独立完成；珊瑚色关正确展示颜色', async () => {
+  it('防守错着展示对手真实即胜列，选对列后独立完成；红色关正确展示颜色', async () => {
     render(<ConnectFourPuzzlePage recoveredRoom={false} onExit={vi.fn()} />);
     selectPuzzle(3);
     await drop(0);
@@ -48,8 +48,8 @@ describe('四子连线残局闯关', () => {
     expect(screen.getByText('本次独立完成')).toBeInTheDocument();
     expect(screen.getByText('独立完成 1 关 · 参考完成 0 关')).toBeInTheDocument();
     selectPuzzle(4);
-    expect(screen.getByText('你 · 珊瑚色')).toBeInTheDocument();
-    expect(screen.getByText('对手 · 金色')).toBeInTheDocument();
+    expect(screen.getByText('你 · 红色')).toBeInTheDocument();
+    expect(screen.getByText('对手 · 白色')).toBeInTheDocument();
   });
 
   it('两步题第一手触发真实守方回应，键盘可继续收官；刷新恢复同一轨迹', async () => {

@@ -129,7 +129,7 @@ describe('online game turn headings', () => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
-    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : '.surface-title h2');
+    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : '.surface-title h2');
     for (const turn of [0, 1] as const) {
       client.game = { ...client.game!, view: { ...original, turn } } as GameSnapshot;
       rendered.rerender(<RoomPage client={client} />);
@@ -545,6 +545,12 @@ describe('RoomPage result copy', () => {
       expect(surface).toHaveAttribute('data-live-finish');
       expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
+    } else if (gameId === 'connect-four') {
+      expect(result).toHaveAttribute('role', 'status');
+      expect(surface.querySelector('.four-readout h2')).toBe(turnStatus);
+      expect(turnStatus).toHaveTextContent('对方认输');
+      expect(surface.querySelector('.four-actions')).toContainElement(rematch);
+      expect(screen.queryByRole('button', { name: '认输' })).not.toBeInTheDocument();
     } else {
       expect(title).toContainElement(result);
       expect(title).toContainElement(rematch);
@@ -1248,7 +1254,7 @@ describe('RoomPage result copy', () => {
     const hell = screen.queryByRole('radio', { name: '地狱' });
     expect(Boolean(hell)).toBe(gameId === 'gomoku');
     expect(screen.queryByText('首次开局 需加载模型')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: gameId === 'gomoku' ? /执白/ : '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: gameId === 'gomoku' ? /执白/ : gameId === 'connect-four' ? /执红 后手/ : '电脑先手' }));
     if (hell) {
       expect(hell).not.toHaveAccessibleDescription();
       fireEvent.click(hell);
@@ -1266,7 +1272,8 @@ describe('RoomPage result copy', () => {
     client.room = { ...client.room, status: 'finished', boardBotSeats: [{ seat: 1, level }] };
     client.game = finishedClient(gameId).game;
     rerender(<RoomPage client={client} />);
-    expect(screen.getByText('电脑玩家')).toBeVisible();
+    if (gameId === 'connect-four') expect(screen.getByRole('group', { name: /电脑，.+，认真/ })).toBeVisible();
+    else expect(screen.getByText('电脑玩家')).toBeVisible();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '再来一局' })));
     expect(client.requestRematch).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -1300,7 +1307,7 @@ describe('RoomPage result copy', () => {
       .mockResolvedValueOnce({ ok: true });
     const { rerender } = render(<RoomPage client={client} />);
     fireEvent.click(screen.getByRole('button', { name: '开始游戏' }));
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执红 后手/ }));
     fireEvent.click(screen.getByRole('radio', { name: '认真' }));
     const form = screen.getByRole('form', { name: '开局设置' });
     fireEvent.submit(form);
@@ -1309,7 +1316,7 @@ describe('RoomPage result copy', () => {
     await act(async () => respond({ ok: false, error: {
       event: 'room:start', commandId: null, code: 'VERSION_CONFLICT', message: '房间已更新，请重试', retryable: true,
     } }));
-    expect(screen.getByRole('radio', { name: '电脑先手' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /执红 后手/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: '认真' })).toBeChecked();
     expect(screen.getByRole('button', { name: '开始对局' })).toBeEnabled();
     await act(async () => fireEvent.submit(form));

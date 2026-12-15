@@ -791,11 +791,11 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     expect(screen.getByRole('grid', { name: /已投放 0 枚棋子/ })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('新一局设置'));
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
-    expect(screen.getByText('你先手 · 轻松')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
-    expect(screen.getByText('电脑先手 · 轻松')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执红 后手/ }));
+    expect(screen.getByRole('group', { name: '你，白棋，先手' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
+    expect(screen.getByRole('group', { name: '电脑，白棋，轻松' })).toBeInTheDocument();
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(2));
     expect(FakeWorker.instances[1]!.request?.difficulty).toBe('easy');
   });
@@ -887,19 +887,20 @@ describe('local computer practice', () => {
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(1));
     const worker = FakeWorker.instances[0]!;
     const saved = (await readSharedSoloSnapshot('connect-four')).token;
-    const restart = screen.getByRole('button', { name: '重新开始' });
+    const restart = screen.getByRole('button', { name: '新一局' });
     restart.focus();
     fireEvent.click(restart);
-    const dialog = screen.getByRole('alertdialog', { name: '重新开始这局？' });
+    const dialog = screen.getByRole('alertdialog', { name: '新一局' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(document.querySelector('.solo-shell')).toHaveAttribute('inert');
-    expect(screen.getByRole('button', { name: '继续这盘' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
     expect(worker.terminated).toBe(false);
     expect((await readSharedSoloSnapshot('connect-four')).token).toBe(saved);
+    screen.getByRole('button', { name: '关闭' }).focus();
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
-    expect(screen.getByRole('button', { name: '清空并重新开始' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '开始新局' })).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Tab' });
-    expect(screen.getByRole('button', { name: '继续这盘' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '关闭' })).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(document.querySelector('.solo-shell')).not.toHaveAttribute('inert');
@@ -913,7 +914,7 @@ describe('local computer practice', () => {
     restart.focus();
     fireEvent.click(restart);
     act(() => hintWorker.reply({ hint: { action: { type: 'drop', col: 3 }, reason: '当前建议' } }));
-    expect(screen.getByRole('button', { name: '继续这盘' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
     expect(screen.getByText(/当前建议/)).toBeInTheDocument();
     const backdrop = screen.getByRole('alertdialog').parentElement!;
     fireEvent.mouseDown(backdrop);
@@ -927,36 +928,38 @@ describe('local computer practice', () => {
     await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 2 } } }));
   });
 
-  it('确认重开才清除进行中棋盘与旧请求，并按待生效设置保存新局；空局与终局直接重开', async () => {
+  it('确认重开才清除进行中棋盘与旧请求，并按待生效设置保存新局；空局与终局也可先选执子和难度', async () => {
     await start();
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+    expect(screen.getByRole('radio', { name: /执白 先手/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(1));
     const old = FakeWorker.instances[0]!;
-    fireEvent.click(screen.getByText('新一局设置'));
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执红 后手/ }));
     fireEvent.click(screen.getByRole('radio', { name: '认真' }));
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
-    expect(screen.getByText(/这盘练习会清空，新一局会用“电脑先手 · 认真”设置/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /执红 后手/ })).toBeChecked();
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription('开始后将结束当前棋局。');
     expect(old.terminated).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '清空并重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     expect(old.terminated).toBe(true);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('grid', { name: /已投放 0 枚棋子/ })).toBeInTheDocument();
-    expect(screen.getByText('电脑先手 · 认真')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '电脑，白棋，认真' })).toBeInTheDocument();
     await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 0 }, starter: 'computer', difficulty: 'thoughtful' } }));
   });
 
-  it('确认框期间电脑可完成应手，取消后仍保留；已结束棋局直接开新局', async () => {
+  it('确认框期间电脑可完成应手，取消后仍保留；已结束棋局可重新设置再开局', async () => {
     const first = await start();
     fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
     act(() => FakeWorker.instances[0]!.reply({ action: { type: 'drop', col: 1 } }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     expect(screen.getByRole('grid', { name: /已投放 2 枚棋子/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '继续这盘' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(screen.getByRole('grid', { name: /已投放 2 枚棋子/ })).toBeInTheDocument();
     await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 2 } } }));
     first.unmount();
@@ -971,7 +974,8 @@ describe('local computer practice', () => {
     await saveShared({ gameId: 'connect-four', state: finished, history: [], difficulty: 'easy', starter: 'human' });
     render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 7 枚棋子/ });
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '再来一局' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('grid', { name: /已投放 0 枚棋子/ })).toBeInTheDocument();
   });
@@ -990,7 +994,8 @@ describe('local computer practice', () => {
     const exercise = <SoloPracticePage gameId="connect-four" resumeUnfinishedOnly initialDifficulty="thoughtful" onExit={vi.fn()} />;
     const unfinished = render(exercise);
     expect(await screen.findByRole('grid', { name: /已投放 6 枚棋子/ })).toBeVisible();
-    expect(screen.getByText('你先手 · 轻松')).toBeVisible();
+    expect(screen.getByRole('group', { name: '你，白棋，先手' })).toBeVisible();
+    expect(screen.getByRole('group', { name: '电脑，红棋，轻松' })).toBeVisible();
     expect(screen.getByRole('button', { name: '悔棋' })).toBeEnabled();
     unfinished.unmount();
 
@@ -1022,7 +1027,7 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const worker = FakeWorker.instances[0]!;
     expect(worker.request).toMatchObject({ purpose: 'hint', difficulty: 'thoughtful', gameId: 'connect-four' });
-    expect(screen.getByRole('button', { name: '正在寻找落点…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '计算中…' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
     expect(screen.getByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
     expect(worker.terminated).toBe(true);
@@ -1047,7 +1052,7 @@ describe('local computer practice', () => {
     act(() => FakeWorker.instances[3]!.reply({ hint: { action: { type: 'drop', col: 3 }, reason: '建议这一列。' } }));
     fireEvent.click(screen.getByRole('button', { name: '采用这步' }));
     expect(screen.getByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
-    await waitFor(async () => expect(screen.getByText('电脑正在思考…')).toHaveFocus());
+    await waitFor(async () => expect(screen.getByText('电脑回合')).toHaveFocus());
     await waitFor(async () => expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: { moveCount: 1 } } }));
   });
 
@@ -1106,7 +1111,10 @@ describe('local computer practice', () => {
     if (cancel === 'undo') {
       fireEvent.click(screen.getByRole('button', { name: '投放第 1 列' }));
       fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
-    } else if (cancel === 'restart') fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    } else if (cancel === 'restart') {
+      fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+      fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
+    }
     else { fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!); unmount(); expect(onExit).toHaveBeenCalledOnce(); }
     expect(old.terminated).toBe(true);
     act(() => old.reply({ hint: { action: { type: 'drop', col: 3 }, reason: '过期' } }));
@@ -1119,7 +1127,8 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     act(() => FakeWorker.instances[0]!.reply({ hint: { action: { type: 'drop', col: 3 }, reason: '仅适用于旧局' } }));
     expect(screen.getByText(/仅适用于旧局/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     expect(screen.queryByText(/仅适用于旧局/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '提示一步' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '投放第 4 列' })).not.toHaveClass('is-hint');
@@ -1138,8 +1147,8 @@ describe('local computer practice', () => {
     fireEvent.click(screen.getByRole('button', { name: '投放第 2 列' }));
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(2));
     const restarted = FakeWorker.instances[1]!;
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
-    fireEvent.click(screen.getByRole('button', { name: '清空并重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     act(() => restarted.reply({ action: { type: 'drop', col: 3 } }));
     expect(screen.getByRole('grid', { name: /已投放 0 枚棋子/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '投放第 3 列' }));
@@ -1181,7 +1190,7 @@ describe('local computer practice', () => {
     act(() => FakeWorker.instances[0]!.reply({ action: { type: 'resign' } }));
     expect(screen.getByRole('alert')).toHaveTextContent('未能落下');
     expect(screen.getByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
-    expect(screen.queryByText('你赢了！')).not.toBeInTheDocument();
+    expect(screen.queryByText('你赢了')).not.toBeInTheDocument();
   });
 
   it('黑白棋电脑先手使用合法落子，玩家随后可落子且练习不需服务端', async () => {
@@ -1200,16 +1209,16 @@ describe('local computer practice', () => {
     vi.stubGlobal('Worker', class { constructor() { throw new Error('unavailable'); } });
     render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执红 后手/ }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('无法启动');
-    expect(screen.getByText('电脑这步遇到问题')).toBeInTheDocument();
+    expect(screen.getByText('等待重试')).toBeInTheDocument();
     vi.stubGlobal('Worker', FakeWorker);
     const retry = screen.getByRole('button', { name: '重试这步' });
     retry.focus();
     fireEvent.click(retry);
-    expect(screen.queryByText('电脑这步遇到问题')).not.toBeInTheDocument();
-    expect(screen.getByText('电脑正在思考…')).toHaveFocus();
+    expect(screen.queryByText('等待重试')).not.toBeInTheDocument();
+    expect(screen.getByText('电脑回合')).toHaveFocus();
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(1));
     act(() => FakeWorker.instances[0]!.reply({ action: { type: 'drop', col: 3 } }));
     expect(screen.getByRole('grid', { name: /已投放 1 枚棋子/ })).toBeInTheDocument();
@@ -1244,8 +1253,8 @@ describe('local computer practice', () => {
 
     if (cancel === 'undo') fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
     else if (cancel === 'restart') {
-      fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
-      fireEvent.click(screen.getByRole('button', { name: '清空并重新开始' }));
+      fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+      fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     }
     else {
       fireEvent.click(screen.getAllByRole('button', { name: '返回等待房' })[0]!);
@@ -1305,7 +1314,7 @@ describe('local computer practice', () => {
   it('pagehide 不重写共享存档，本标签草稿保留实际先手/难度；坏记录退回设置', async () => {
     render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执红 后手/ }));
     fireEvent.click(screen.getByRole('radio', { name: '认真' }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     expect(readSoloDraft('connect-four')).toMatchObject({ progress: { starter: 'computer', difficulty: 'thoughtful', state: { turn: 1 } } });
@@ -1338,10 +1347,10 @@ describe('local computer practice', () => {
     render(<SoloPracticePage gameId="connect-four" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: /已投放 7 枚棋子/ });
     expect(screen.getByRole('grid', { name: /已投放 7 枚棋子/ })).toBeInTheDocument();
-    expect(screen.getByText('你赢了！')).toBeInTheDocument();
+    expect(screen.getByText('你赢了')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '开始练习' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('新一局设置'));
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('button', { name: '再来一局' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执红 后手/ }));
     expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { starter: 'human' } });
   });
 
@@ -1494,7 +1503,7 @@ describe('local computer practice', () => {
     await waitFor(() => expect(adopt).toHaveFocus());
     fireEvent.click(adopt);
     await waitFor(() => expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument());
-    await waitFor(() => expect(document.querySelector('.solo-toolbar strong')).toHaveFocus());
+    await waitFor(() => expect(document.querySelector('.four-readout h2')).toHaveFocus());
     expect(screen.getByRole('grid', { name: /已投放 5 枚棋子/ })).toBeInTheDocument();
   });
 
@@ -1551,8 +1560,8 @@ describe('local computer practice', () => {
     await screen.findByText('另一窗口更新了这款练习');
     expect(screen.getByText(/两盘有 2 格棋子归属或颜色不同/)).toBeInTheDocument();
     const previews = container.querySelectorAll('.solo-conflict-preview');
-    expect(previews[0]!.querySelector('[data-cell="6-3"]')).toHaveClass('is-gold', 'is-different');
-    expect(previews[1]!.querySelector('[data-cell="6-3"]')).toHaveClass('is-coral', 'is-different');
+    expect(previews[0]!.querySelector('[data-cell="6-3"]')).toHaveClass('is-white', 'is-different');
+    expect(previews[1]!.querySelector('[data-cell="6-3"]')).toHaveClass('is-red', 'is-different');
     expect(screen.getByText(/差异位置：第 6 行第 3 列/)).toBeInTheDocument();
   });
 
@@ -1599,7 +1608,7 @@ describe('local computer practice', () => {
     fireEvent.click(saveCurrent);
     await waitFor(async () => expect(await shared('connect-four')).toEqual({ kind: 'valid', progress: wrap(initial) }));
     expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument();
-    await waitFor(() => expect(document.querySelector('.solo-toolbar strong')).toHaveFocus());
+    await waitFor(() => expect(document.querySelector('.four-readout h2')).toHaveFocus());
   });
 
   it('显式覆盖写入已发生但锁结果迟到时，新的本地落子草稿仍保留并继续保存', async () => {
@@ -1827,7 +1836,7 @@ describe('local computer practice', () => {
     await act(async () => { release(); });
     await waitFor(() => expect(screen.queryByRole('button', { name: '重试保存' })).not.toBeInTheDocument());
     if (choice === 'other-focus') expect(headerExit).toHaveFocus();
-    else expect(document.querySelector('.solo-toolbar strong')).not.toHaveFocus();
+    else expect(document.querySelector('.four-readout h2')).not.toHaveFocus();
     expect(await shared('connect-four')).toMatchObject({ kind: 'valid', progress: { state: before } });
   });
 

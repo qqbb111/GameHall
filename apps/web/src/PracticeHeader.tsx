@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import { ArrowLeft } from 'lucide-react';
 import type { GuideGame } from './GameGuide';
 import { RoomHeader } from './RoomHeader';
@@ -6,7 +7,9 @@ import { RoomOptions } from './RoomOptions';
 export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, returning }: {
   title: string; gameId: GuideGame; backLabel: string; onBack: () => void; inviteCode?: string | undefined; returning?: boolean | undefined;
 }) {
-  return <RoomHeader className="practice-header" title={<h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
+  return <RoomHeader className="practice-header" title={gameId === 'connect-four'
+    ? <div className="four-title"><BrandMark /><h1 tabIndex={-1}>{title}</h1><span>电脑练习</span></div>
+    : <h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
     <RoomOptions gameId={gameId} practice inviteCode={inviteCode} />
     <button className="ui-button is-quiet room-return-trigger practice-back" type="button" disabled={returning}
       onClick={onBack} aria-label={backLabel} title={backLabel}><ArrowLeft size={17} aria-hidden="true" /></button>
