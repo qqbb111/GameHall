@@ -10,7 +10,7 @@
 }
 .room-options-content { padding: 16px; }
 .room-options-content h2 { margin: 0 42px 12px 0; }
-.room-options-actions { display: grid; }
+.room-options-actions { display: grid; gap: 3px; }
 .room-options-actions > .ui-button,
 .room-options-invite > .ui-button {
   justify-content: flex-start;
@@ -25,10 +25,6 @@
   margin-inline-start: auto;
   color: var(--muted);
   font-size: .76rem;
-}
-.room-options-invite, .room-options-actions .room-options-leave {
-  margin-top: 6px;
-  border-top: 1px solid var(--line);
 }
 .room-options-invite input { width: 100%; margin-bottom: 4px; }
 .practice-room-notice {

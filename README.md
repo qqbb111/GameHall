@@ -416,12 +416,14 @@ pnpm --filter @gamehall/web test -- dots-solo solo-progress SoloPracticePage Dot
 
 四子连线的棋孔随列宽保持正圆。验证落点预览时，运行 `pnpm dev:web`，打开 `/?practice=connect-four` 并选电脑先手。在桌面与手机宽度下，将鼠标从空列移到已有棋子的列，再移出棋盘，确认预览从底行移到棋子上方后消失，棋孔的尺寸和位置始终稳定。
 
-**大厅界面与交互**
+**大厅与等待房交互**
 
 在桌面以及 320、390、430 像素宽的手机竖屏和低高度横屏切换十款游戏，核对当前项、标题、点云和玩法规则。快速连选并在转场中操作，确认入口对应最新选择且按钮位置稳定。比较连接状态、昵称错误、建房失败、邀请表单错误与提交中的控件尺寸和位置。打开邀请链接后核对预填、确认加入和关闭回焦。用减少动态效果和无 WebGL 2 的浏览器检查静态绘制及游戏入口。
 
+从好友等待房和本机等待房分别打开「房间选项」。检查玩法规则、切换主题和离开房间的图标与文字各自对齐、行距一致。切换主题后各行保持原位，按 Esc 关闭后焦点回到顶栏入口。
+
 ```bash
-pnpm --filter @gamehall/web test -- HomePage App RoomPage motion-primitives local-fonts
+pnpm --filter @gamehall/web test -- HomePage App RoomPage Theme motion-primitives local-fonts
 ```
 
 **连接恢复**
