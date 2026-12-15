@@ -11,9 +11,8 @@ const downloads = new WeakMap<Worker, Download>();
 
 export function getRapfiWorker(cache: RapfiCache) {
   if (cache.current) return cache.current;
-  // The static host also caches worker scripts. Refresh the message protocol
-  // on existing deployments while keeping the large model and WASM URLs stable.
-  const worker = new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js?v=2');
+  // Vite emits the compressed parts only in a production build.
+  const worker = new Worker(import.meta.env.BASE_URL + 'engines/rapfi/worker.js?v=3' + (import.meta.env.PROD ? '&pack=1' : ''));
   const download: Download = { lastByteAt: Date.now(), loaded: 0, listeners: new Set() };
   downloads.set(worker, download);
   worker.addEventListener('message', ({ data }) => {

@@ -344,7 +344,7 @@ describe('local computer practice', () => {
     expect(FakeWorker.instances).toHaveLength(0);
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '清空并重新开始' }));
     const engine = FakeWorker.instances[0]!;
-    expect(engine.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
+    expect(engine.url).toMatch(/engines\/rapfi\/worker\.js\?v=3$/);
     expect(engine.evaluation?.purpose).toBe('evaluate');
     expect(fetchOdds).toHaveBeenCalledTimes(2);
     expect(odds).toHaveTextContent('评估中');
@@ -367,7 +367,7 @@ describe('local computer practice', () => {
     expect(screen.getByRole('gridcell', { name: /白子，最近一步，I8/ })).toBeVisible();
     await waitFor(() => {
       expect(FakeWorker.instances).toHaveLength(1);
-      expect(FakeWorker.instances[0]!.url).toMatch(/engines\/rapfi\/worker\.js\?v=2$/);
+      expect(FakeWorker.instances[0]!.url).toMatch(/engines\/rapfi\/worker\.js\?v=3$/);
       expect(FakeWorker.instances[0]!.evaluation?.purpose).toBe('evaluate');
     });
     expect(fetchOdds).not.toHaveBeenCalled();

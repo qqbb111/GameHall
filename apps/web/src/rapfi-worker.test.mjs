@@ -1,21 +1,26 @@
 import { readFileSync } from 'node:fs';
+import { webcrypto } from 'node:crypto';
+import { DecompressionStream } from 'node:stream/web';
 import path from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { applyGomokuAction, createGomokuState } from '@gamehall/game-core';
+import { packRapfi } from '../rapfi-pack.ts';
 
 // Run the shipped classic worker (including its WASM and weights) with local asset reads.
-function engineWorker(onDownload) {
+function engineWorker(onDownload, packedFetch) {
   const root = path.resolve('public/engines/rapfi');
   const replies = [];
   const context = createContext({
     URL, console, TextDecoder, TextEncoder, performance, setTimeout, clearTimeout,
-    WorkerGlobalScope: class {}, location: new URL('http://localhost/engines/rapfi/worker.js'),
+    DecompressionStream, Response, AbortController, crypto: webcrypto,
+    WorkerGlobalScope: class {}, location: new URL('http://localhost/engines/rapfi/worker.js' + (packedFetch ? '?pack=1' : '')),
     postMessage: message => {
       if (message.status === 'download') onDownload?.(message);
       else replies.push(message);
     },
-    fetch: async url => {
+    fetch: async (url, options) => {
+      if (packedFetch && new URL(url).pathname.includes('/parts')) return packedFetch(url, options);
       const file = path.basename(new URL(url).pathname);
       const bytes = readFileSync(path.join(root, file));
       const body = onDownload && file.endsWith('.data') ? new ReadableStream({
@@ -62,6 +67,39 @@ function engineWorker(onDownload) {
 }
 
 describe('bundled Rapfi freestyle engine', () => {
+  it('loads the production parts once across requests, retrying only the corrupted part without overcounting', async () => {
+    const assets = new Map();
+    const manifest = packRapfi('public', (key, data) => assets.set(key, data));
+    const total = manifest.reduce((sum, part) => sum + part.size, 0);
+    expect(total).toBeLessThan(10_063_007 + 1_263_368);
+    const progress = [], requests = [];
+    const bad = manifest[2].file;
+    const evaluate = engineWorker(message => progress.push(message), async (url, options) => {
+      const file = new URL(url).pathname.split('/rapfi/')[1];
+      if (file === 'parts.json') return Response.json(manifest);
+      requests.push([file, options.cache]);
+      const bytes = assets.get(file).slice();
+      if (file === bad && options.cache === 'force-cache') {
+        const broken = Uint8Array.from(bytes);
+        broken[0] ^= 1;
+        return new Response(broken);
+      }
+      return new Response(bytes);
+    });
+    const [initial, hint] = await Promise.all([evaluate(0, [], 'evaluate'), evaluate(0, [], 'hint')]);
+    expect(initial.black).toBeCloseTo(.7559, 4);
+    expect(hint).toEqual({ type: 'place', row: 7, col: 7 });
+    expect(requests.filter(([, cache]) => cache === 'force-cache')).toEqual(manifest.map(part => [part.file, 'force-cache']));
+    expect(requests.filter(([, cache]) => cache === 'reload')).toEqual([[bad, 'reload']]);
+    expect(progress.at(-1)).toEqual({ status: 'download', loaded: total, total });
+    expect(progress.every(({ loaded }, i) => i === 0 || loaded > progress[i-1].loaded)).toBe(true);
+  });
+
+  it('uses the original WASM and model if a static host has no pack manifest', async () => {
+    const request = engineWorker(undefined, async () => new Response('missing', { status: 404 }));
+    expect((await request(0, [], 'evaluate')).black).toBeCloseTo(.7559, 4);
+  });
+
   it('reports the actual bytes streamed by the bundled weight loader without a Content-Length header', async () => {
     const progress = [];
     const request = engineWorker(message => progress.push(message));

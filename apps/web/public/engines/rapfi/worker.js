@@ -7,21 +7,95 @@ let bestMove;
 let winRates;
 let latestEvaluation;
 
+// A completed part can be reused after the worker is killed (e.g. a page
+// reload on a phone). Only the content-addressed files use force-cache.
+async function loadParts(report) {
+  if (!new URL(self.location.href).searchParams.has('pack') || typeof DecompressionStream !== 'function') return;
+  const manifest = await fetch(new URL('./parts.json', self.location.href), { cache: 'no-cache' });
+  if (!manifest.ok || !manifest.headers.get('content-type')?.includes('application/json')) return;
+  const parts = await manifest.json();
+  const total = parts.reduce((sum, part) => sum + part.size, 0);
+  const model = new Uint8Array(parts.slice(1).reduce((sum, part) => sum + part.raw, 0));
+  const controller = new AbortController();
+  let loaded = 0, next = 0, offset = 0, wasm;
+
+  async function readPart({ file, size, raw }) {
+    let highWater = 0;
+    const url = new URL(file, self.location.href);
+    for (const cache of ['force-cache', 'reload']) {
+      try {
+        const response = await fetch(url, { cache, signal: controller.signal });
+        if (!response.ok) throw Error('Missing Rapfi part');
+        const packed = new Uint8Array(size);
+        let position = 0;
+        const reader = response.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          packed.set(value, position);
+          position += value.length;
+          // Retrying a partial response must never count the same bytes twice.
+          if (position > highWater) {
+            loaded += position - highWater;
+            highWater = position;
+            report(loaded, total);
+          }
+        }
+        if (position !== size) throw Error('Short Rapfi part');
+        if (self.crypto?.subtle) {
+          const digest = new Uint8Array(await self.crypto.subtle.digest('SHA-256', packed));
+          const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+          if (file !== 'parts/' + hex + '.bin') throw Error('Corrupt Rapfi part');
+        }
+        const stream = new Response(packed).body.pipeThrough(new DecompressionStream('gzip'));
+        const bytes = await new Response(stream).arrayBuffer();
+        if (bytes.byteLength !== raw) throw Error('Unexpected Rapfi part length');
+        return bytes;
+      } catch (error) {
+        if (controller.signal.aborted || cache === 'reload') throw error;
+      }
+    }
+  }
+
+  async function download() {
+    while (next < parts.length) {
+      const index = next++;
+      const start = offset;
+      if (index) offset += parts[index].raw;
+      const bytes = await readPart(parts[index]);
+      if (index === 0) wasm = await WebAssembly.compile(bytes);
+      else model.set(new Uint8Array(bytes), start);
+    }
+  }
+  try {
+    await Promise.all([download(), download(), download()]);
+  } catch (error) {
+    controller.abort();
+    throw error;
+  }
+  return {
+    getPreloadedPackage: () => model.buffer,
+    instantiateWasm: (imports, receive) => receive(new WebAssembly.Instance(wasm, imports)),
+  };
+}
+
 async function loadEngine() {
   let lastPercent = -1, lastReport = 0;
+  function report(loaded, total) {
+    if (!loaded || !total) return;
+    const percent = Math.min(100, Math.floor(100 * loaded / total));
+    const now = performance.now();
+    if (percent === lastPercent && now - lastReport < 1000) return;
+    lastPercent = percent;
+    lastReport = now;
+    self.postMessage({ status: 'download', loaded, total });
+  }
   const engine = await Rapfi({
+    ...await loadParts(report),
     locateFile: name => new URL(name, self.location.href).href,
     setStatus(status) {
       const bytes = /^Downloading data\.\.\. \((\d+)\/(\d+)\)$/.exec(status);
-      if (!bytes) return;
-      const loaded = Number(bytes[1]), total = Number(bytes[2]);
-      if (!loaded || !total) return;
-      const percent = Math.min(100, Math.floor(100 * loaded / total));
-      const now = performance.now();
-      if (percent === lastPercent && now - lastReport < 1000) return;
-      lastPercent = percent;
-      lastReport = now;
-      self.postMessage({ status: 'download', loaded, total });
+      if (bytes) report(Number(bytes[1]), Number(bytes[2]));
     },
     onReceiveStdout(line) {
       const output = line.trim();

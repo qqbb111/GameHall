@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { rapfiPack } from './rapfi-pack.ts';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), rapfiPack()],
   server: {
     port: 5173,
     strictPort: true,
