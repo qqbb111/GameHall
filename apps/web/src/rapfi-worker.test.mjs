@@ -14,7 +14,7 @@ function engineWorker(onDownload, packedFetch) {
   const context = createContext({
     URL, console, TextDecoder, TextEncoder, performance, setTimeout, clearTimeout,
     DecompressionStream, Response, AbortController, crypto: webcrypto,
-    WorkerGlobalScope: class {}, location: new URL('http://localhost/engines/rapfi/worker.js' + (packedFetch ? '?pack=1' : '')),
+    WorkerGlobalScope: class {}, location: new URL('http://localhost/engines/rapfi/worker.js?v=3' + (packedFetch ? '&pack=1' : '')),
     postMessage: message => {
       if (message.status === 'download') onDownload?.(message);
       else replies.push(message);
@@ -48,7 +48,15 @@ function engineWorker(onDownload, packedFetch) {
       state = result.state;
     }
     const requestId = ++nextRequestId;
-    await context.onmessage({ data: { requestId, purpose, difficulty, stateJson: JSON.stringify(state), moves: moves.slice(suffixFrom) } });
+    const fromBook = purpose === 'opening';
+    await context.onmessage({ data: { requestId, purpose: fromBook ? 'move' : purpose, difficulty, stateJson: JSON.stringify(state), moves: moves.slice(suffixFrom) } });
+    if (fromBook) {
+      const reply = replies.filter(message => message.requestId === requestId);
+      expect(reply).toEqual([{ requestId, action: expect.anything() }]);
+      const action = reply[0].action;
+      expect(applyGomokuAction(state, state.turn, action).ok).toBe(true);
+      return action;
+    }
     if (purpose === 'evaluate') {
       const reply = replies.find(message => message.requestId === requestId);
       expect(reply).toEqual({ requestId, purpose, winRate: expect.any(Number),
@@ -67,6 +75,24 @@ function engineWorker(onDownload, packedFetch) {
 }
 
 describe('bundled Rapfi freestyle engine', () => {
+  it('can reply during download on either side, with a legal response for every covered opening', async () => {
+    const request = engineWorker();
+    const center = [7, 7];
+    expect(await request(1, [], 'opening')).toEqual({ type: 'place', col: 7, row: 7 });
+    const pair = await request(0, [center], 'opening');
+    for (let i = 0; i < 225; i++) {
+      const cell = [i % 15, Math.floor(i / 15)];
+      await request(0, [cell], 'opening');
+      if (i === 112) continue;
+      await request(1, [center, cell], 'opening');
+      if (i !== pair.row * 15 + pair.col) await request(0, [center, [pair.col, pair.row], cell], 'opening');
+    }
+    // An uncovered position must finish the live engine load. Even a known
+    // opening subsequently uses the normal ready + search path.
+    await request(1, [[0, 0], center]);
+    await request(1, []);
+  });
+
   it('loads the production parts once across requests, retrying only the corrupted part without overcounting', async () => {
     const assets = new Map();
     const manifest = packRapfi('public', (key, data) => assets.set(key, data));
@@ -76,7 +102,11 @@ describe('bundled Rapfi freestyle engine', () => {
     const bad = manifest[2].file;
     const evaluate = engineWorker(message => progress.push(message), async (url, options) => {
       const file = new URL(url).pathname.split('/rapfi/')[1];
-      if (file === 'parts.json') return Response.json(manifest);
+      if (file === 'parts.json') {
+        expect(url.searchParams.get('v')).toBe('3');
+        expect(options.cache).toBe('force-cache');
+        return Response.json(manifest);
+      }
       requests.push([file, options.cache]);
       const bytes = assets.get(file).slice();
       if (file === bad && options.cache === 'force-cache') {
@@ -98,6 +128,8 @@ describe('bundled Rapfi freestyle engine', () => {
   it('uses the original WASM and model if a static host has no pack manifest', async () => {
     const request = engineWorker(undefined, async () => new Response('missing', { status: 404 }));
     expect((await request(0, [], 'evaluate')).black).toBeCloseTo(.7559, 4);
+    const unavailable = engineWorker(undefined, async () => { throw new TypeError('network'); });
+    expect((await unavailable(0, [], 'evaluate')).black).toBeCloseTo(.7559, 4);
   });
 
   it('reports the actual bytes streamed by the bundled weight loader without a Content-Length header', async () => {

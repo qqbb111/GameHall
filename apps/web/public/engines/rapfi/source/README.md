@@ -18,3 +18,9 @@ python3 pack-freestyle.py freestyle --release-dir dist
 ```
 
 To reproduce the subset directly from the published release, run `python3 pack-freestyle.py freestyle`. The script checks the upstream file hashes before repacking.
+
+## Browser delivery
+
+The Vite production build compresses the original WASM and 512 KiB slices of the data file separately. Ship the generated `parts.json` and `parts/` directory alongside the original files. The browser worker reconstructs the original bytes in memory. Bump the worker URL version in `src/useGomokuWinRate.ts` when changing the engine or packing format. The manifest uses the same version.
+
+The opening table covers the first computer move and common center continuations while the model downloads. It uses the bundled engine and the same 1,200 ms search budget. To regenerate it, run `node scripts/rapfi-openings.mjs > public/engines/rapfi/openings.js` from `apps/web`. Time-limited searches can select different legal replies on different machines. Check the resulting table with `pnpm test rapfi-worker`.

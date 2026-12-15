@@ -1,18 +1,24 @@
 // GameHall talks to the standalone Rapfi engine using the Gomocup protocol.
 // Engine sources, licenses and reproducible build instructions are in ./source/.
 importScripts('./rapfi-single-simd128.js');
+// A missing optional opening table must not prevent normal engine startup.
+try { importScripts('./openings.js'); } catch { /* Fall back to live search. */ }
 
 let enginePromise;
+let engineReady = false;
 let bestMove;
 let winRates;
 let latestEvaluation;
 
 // A completed part can be reused after the worker is killed (e.g. a page
-// reload on a phone). Only the content-addressed files use force-cache.
+// reload on a phone). The manifest shares the worker's release version.
 async function loadParts(report) {
-  if (!new URL(self.location.href).searchParams.has('pack') || typeof DecompressionStream !== 'function') return;
-  const manifest = await fetch(new URL('./parts.json', self.location.href), { cache: 'no-cache' });
-  if (!manifest.ok || !manifest.headers.get('content-type')?.includes('application/json')) return;
+  const worker = new URL(self.location.href);
+  if (!worker.searchParams.has('pack') || typeof DecompressionStream !== 'function') return;
+  const url = new URL('./parts.json', worker);
+  url.searchParams.set('v', worker.searchParams.get('v'));
+  const manifest = await fetch(url, { cache: 'force-cache' }).catch(() => null);
+  if (!manifest?.ok || !manifest.headers.get('content-type')?.includes('application/json')) return;
   const parts = await manifest.json();
   const total = parts.reduce((sum, part) => sum + part.size, 0);
   const model = new Uint8Array(parts.slice(1).reduce((sum, part) => sum + part.raw, 0));
@@ -110,7 +116,25 @@ async function loadEngine() {
   engine.sendCommand('INFO rule 0');
   engine.sendCommand('INFO max_memory 67108864');
   engine.sendCommand('INFO timeout_turn 1200');
+  engineReady = true;
   return engine;
+}
+
+// These replies came from the same Rapfi build. Only exact opening positions
+// are eligible, and evaluation and hints always wait for the real engine.
+function openingReply(state, moves) {
+  if (typeof afterBlack === 'undefined' || moves.length > 3) return;
+  const cells = moves.map(({ row, col }) => row * 15 + col);
+  if (cells.some((cell, i) => state.board[cell] !== (i % 2 ? 1 - state.blackPlayer : state.blackPlayer))) return;
+  const center = 112;
+  let reply;
+  if (cells.length === 0) reply = center;
+  else if (cells.length === 1) reply = afterBlack[cells[0]];
+  else if (cells[0] === center) {
+    if (cells.length === 2) reply = afterCenterWhite[cells[1]];
+    else if (cells[1] === afterBlack[center]) reply = afterCenterPair[cells[2]];
+  }
+  if (state.board[reply] === null) return { type: 'place', row: Math.floor(reply / 15), col: reply % 15 };
 }
 
 // Older rooms retained the board and only the tail of the move list. Static NNUE
@@ -138,6 +162,14 @@ self.onmessage = async ({ data }) => {
     if (state.kind !== 'gomoku' || state.phase !== 'playing' || !Array.isArray(moves)
         || moves.length !== state.moveCount || (!evaluate && !canSearch)) {
       throw new Error('Invalid position');
+    }
+    if (!engineReady && data.purpose === 'move') {
+      const action = openingReply(state, moves);
+      if (action) {
+        // Do not signal "ready" here. The shared evaluation is still downloading.
+        self.postMessage({ requestId, action });
+        return;
+      }
     }
     const engine = await (enginePromise ??= loadEngine().catch(error => {
       enginePromise = undefined;

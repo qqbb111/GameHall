@@ -514,6 +514,22 @@ describe('local computer practice', () => {
     expect(screen.getByRole('gridcell', { name: /空位，I7$/ })).toBeVisible();
   });
 
+  it('开局应手不把下载中的引擎标为就绪，进度继续更新且轮到玩家', async () => {
+    await startHell();
+    fireEvent.click(screen.getByRole('gridcell', { name: /空位，H8$/ }));
+    const engine = FakeWorker.searchWorkers[0]!;
+    await screen.findByText('正在加载引擎');
+    act(() => engine.progress(120));
+    act(() => engine.reply({ action: { type: 'place', row: 8, col: 7 } }));
+    await screen.findByRole('gridcell', { name: /白子，最近一步，H7/ });
+    expect(screen.queryByText('正在加载引擎')).toBeNull();
+    expect(screen.getByText('轮到你')).toBeVisible();
+    act(() => engine.progress(500));
+    expect(screen.getByText('加载模型 50%')).toBeVisible();
+    expect(engine.terminated).toBe(false);
+    expect(FakeWorker.instances).toHaveLength(1);
+  });
+
   it.each(['提示', '电脑落子'])('慢速网络中的%s与评估共用实际下载进度，停止收包 60 秒才超时', async purpose => {
     render(<SoloPracticePage gameId="gomoku" onExit={vi.fn()} />);
     fireEvent.click(await screen.findByRole('radio', { name: '地狱' }));

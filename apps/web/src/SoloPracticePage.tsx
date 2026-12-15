@@ -634,6 +634,8 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
         stateRef.current = next;
         setState(next);
         persist(next);
+        // A precomputed opening can finish while the evaluation is still loading.
+        setLoadingEngine(false);
         setThinking(false);
       };
       const animated = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
