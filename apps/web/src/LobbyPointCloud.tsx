@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import * as THREE from 'three';
 import type { LobbyGameId } from './lobby-games';
 import { makeCloud } from './lobby-cloud-geometry';
@@ -15,6 +15,61 @@ const desktopPoints = 8000;
 const compactPoints = 2500;
 const compactQuery = '(max-width: 720px), (max-height: 540px)';
 const reducedQuery = '(prefers-reduced-motion: reduce)';
+
+// The next layout effect can claim this canvas within the same commit.
+// Dispose it in the next microtask if the destination isn't a waiting room.
+type Departure = {
+  surface: ReturnType<typeof createSurface>;
+  lobby: ReturnType<typeof captureLobby>;
+  bounds: DOMRect; worldPerPixel: number; dotSize: number; orbitClock: number;
+};
+let departure: Departure | null = null;
+const travelMs = 660;
+
+// Keep a non-interactive copy of the outgoing type and background just long
+// enough for them to fade underneath the live canvas. Never copy a dialog.
+function captureLobby(host: HTMLElement) {
+  const lobby = host.closest<HTMLElement>('.point-lobby');
+  if (!lobby || document.querySelector('.point-lobby-backdrop')) return null;
+  const bounds = lobby.getBoundingClientRect();
+  const copy = lobby.cloneNode(true) as HTMLElement;
+  copy.querySelector('.point-cloud')?.remove();
+  copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+  copy.inert = true;
+  copy.setAttribute('aria-hidden', 'true');
+  copy.classList.add('leaving-lobby');
+  copy.style.width = bounds.width + 'px';
+  copy.style.height = bounds.height + 'px';
+  return { copy, bounds };
+}
+
+function placeLobby(snapshot: ReturnType<typeof captureLobby>, host: HTMLElement, target: DOMRect) {
+  if (!snapshot) return;
+  const { copy, bounds } = snapshot;
+  copy.style.left = (bounds.left - target.left) + 'px';
+  copy.style.top = (bounds.top - target.top) + 'px';
+  if (!copy.isConnected) host.prepend(copy);
+}
+
+function glide(canvas: HTMLCanvasElement, shell: HTMLElement | null, dx: number, dy: number, t: number) {
+  // Peak speed comes about a third of the way in. Ease out without bouncing.
+  const u = 1 - (1 - t) ** 3 * (1 + 3 * t);
+  const arc = 4 * u * (1 - u);
+  const lift = Math.min(31, Math.hypot(dx, dy) * .068) * arc;
+  shell?.style.setProperty('--arrival', u.toFixed(4));
+  canvas.style.translate = (dx * (1 - u)) + 'px ' + (dy * (1 - u) - lift) + 'px';
+  return { u, arc };
+}
+
+function resample(source: Float32Array, count: number) {
+  const buffer = new Float32Array(count * 3);
+  const ratio = source.length / (count * 3);
+  for (let i = 0; i < count; i++) {
+    const from = Math.floor(i * ratio) * 3;
+    buffer.set(source.subarray(from, from + 3), i * 3);
+  }
+  return buffer;
+}
 
 const vertexShader = /* glsl */ `
   attribute vec3 dotColor;
@@ -76,48 +131,56 @@ function frame(width: number, height: number, pokerTable: boolean) {
   return { viewWidth: viewHeight * aspect, viewHeight };
 }
 
-function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: LobbyGameId, waiting: boolean, onLoss: () => void) {
-  const pokerTable = waiting && selected === 'texas-holdem';
+function createSurface() {
+  const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', {
-    alpha: true, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: waiting,
+    alpha: true, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: true,
   });
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
   renderer.setClearColor(0, 0);
-  const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.1, 35);
-  camera.position.z = 10;
   const pixelScale = { value: 1 };
   const brightness = { value: 1 };
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: !pokerTable, depthTest: !pokerTable,
+    transparent: true,
     uniforms: { pixelScale, brightness },
     vertexShader, fragmentShader,
   });
 
+  return { canvas, renderer, material, pixelScale, brightness,
+    dispose() { material.dispose(); renderer.dispose(); } };
+}
+
+function createStage(host: HTMLDivElement, selected: LobbyGameId, waiting: boolean, onLoss: () => void) {
+  const pokerTable = waiting && selected === 'texas-holdem';
   const compact = window.matchMedia(compactQuery);
   const reduced = window.matchMedia(reducedQuery);
+  let origin = waiting && !document.hidden && !reduced.matches ? departure : null;
+  const surface = origin?.surface ?? createSurface();
+  if (origin) departure = null;
+  const { canvas, renderer, material, pixelScale, brightness } = surface;
+  host.append(canvas);
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.1, 35);
+  camera.position.z = 10;
+  material.depthTest = material.depthWrite = !pokerTable;
+  const lounge = host.closest<HTMLElement>('.game-lounge');
+  const shell = host.closest<HTMLElement>('.cloud-waiting');
+  let elapsedTravel = 0;
+  let dx = 0, dy = 0, dotSize = 0;
   let game = selected;
   const budget = () => pointCount(compact.matches, waiting, pokerTable);
   let capacity = budget();
-  let targetYaw = 0, targetPitch = 0, tiltX = 0, tiltY = 0;
-  function steer(e: PointerEvent) {
-    if (reduced.matches || e.pointerType === 'touch') return;
-    const rect = host.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    targetYaw = .25 * Math.min(1, Math.max(-1, (e.clientX - rect.left) / rect.width * 2 - 1));
-    targetPitch = .13 * Math.min(1, Math.max(-1, (e.clientY - rect.top) / rect.height * 2 - 1));
-  }
   let geometry = new THREE.BufferGeometry();
   const loadCloud = () => model(game, capacity, pokerTable);
   let target = loadCloud();
   let positions = target.positions.slice();
   let colors = target.colors.slice();
-  let startPositions = positions.slice();
-  let startColors = colors.slice();
+  let startPositions = positions;
+  let startColors = colors;
   let transition: SceneTransition | null = null;
   const startRotation = { x: 0, y: 0 };
-  let orbitClock = 0;
+  let orbitClock = origin?.orbitClock ?? 0;
   let worldPerPixel = 0;
   let lastFrame = 0;
   let raf = 0;
@@ -144,14 +207,12 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
       brightness.value = 1;
       return;
     }
-    tiltX += (targetPitch - tiltX) * .085;
-    tiltY += (targetYaw - tiltY) * .085;
     const grid = game === 'connect-four';
     const yaw = grid ? Math.sin(orbitClock * tau / 12000) * (2 * Math.PI / 180) : Math.sin(orbitClock / 4800) * 0.074;
     const pitch = grid ? 0 : Math.sin(orbitClock / 6600) * 0.034;
     const eased = progress * progress * (3 - 2 * progress);
-    points.rotation.y = startRotation.y + (yaw + tiltY - startRotation.y) * eased;
-    points.rotation.x = startRotation.x + (pitch + tiltX - startRotation.x) * eased;
+    points.rotation.y = startRotation.y + (yaw - startRotation.y) * eased;
+    points.rotation.x = startRotation.x + (pitch - startRotation.x) * eased;
     points.position.y = Math.sin(orbitClock * tau / 9600) * 1.9 * worldPerPixel;
     brightness.value = 1 + Math.sin(orbitClock * tau / 10800) * 0.054;
   }
@@ -184,7 +245,42 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     geometry.getAttribute('dotColor').needsUpdate = true;
   }
 
+  function endArrival() {
+    if (!origin) return;
+    origin.lobby?.copy.remove();
+    origin = null;
+    lounge?.removeAttribute('data-arriving');
+    shell?.style.removeProperty('--arrival');
+    canvas.style.removeProperty('translate');
+    canvas.style.removeProperty('width');
+    canvas.style.removeProperty('height');
+    camera.zoom = 1;
+    resize();
+  }
+
+  function travel(t: number) {
+    if (!origin) return;
+    const { u, arc } = glide(canvas, shell, dx, dy, t);
+    if (u >= .36 && origin.lobby) {
+      origin.lobby.copy.remove();
+      origin.lobby = null;
+    }
+    camera.zoom = THREE.MathUtils.lerp(worldPerPixel / origin.worldPerPixel, 1, u);
+    camera.updateProjectionMatrix();
+    pixelScale.value = THREE.MathUtils.lerp(origin.dotSize, dotSize, u);
+    poseAt(1);
+    // Bank gently as a single solid board. No particle displacement.
+    points.rotation.y -= THREE.MathUtils.clamp(dx / 8800, -.058, .058) * arc;
+    points.position.y /= camera.zoom;
+  }
+
   function advance(now: number) {
+    if (origin) {
+      const t = elapsedTravel / travelMs;
+      if (t >= 1) endArrival();
+      else travel(t);
+      return;
+    }
     if (!transition) {
       poseAt(1);
       return;
@@ -199,9 +295,10 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   function animate(now: number) {
     raf = 0;
     if (document.hidden || reduced.matches) return;
-    const delta = lastFrame ? Math.min(now - lastFrame, 48) : 0;
+    const delta = lastFrame ? now - lastFrame : 0;
     lastFrame = now;
-    orbitClock += delta;
+    if (origin) elapsedTravel += Math.min(delta, 80);
+    orbitClock += Math.min(delta, 48);
     advance(now);
     draw();
     raf = requestAnimationFrame(animate);
@@ -221,6 +318,7 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
   }
 
   function settle() {
+    endArrival();
     if (transition) {
       blend(1);
       const current = transition;
@@ -255,38 +353,43 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     height = rect.height;
     if (!width || !height) return;
     if (capacity !== budget()) {
-      const previousCount = capacity;
+      if (origin) return endArrival();
       capacity = budget();
       target = loadCloud();
       positions = target.positions.slice();
       colors = target.colors.slice();
       if (transition) {
-        const resample = (source: Float32Array) => {
-          const buffer = new Float32Array(capacity * 3);
-          for (let i = 0; i < capacity; i++) {
-            const from = Math.floor(i / capacity * previousCount) * 3;
-            buffer.set(source.subarray(from, from + 3), i * 3);
-          }
-          return buffer;
-        };
-        startPositions = resample(startPositions);
-        startColors = resample(startColors);
+        startPositions = resample(startPositions, capacity);
+        startColors = resample(startColors, capacity);
       }
       createAttributes();
       advance(performance.now());
     }
-    const { viewWidth, viewHeight } = frame(width, height, pokerTable);
+    const { viewHeight } = frame(width, height, pokerTable);
     worldPerPixel = viewHeight / height;
-    camera.left = -viewWidth / 2;
-    camera.right = viewWidth / 2;
-    camera.top = viewHeight / 2;
-    camera.bottom = -viewHeight / 2;
+    // Move a model-sized surface, keeping full resolution at both endpoints.
+    const w = origin ? Math.max(width, origin.bounds.width) : width;
+    const h = origin ? Math.max(height, origin.bounds.height) : height;
+    if (origin) {
+      dx = origin.bounds.left + origin.bounds.width / 2 - rect.left - width / 2;
+      dy = origin.bounds.top + origin.bounds.height / 2 - rect.top - height / 2;
+      placeLobby(origin.lobby, host, rect);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+    }
+    camera.left = -w * worldPerPixel / 2;
+    camera.right = -camera.left;
+    camera.top = h * worldPerPixel / 2;
+    camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
     const ratio = Math.min(window.devicePixelRatio || 1, compact.matches ? 1.6 : 1.75);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(width, height, false);
-    pixelScale.value = ratio * (waiting ? Math.max(pokerTable ? .78 : .9, Math.min(1.39, height / viewHeight * .011 + .34))
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) renderer.setSize(w, h, false);
+    dotSize = ratio * (waiting ? Math.max(pokerTable ? .78 : .9, Math.min(1.39, height / viewHeight * .011 + .34))
       : Math.min(1.15, Math.max(0.85, width / 510)));
+    pixelScale.value = dotSize;
+    if (origin) travel(elapsedTravel / travelMs);
+    else poseAt(1);
     draw();
   }
 
@@ -298,13 +401,13 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     settle();
     onLoss();
   };
-  if (waiting) document.addEventListener('pointermove', steer);
   canvas.addEventListener('webglcontextlost', lose);
   reduced.addEventListener('change', syncMotion);
   compact.addEventListener('change', resize);
   document.addEventListener('visibilitychange', syncVisibility);
 
   createAttributes();
+  if (origin) lounge?.setAttribute('data-arriving', '');
   resize();
   startLoop();
 
@@ -323,18 +426,31 @@ function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement, selected: 
     dispose() {
       stopLoop();
       observe.disconnect();
-      document.removeEventListener('pointermove', steer);
+      const bounds = !waiting && !reduced.matches && !document.hidden && worldPerPixel
+        && !renderer.getContext().isContextLost() ? host.getBoundingClientRect() : null;
+      canvas.remove();
+      origin?.lobby?.copy.remove();
+      lounge?.removeAttribute('data-arriving');
+      shell?.style.removeProperty('--arrival');
       canvas.removeEventListener('webglcontextlost', lose);
       reduced.removeEventListener('change', syncMotion);
       compact.removeEventListener('change', resize);
       document.removeEventListener('visibilitychange', syncVisibility);
       geometry.dispose();
-      material.dispose();
-      renderer.dispose();
+      if (bounds?.width && bounds.height) {
+        departure = { surface, bounds, worldPerPixel, dotSize, orbitClock, lobby: captureLobby(host) };
+        queueMicrotask(() => {
+          if (departure?.surface !== surface) return;
+          departure = null;
+          surface.dispose();
+        });
+      } else surface.dispose();
     },
   };
 }
 
+// Without WebGL, carry the rendered board across the same path at low cost.
+let still: { bounds: DOMRect; lobby: ReturnType<typeof captureLobby> } | null = null;
 function StaticCloud({ game, waiting }: { game: LobbyGameId; waiting: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -344,8 +460,12 @@ function StaticCloud({ game, waiting }: { game: LobbyGameId; waiting: boolean })
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const compact = window.matchMedia(compactQuery);
+    const reduced = window.matchMedia(reducedQuery);
+    const host = canvas.parentElement!;
+    const lounge = host.closest<HTMLElement>('.game-lounge');
+    const shell = host.closest<HTMLElement>('.cloud-waiting');
     const draw = () => {
-      const { width, height } = canvas.getBoundingClientRect();
+      const { width, height } = host.getBoundingClientRect();
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = width * ratio;
@@ -368,10 +488,45 @@ function StaticCloud({ game, waiting }: { game: LobbyGameId; waiting: boolean })
       }
     };
     const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
+    observer.observe(host);
     compact.addEventListener('change', draw);
     draw();
+    let raf = 0;
+    const snapshot = waiting ? still : null;
+    const end = () => {
+      cancelAnimationFrame(raf);
+      snapshot?.lobby?.copy.remove();
+      lounge?.removeAttribute('data-arriving');
+      shell?.style.removeProperty('--arrival');
+      canvas.style.removeProperty('translate');
+      canvas.style.removeProperty('scale');
+    };
+    if (snapshot && lounge && !document.hidden && !reduced.matches) {
+      const from = snapshot.bounds;
+      const to = host.getBoundingClientRect();
+      placeLobby(snapshot.lobby, host, to);
+      const dx = from.left + from.width / 2 - to.left - to.width / 2;
+      const dy = from.top + from.height / 2 - to.top - to.height / 2;
+      const zoom = (from.height / frame(from.width, from.height, false).viewHeight) /
+        (to.height / frame(to.width, to.height, game === 'texas-holdem').viewHeight);
+      const start = performance.now();
+      lounge.setAttribute('data-arriving', '');
+      const move = (now: number) => {
+        const t = Math.max(0, (now - start) / travelMs);
+        if (t >= 1 || reduced.matches || document.hidden) return end();
+        const { u } = glide(canvas, shell, dx, dy, t);
+        if (u >= .36) snapshot.lobby?.copy.remove();
+        canvas.style.scale = String(THREE.MathUtils.lerp(zoom, 1, u));
+        raf = requestAnimationFrame(move);
+      };
+      move(start);
+    }
     return () => {
+      if (!waiting && !reduced.matches && !document.hidden) {
+        still = { bounds: host.getBoundingClientRect(), lobby: captureLobby(host) };
+        requestAnimationFrame(() => { still = null; });
+      }
+      end();
       observer.disconnect();
       compact.removeEventListener('change', draw);
     };
@@ -382,22 +537,21 @@ function StaticCloud({ game, waiting }: { game: LobbyGameId; waiting: boolean })
 
 export default function LobbyPointCloud({ game, ref, waiting = false }: { game: LobbyGameId; waiting?: boolean; ref?: Ref<PointCloudControl> }) {
   const host = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof createStage> | null>(null);
   const [fallback, setFallback] = useState(false);
 
-  const mountStage = useEffectEvent((onLoss: () => void) => createStage(host.current!, canvas.current!, game, waiting, onLoss));
+  const mountStage = useEffectEvent((onLoss: () => void) => createStage(host.current!, game, waiting, onLoss));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (fallback) return;
     let active = true;
-    const useStaticCloud = () => {
+    const showStaticCloud = () => {
       if (active) setFallback(true);
     };
     try {
-      stage.current = mountStage(useStaticCloud);
+      stage.current = mountStage(showStaticCloud);
     } catch {
-      queueMicrotask(useStaticCloud);
+      showStaticCloud();
     }
     return () => {
       active = false;
@@ -415,6 +569,6 @@ export default function LobbyPointCloud({ game, ref, waiting = false }: { game: 
   }), []);
 
   return <div className="point-cloud" ref={host} aria-hidden="true" data-renderer={fallback ? 'static' : 'webgl'}>
-    {fallback ? <StaticCloud game={game} waiting={waiting} /> : <canvas ref={canvas} />}
+    {fallback && <StaticCloud game={game} waiting={waiting} />}
   </div>;
 }

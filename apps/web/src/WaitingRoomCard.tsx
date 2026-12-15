@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { Bot, ChevronDown, Crown, Plus, Trash2, UserRound, Users, X } from 'lucide-react';
 import { TEXAS_HOLDEM_SEATS, type PokerLevel } from '@gamehall/game-core';
 import { pokerLevels, supportsBoardBots, type GameId, type PlayerSeat, type RoomSnapshot } from '@gamehall/protocol';
@@ -6,11 +6,7 @@ import { pokerBotName, pokerDifficultyNames } from './poker-labels';
 import { defaultPokerConfig, practiceBotLevel, readPokerPractice } from './poker-practice';
 import type { RoomPracticeGameId } from './solo-navigation';
 import { gameNames } from './games';
-import { GameArtwork } from './GameArtwork';
-
-const Cloud = lazy<ComponentType<{ game: GameId; waiting: boolean }>>(() => import('./LobbyPointCloud').catch(() => ({
-  default: ({ game }: { game: GameId }) => <GameArtwork kind={game} />,
-})));
+import { PointCloud } from './PointCloud';
 
 const subtitles: Record<GameId, string> = {
   'texas-holdem': "Texas Hold'em", gomoku: 'Gomoku', 'connect-four': 'Connect Four',
@@ -184,7 +180,7 @@ export function WaitingRoomCard({ room, gameId: localGame, title, headingRef, in
     <div className="lounge-body">
       <div className="lounge-art">
         <div className="lounge-cloud" aria-hidden="true">
-          <Suspense fallback={null}><Cloud key={gameId} game={gameId} waiting /></Suspense>
+          <Suspense fallback={null}><PointCloud key={gameId} game={gameId} waiting /></Suspense>
         </div>
         <div className="lounge-title">
           <div aria-hidden="true">{poker ? '♠' : <i className="lounge-diamond" />}</div>

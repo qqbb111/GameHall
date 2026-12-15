@@ -61,6 +61,27 @@
 .lounge-art { position: absolute; inset: 0 auto 0 1%; width: 53%; pointer-events: none; user-select: none; }
 .lounge-cloud { position: absolute; top: 0; width: 100%; height: 78%; isolation: isolate; }
 .lounge-cloud :is(.point-cloud,canvas,.game-artwork) { display: block; width: 100%; height: 100%; }
+.game-lounge[data-arriving] .lounge-body { z-index: 1; }
+.game-lounge[data-arriving] .leaving-lobby {
+  position: absolute; margin: 0; overflow: clip; pointer-events: none; text-align: left;
+  opacity: calc(1 - 2.9 * var(--arrival, 0));
+}
+.leaving-lobby .stage-copy { translate: calc(-38px * var(--arrival, 0)) 0; }
+.leaving-lobby :is(.top-bar, .game-nav) { opacity: calc(1 - var(--arrival, 0) * 5.6); }
+.cloud-waiting:has(.game-lounge[data-arriving]) > .friend-room-topbar > :not(:focus-within),
+.game-lounge[data-arriving] :is(.lounge-meta,.lounge-dock):not(:focus-within) {
+  opacity: calc((var(--arrival, 0) - .18) * 2.65);
+}
+.game-lounge[data-arriving] .lounge-cloud canvas { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+/* Keep copy behind the moving model until its trailing edge has cleared. */
+.game-lounge[data-arriving] .lounge-cloud::before { opacity: var(--arrival, 0); }
+.game-lounge[data-arriving] .lounge-cloud::after { opacity: calc(var(--arrival, 0) * .6); }
+.game-lounge[data-arriving] .lounge-title { opacity: calc((var(--arrival, 0) - .32) * 2.3); }
+.game-lounge[data-arriving] .lounge-roster:not(:focus-within) { opacity: calc((var(--arrival, 0) - .85) * 6.8); }
+@container lounge (width < 850px) and (aspect-ratio < 1.55) {
+  .game-lounge[data-arriving] .lounge-roster:not(:focus-within) { opacity: calc((var(--arrival, 0) - .39) * 2.15); }
+  .game-lounge[data-arriving] .lounge-title { opacity: calc((var(--arrival, 0) - .62) * 3); }
+}
 .lounge-cloud::before, .lounge-cloud::after {
   content: ""; z-index: -1; position: absolute; inset: 14% 13% 10%; rotate: -32deg;
   border-radius: 50%; border: 1px solid #b8d4bb1a; mask-image: linear-gradient(135deg,#000,transparent 46%,#000);

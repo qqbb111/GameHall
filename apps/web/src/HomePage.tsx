@@ -1,5 +1,5 @@
 import { ArrowRight, BookOpen, Clock, LoaderCircle, LogIn, Users, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentType, type Ref } from 'react';
+import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameId } from '@gamehall/protocol';
 import { BrandMark } from './BrandMark';
@@ -7,6 +7,7 @@ import { readRememberedNickname } from './client-preferences';
 import type { GameHallClient } from './gamehall-client';
 import { readLightsOutHomeAttempt } from './lights-out-progress';
 import { isLocalPuzzle, lobbyGames, type LobbyGameId } from './lobby-games';
+import { PointCloud } from './PointCloud';
 import type { PointCloudControl } from './LobbyPointCloud';
 import { copyDeparture, copyEntrance, sceneDuration, settledCopy, type CopyFrame } from './lobby-transition';
 import { parseRoomCodeInput, removeRoomQueryFromAddress } from './room-code';
@@ -14,9 +15,6 @@ import { readSokobanHomeAttempt } from './sokoban-progress';
 import type { PracticeGameId } from './solo-navigation';
 import './lobby.css';
 
-const PointCloud = lazy<ComponentType<{ game: LobbyGameId; ref?: Ref<PointCloudControl> }>>(
-  () => import('./LobbyPointCloud').catch(() => ({ default: () => null })),
-);
 const nicknameSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
 const nicknameErrorText = '昵称请填写 1–16 个可显示字符';
 const codeErrorText = '请输入完整的 6 位邀请码';
