@@ -90,9 +90,6 @@
   .solo-conflict-preview { padding: 6px; }
   .solo-preview-board { gap: 1px; padding: 3px; }
   .solo-preview-board > span { border-radius: 2px; }
-  .solo-play > .reversi-surface { padding-inline: 5px; }
-  .solo-play .reversi-board { padding: 4px; border-width: 5px; }
-  .solo-play .reversi-surface > :not(.reversi-board) { margin-inline: 8px; }
 }
 @media (max-width: 360px) {
   .solo-setup fieldset, .solo-settings fieldset { grid-template-columns: minmax(0, 1fr); }

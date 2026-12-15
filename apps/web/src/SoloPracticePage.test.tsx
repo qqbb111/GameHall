@@ -1196,12 +1196,13 @@ describe('local computer practice', () => {
   it('黑白棋电脑先手使用合法落子，玩家随后可落子且练习不需服务端', async () => {
     render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '开始练习' });
-    fireEvent.click(screen.getByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(screen.getByRole('radio', { name: /执白 后手/ }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     await waitFor(async () => expect(FakeWorker.instances).toHaveLength(1));
     act(() => FakeWorker.instances[0]!.reply({ action: { type: 'placeDisc', row: 2, col: 3 } }));
     expect(screen.getByText('轮到你')).toBeInTheDocument();
-    expect(screen.getByText('电脑先手 · 轻松')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '电脑，黑棋，轻松，4 枚' })).toBeVisible();
+    expect(screen.getByRole('group', { name: '你，白棋，后手，1 枚' })).toBeVisible();
     expect(screen.getAllByRole('gridcell', { name: /可落子/ }).length).toBeGreaterThan(0);
   });
 
@@ -1361,7 +1362,8 @@ describe('local computer practice', () => {
     const first = render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
     await screen.findByRole('grid', { name: '8乘8黑白棋棋盘' });
     expect(screen.getByRole('grid', { name: '8乘8黑白棋棋盘' })).toBeInTheDocument();
-    expect(screen.getByText('你先手 · 轻松')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /你，黑棋，先手/ })).toBeVisible();
+    expect(screen.getByRole('group', { name: /电脑，白棋，轻松/ })).toBeVisible();
     await saveShared(newer);
     expect(await screen.findByText('另一窗口更新了这款练习')).toBeInTheDocument();
     expect(screen.getByText(/当前棋盘：7 步/)).toBeInTheDocument();
@@ -1391,7 +1393,8 @@ describe('local computer practice', () => {
     const staleWorker = FakeWorker.instances.findLast((item) => !item.terminated);
     fireEvent.click(screen.getByRole('button', { name: '接着已保存的练习' }));
     await waitFor(async () => expect(screen.queryByText('另一窗口更新了这款练习')).not.toBeInTheDocument());
-    expect(screen.getByText('你先手 · 认真')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /你，黑棋，先手/ })).toBeVisible();
+    expect(screen.getByRole('group', { name: /电脑，白棋，认真/ })).toBeVisible();
     expect(screen.getByText('已接着另一窗口保存的练习')).toBeInTheDocument();
     if (staleWorker) {
       expect(staleWorker.terminated).toBe(true);

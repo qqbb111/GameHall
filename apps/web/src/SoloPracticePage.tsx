@@ -4,7 +4,7 @@ import type { PracticeControls } from './solo-navigation';
 import { createPortal } from 'react-dom';
 import {
   applyConnectFourAction, applyDotsAndBoxesAction, applyGomokuAction, applyReversiAction, createConnectFourState, createDotsAndBoxesState, createGomokuState, createReversiState, legalReversiMoves,
-  type DotsAndBoxesState, type ReversiState,
+  type DotsAndBoxesState,
 } from '@gamehall/game-core';
 import type { GameActionCommand } from '@gamehall/protocol';
 import { ConnectFourGame } from './ConnectFourGame';
@@ -639,7 +639,9 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       const animated = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       const delay = !animated ? 0 : state.kind === 'dots-and-boxes'
         ? state.lastEdge?.player === 0 ? Math.max(0, 350 - (performance.now() - humanMoveAt.current)) : 240
-        : state.lastMove?.player === 0 ? Math.max(0, 350 - (performance.now() - humanMoveAt.current)) : 0;
+        : state.kind === 'reversi'
+          ? state.lastPass === 0 ? 1150 : Math.max(0, 950 - (performance.now() - humanMoveAt.current))
+          : state.lastMove?.player === 0 ? Math.max(0, 350 - (performance.now() - humanMoveAt.current)) : 0;
       if (delay > 0) responseTimer = window.setTimeout(applyReply, delay);
       else applyReply();
     };
@@ -702,7 +704,7 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
 
   function requestRestart() {
     const current = stateRef.current;
-    if (current?.kind === 'connect-four') {
+    if (current?.kind === 'connect-four' || current?.kind === 'reversi') {
       setStarter(activeStarter);
       setDifficulty(activeDifficulty);
     } else if (!current || current.phase === 'finished' || ((current.kind === 'dots-and-boxes' ? current.edgeCount : current.moveCount) === 0 && !redoMoves.current.length)) {
@@ -977,15 +979,16 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
     : differentCells.map((index) => `第 ${Math.floor(index / previewColumns) + 1} 行第 ${index % previewColumns + 1} 列`).join('、');
   const settingsFields = <BoardOpeningChoices gameId={gameId} starter={starter} difficulty={difficulty}
     onStarter={setStarter} onDifficulty={setDifficulty} modelSource="browser" />;
-  const fourRestart = state?.kind === 'connect-four';
+  const tabletopRestart = state?.kind === 'connect-four' || state?.kind === 'reversi';
+  const panelClass = gameId === 'reversi' ? 'tabletop-panel reversi-panel' : 'tabletop-panel';
   const restartDialog = confirmRestart && createPortal(<div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeRestart(); }}>
-    <div ref={restartDialogRef} className={fourRestart ? 'ui-dialog four-panel' : 'ui-dialog'} role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
-      {fourRestart ? <>
+    <div ref={restartDialogRef} className={tabletopRestart ? `ui-dialog ${panelClass}` : 'ui-dialog'} role="alertdialog" aria-modal="true" aria-labelledby="solo-restart-title" aria-describedby="solo-restart-description">
+      {tabletopRestart ? <>
         <h2 id="solo-restart-title">新一局</h2>
-        <button className="four-close" type="button" aria-label="关闭" onClick={() => closeRestart()}><X size={19} /></button>
+        <button className="tabletop-close" type="button" aria-label="关闭" onClick={() => closeRestart()}><X size={19} /></button>
         {settingsFields}
         <p id="solo-restart-description" hidden={state.phase === 'finished' || !state.moveCount}>开始后将结束当前棋局。</p>
-        <div className="four-decisions">
+        <div className="tabletop-decisions">
           <button type="button" ref={cancelRestartRef} onClick={() => closeRestart()}>取消</button>
           <button type="button" onClick={() => { closeRestart(false); start(); }}>开始新局</button>
         </div>
@@ -1011,8 +1014,10 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
       <div className="solo-conflict-actions">{conflict.read.kind === 'valid' && <button className="ui-button" ref={conflictAdoptButton} type="button" disabled={resolvingConflict} onClick={requestResumeShared}>{resolvingConflict ? '正在核对…' : '接着已保存的练习'}</button>}<button className="ui-button" ref={conflictSaveButton} type="button" disabled={resolvingConflict || shareLimited} onClick={requestSaveCurrent}>{resolvingConflict ? '正在保存…' : '保存当前棋局'}</button></div>
     </div>}
   </>;
-  if (gameId === 'connect-four') {
-    const board = state?.kind === 'connect-four' ? state : null;
+  if (gameId === 'connect-four' || gameId === 'reversi') {
+    const board = state?.kind === 'connect-four' || state?.kind === 'reversi' ? state : null;
+    const cell = hint?.action.type === 'placeDisc' ? hint.action : null;
+    const hasAdvice = cell !== null || hint?.action.type === 'drop';
     const col = hint?.action.type === 'drop' ? hint.action.col : null;
     const cancelAdvice = () => { cancelHint(); hintFocusTarget.current = 'button'; };
     const problem = error ?? (hintState.kind === 'error' ? hintState.message : null);
@@ -1022,32 +1027,36 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
           : board?.turn === 1 ? '电脑回合' : '轮到你';
     const actions = <>
       {error ? <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>
-        : col !== null ? <button type="button" ref={adoptButtonRef} onClick={adoptHint} aria-label="采用这步" title={hint?.reason}><Check />采用</button>
+        : hasAdvice ? <button type="button" ref={adoptButtonRef} onClick={adoptHint} aria-label="采用这步" title={hint?.reason}><Check />{cell ? '采用提示' : '采用'}</button>
           : <button type="button" ref={hintButtonRef} disabled={board?.phase !== 'playing' || board.turn !== 0 || hintState.kind === 'pending'}
               onClick={requestHint}><Lightbulb />{hintState.kind === 'pending' ? '计算中…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>}
-      {col !== null ? <button type="button" onClick={cancelAdvice} aria-label="取消提示"><X />取消</button>
+      {hasAdvice ? <button type="button" onClick={cancelAdvice} aria-label="取消提示"><X />取消</button>
         : <button type="button" onClick={undo} disabled={!canUndo} title="撤回上一轮你的落子和电脑应手"><Undo2 />悔棋</button>}
       <button type="button" ref={restartButtonRef} aria-haspopup="dialog" onClick={requestRestart}>
         <RefreshCw />{board?.phase === 'finished' ? '再来一局' : '新一局'}
       </button>
     </>;
-    return <><main className="practice-shell solo-shell four-shell" inert={returning} ref={shellRef}
+    return <><main className={`practice-shell solo-shell tabletop-shell${gameId === 'reversi' ? ' reversi-shell' : ''}`} inert={returning} ref={shellRef}
       onKeyDown={event => {
-        if (event.key === 'Escape' && col !== null && !confirmRestart && !event.defaultPrevented && !event.currentTarget.querySelector('dialog[open]')) cancelAdvice();
+        if (event.key === 'Escape' && hasAdvice && !confirmRestart && !event.defaultPrevented && !event.currentTarget.querySelector('dialog[open]')) cancelAdvice();
       }}>
       <PracticeHeader gameId={gameId} title={name} onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
       {(saveNotice || unsaved || conflict || board && (shareLimited || localOnly) || problem) &&
-        <div className="four-notices">
+        <div className="tabletop-notices">
           {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}
           {conflict ? <details open><summary>选择要保留的棋局</summary>{storageNotices}</details> : storageNotices}
           {problem && <p role="alert">{problem}</p>}
         </div>}
-      {!boot ? <p className="four-loading" role="status">正在读取上次练习…</p> : !board ?
-        <section className="four-panel" aria-label="练习设置">
+      {!boot ? <p className="tabletop-loading" role="status">正在读取上次练习…</p> : !board ?
+        <section className={panelClass} aria-label="练习设置">
           <h2>开局设置</h2>
           {settingsFields}
-          <button type="button" className="four-start" onClick={start}>开始练习</button>
+          <button type="button" className="tabletop-start" onClick={start}>开始练习</button>
         </section>
+        : board.kind === 'reversi' ?
+          <ReversiGame key={round} state={board} mySeat={0} active={!thinking} onAction={humanAction} error={!!error}
+            statusRef={element => { playStatus.current = element; }} opponentLabel="电脑"
+            opponentDetail={difficultyNames[activeDifficulty]} hintCell={cell} actions={actions} />
         : <ConnectFourGame key={round} state={board} mySeat={0} active={!thinking} onAction={humanAction}
             statusLabel={status} statusRef={element => { playStatus.current = element; }}
             opponentLabel="电脑" opponentDetail={difficultyNames[activeDifficulty]} hintColumn={col} actions={actions} />}
@@ -1092,15 +1101,14 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
     {!state ? <section className="solo-setup" aria-label="练习设置">
       <h2>开始前选一下</h2>
       {settingsFields}
-      <p>{gameId === 'reversi' ? '先手执黑色，夹住对方棋子才能落子；无合法步会自动跳过。' : '轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。'}</p>
+      <p>轮流画空边，封成一格得 1 分并继续行动；24 条边画完按得分结算。</p>
       <button type="button" className="ui-button is-primary solo-primary" onClick={start}>开始练习</button>
     </section> : <div className="solo-play solo-match">
       <div className="solo-toolbar">
         <strong ref={playStatus} tabIndex={-1} role="status" aria-live="polite">{error ? '电脑这步遇到问题' : resultText(state)}</strong>
         <span>{activeStarter === 'human' ? '你先手' : '电脑先手'} · {difficultyNames[activeDifficulty]}</span>
       </div>
-      {state.kind === 'reversi' ? <ReversiGame key={round} state={state as ReversiState} mySeat={0} active={!thinking} opponentLabel="电脑" hintCell={hint?.action.type === 'placeDisc' ? hint.action : null} onAction={humanAction} />
-          : <DotsAndBoxesGame key={round} state={state as DotsAndBoxesState} mySeat={0} active={!thinking} opponentLabel="电脑" hintEdge={hint?.action.type === 'drawEdge' ? hint.action : null} onAction={humanAction} />}
+      <DotsAndBoxesGame key={round} state={state as DotsAndBoxesState} mySeat={0} active={!thinking} opponentLabel="电脑" hintEdge={hint?.action.type === 'drawEdge' ? hint.action : null} onAction={humanAction} />
       <div className="solo-match-controls">
         {error && <div className="solo-error" role="alert">{error}<button className="ui-button" type="button" onClick={retryComputer}>重试这步</button></div>}
         <div className="solo-actions">

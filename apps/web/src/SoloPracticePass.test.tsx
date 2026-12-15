@@ -42,7 +42,7 @@ describe('Reversi practice auto-pass', () => {
     vi.stubGlobal('Worker', FakeWorker);
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     render(<SoloPracticePage gameId="reversi" onExit={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('radio', { name: '电脑先手' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /执白 后手/ }));
     fireEvent.click(screen.getByRole('button', { name: '开始练习' }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     act(() => FakeWorker.instances[0]!.reply({ type: 'placeDisc', row: 0, col: 0 }));
@@ -50,7 +50,7 @@ describe('Reversi practice auto-pass', () => {
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
     expect(FakeWorker.instances[1]!.request?.stateJson).toContain('"lastPass":0');
     act(() => FakeWorker.instances[1]!.reply({ type: 'placeDisc', row: 7, col: 7 }));
-    expect(screen.getByText('电脑赢了，再试一次？')).toBeInTheDocument();
+    expect(screen.getByText('电脑获胜')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '悔棋' })).toBeDisabled();
   });
 });

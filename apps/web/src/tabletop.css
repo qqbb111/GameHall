@@ -1,0 +1,149 @@
+/* Only the match and opening controls take the tabletop palette. Menus and messages retain the app theme. */
+.tabletop-shell, .tabletop-panel, .connect-four-surface {
+  --linen: #f4f2e9; --soft: #c0cbc4; --brass: #e8ca91; --edge: #d8dfd429; --serif: var(--font-heading);
+  --porcelain: url('./assets/connect-four/porcelain.webp');
+  --cinnabar: url('./assets/connect-four/cinnabar.webp'); color: var(--linen);
+}
+.practice-shell.solo-shell.tabletop-shell, .room-shell.friend-room.tabletop-shell {
+  --room-top-height: clamp(54px, 8.5dvh, 84px); --zone-inset: clamp(20px, 3.2vw, 70px); position: relative;
+  isolation: isolate; height: 100dvh; min-height: 0; width: 100%; max-width: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--tabletop-base, radial-gradient(ellipse 72% 90% at 33% 27%, #365c4e 0%, #24463e 44%, #1e3b35 72%, #162e2a 100%));
+  overflow: clip;
+}
+.tabletop-shell::before, .tabletop-shell::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.tabletop-shell::before {
+  background: linear-gradient(124deg, transparent 0 41%, #0a181c10 53%, transparent 73%), radial-gradient(ellipse 94% 99% at 51% 41%, transparent 54%, #03101165);
+}
+.tabletop-shell::after {
+  background: url('./assets/connect-four/cloth.webp') 0 0/284px 284px; mix-blend-mode: soft-light;
+  opacity: .31;
+}
+.practice-shell.solo-shell.tabletop-shell, .room-shell.friend-room.tabletop-shell .room-main {
+  display: flex; flex-direction: column;
+}
+.room-shell.friend-room.tabletop-shell :is(.game-stage, .pause-banner) { min-height: 0; margin: 0; }
+.room-shell.friend-room.tabletop-shell .game-stage { flex: 1; }
+.room-shell.friend-room.tabletop-shell .pause-banner { flex: none; color: var(--ink); }
+.room-shell.friend-room.tabletop-shell .room-sidebar { color: var(--ink); }
+.room-shell.friend-room.tabletop-shell .connection-badge.is-online svg { color: #abcfaf; }
+.room-shell.friend-room.tabletop-shell[data-compact] { --room-top-height: 50px; }
+@media (max-height: 365px) {
+  .room-shell.friend-room.tabletop-shell[data-compact] { --room-top-height: 44px; }
+}
+@media (max-width: 359px) {
+  .room-shell.friend-room.tabletop-shell .room-compact-chat-toggle { min-width: 40px; padding: 0; }
+  .room-shell.friend-room.tabletop-shell .room-compact-chat-toggle span { display: none; }
+}
+.tabletop-shell .practice-header { flex: 0 0 var(--room-top-height); margin: 0; padding: 0 var(--zone-inset); border: 0; }
+.room-shell.friend-room.tabletop-shell > .friend-room-topbar {
+  --ink: var(--linen); --muted: var(--soft); --accent: var(--brass); background: none; border: 0;
+  box-shadow: none;
+}
+.tabletop-title { display: flex; align-items: center; gap: clamp(9px, 1vw, 17px); line-height: 1; white-space: nowrap; }
+.tabletop-title .brand-mark, .tabletop-shell .room-brand-button .brand-mark {
+  width: clamp(22px, 2vw, 32px); height: auto; color: var(--linen);
+}
+.tabletop-shell .brand-stone { fill: var(--brass); }
+.tabletop-shell .tabletop-title h1, .room-shell.friend-room.tabletop-shell .room-topbar .room-brand-button strong {
+  display: block; font: 650 clamp(22px, 1.9vw, 31px)/1.25 var(--serif); letter-spacing: .055em;
+  color: var(--linen);
+}
+.tabletop-title span {
+  color: var(--soft); font-size: 14px; padding-inline-start: 1em; border-left: 1px solid #ffffff3b;
+  line-height: 1.27;
+}
+.tabletop-shell :is(.practice-header-actions, .room-utilities) > button.ui-button {
+  color: var(--linen); background: none; border-color: transparent; box-shadow: none;
+}
+.tabletop-shell :is(.practice-header-actions, .room-utilities) > button.ui-button:enabled:hover {
+  background: #e6eedd10; color: var(--brass);
+}
+.tabletop-loading, .tabletop-shell > .tabletop-panel { margin: auto; }
+.tabletop-notices {
+  width: min(100% - 24px, 820px); max-height: 28dvh; flex: none; margin-inline: auto; overflow: auto;
+  overscroll-behavior: contain;
+}
+.tabletop-notices summary { padding: 5px 0; color: var(--brass); font-weight: 600; }
+.tabletop-notices .solo-preview-board .is-red i { background: #c83e22; }
+.tabletop-notices :is(.solo-save-note, .solo-conflict) { margin: 0; }
+.tabletop-notices .solo-save-note:not(.is-warning) { color: var(--ink); }
+.tabletop-notices > p[role="alert"] { text-align: center; color: #ffd3ae; margin: 0; }
+.tabletop-notices:has(details[open]) { max-height: 45dvh; }
+@media (max-width: 850px),(max-height: 510px) {
+  .practice-shell.solo-shell.tabletop-shell, .room-shell.friend-room.tabletop-shell {
+    --zone-inset: clamp(16px, 3.4vw, 29px); --room-top-height: 54px;
+  }
+}
+@media (max-width: 540px),(max-height: 420px) {
+  .practice-shell.solo-shell.tabletop-shell, .room-shell.friend-room.tabletop-shell { --room-top-height: 50px; }
+  .tabletop-title { gap: 9px; }
+  .tabletop-title span { font-size: 12px; padding-inline-start: 9px; }
+  .tabletop-title .brand-mark { width: 20px; }
+  .tabletop-shell .tabletop-title h1, .room-shell.friend-room.tabletop-shell .room-topbar .room-brand-button strong { font-size: 20px; }
+  .tabletop-shell .practice-header-actions { gap: 0; }
+}
+@media (max-height: 365px) {
+  .practice-shell.solo-shell.tabletop-shell, .room-shell.friend-room.tabletop-shell { --room-top-height: 42px; }
+  .tabletop-title .brand-mark { width: 18px; }
+  .tabletop-shell .tabletop-title h1 { font-size: 18px; }
+}
+.tabletop-panel:is(.ui-dialog, .board-room-opening, section) {
+  position: relative; display: block; flex: none; width: min(420px, calc(100% - 32px)); max-width: none;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: clamp(20px, 4.2vw, 30px); color: var(--linen); background: #1b332d; border: 1px solid var(--edge);
+  border-radius: 16px; box-shadow: 0 18px 80px #01061e44; overflow: auto; overscroll-behavior: contain;
+  scrollbar-color: var(--soft) transparent;
+}
+.tabletop-shell .tabletop-panel:is(.board-room-opening, section) {
+  margin: auto;
+  max-height: calc(100dvh - var(--room-top-height) - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.ui-backdrop:has(>.tabletop-panel) { background: #08161199; backdrop-filter: blur(5px); }
+.tabletop-panel .tabletop-close { position: absolute; right: 12px; top: 13px; width: 42px; height: 42px; }
+.tabletop-panel .tabletop-close:hover { color: var(--brass); }
+.tabletop-panel :is(h1, h2) { font: 700 23px/1.3 var(--serif); letter-spacing: .04em; margin: 0 28px 22px 0; color: inherit; }
+.tabletop-panel p { font-size: 13px; color: var(--soft); margin: 12px 0; }
+.tabletop-panel fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.tabletop-panel .board-room-opening-fields { display: block; }
+.tabletop-choice, .tabletop-decisions, .tabletop-panel .board-room-opening-actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.tabletop-panel .tabletop-choice+.tabletop-choice { margin-top: 18px; }
+.tabletop-choice legend { font-size: 14px; margin-bottom: 8px; font-weight: 600; padding: 0; }
+.tabletop-choice label { position: relative; cursor: pointer; border-radius: 6px; }
+.tabletop-choice input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: inherit; }
+.tabletop-choice span, .tabletop-panel button:not(.tabletop-close) {
+  height: 44px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-weight: 600; font-size: 15px; border: 1px solid var(--edge); border-radius: 6px; background: none;
+  color: inherit; padding: 0; box-shadow: none;
+}
+.tabletop-choice i {
+  height: 25px; width: 25px; background: var(--porcelain) center/cover no-repeat;
+  filter: drop-shadow(0 2px 1px #031b17a6);
+}
+.tabletop-choice label:last-child i { background-image: var(--cinnabar); }
+.tabletop-choice small { color: var(--soft); font-size: 12px; font-weight: 400; }
+.tabletop-choice label:has(input:checked) span { background: #e8ca911a; border-color: var(--brass); color: var(--brass); }
+.tabletop-choice label:hover span, .tabletop-panel button:not(.tabletop-close):hover { border-color: var(--soft); }
+.tabletop-panel .tabletop-decisions, .tabletop-panel .board-room-opening-actions, .tabletop-panel button.tabletop-start { margin-top: 24px; }
+.tabletop-panel button:last-child:not(.tabletop-close) { background: #e4ce9e; color: #263326; }
+.tabletop-panel button:last-child:enabled:hover { background: #f4deaf; }
+@media (max-width: 360px) {
+  .tabletop-choice span { font-size: 14px; gap: 5px; }
+  .tabletop-choice i { width: 22px; height: 22px; }
+}
+@media (max-height: 500px) {
+  .tabletop-panel:is(.ui-dialog, .board-room-opening, section) { padding: 14px 22px; }
+  .tabletop-panel :is(h1, h2) { font-size: 19px; margin-bottom: 12px; }
+  .tabletop-panel .tabletop-choice+.tabletop-choice { margin-top: 10px; }
+  .tabletop-panel p { margin: 8px 0; }
+  .tabletop-panel .tabletop-decisions, .tabletop-panel .board-room-opening-actions, .tabletop-panel button.tabletop-start { margin-top: 12px; }
+}
+@media (max-height: 420px) and (min-width: 480px) {
+  .tabletop-panel:is(.ui-dialog, .board-room-opening, section) { width: min(466px, calc(100% - 32px)); }
+  .tabletop-panel .tabletop-close { top: 5px; right: 9px; }
+  .tabletop-panel .tabletop-choice { position: relative; padding-left: 78px; }
+  .tabletop-choice legend { position: absolute; left: 0; top: 50%; transform: translateY(-50%); margin: 0; }
+  .tabletop-choice span, .tabletop-panel button:not(.tabletop-close) { height: 42px; min-height: 0; }
+}
