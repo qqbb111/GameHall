@@ -1,5 +1,5 @@
 import { BrandMark } from './BrandMark';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyTexasHoldemAction, fallbackPokerAction, observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemAction } from '@gamehall/game-core';
 import { RoomHeader } from './RoomHeader';
@@ -34,7 +34,8 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
   const latest = useMemo(() => ({ view: texasHoldemDefinition.viewFor(match.state, 0, 0), version: match.revision }), [match.revision, match.state]);
   const presentation = usePokerPresentation(latest, noSnapshots, String(table), true, match.revision === 1);
   const { view } = latest;
-  const eliminated = Boolean(view.players.find(({ seat }) => seat === 0)?.eliminated);
+  const hero = view.players.find(({ seat }) => seat === 0);
+  const eliminated = Boolean(hero?.eliminated);
   const finished = view.phase === 'finished';
   const paused = eliminated && !observing;
 
@@ -95,16 +96,21 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
     });
   }
 
-  const settled = view.phase === 'hand-complete' || finished;
-  const endedActions = <>
-    <button className="ui-button is-primary" type="button" onClick={restart}>再开一局</button>
-    {eliminated && !finished && <button className={settled ? 'ui-button' : 'poker-text-button'} type="button" onClick={() => setObserving(!observing)}>
+  const displayed = presentation.frame?.view ?? view;
+  // A previously eliminated seat was not dealt cards. Keep its controls through bot animations.
+  const watchingHand = eliminated && hero?.holeCards?.length === 0;
+  const watchPanel = watchingHand && (!displayed.lastHandResult || (presentation.locked && displayed.lastHandResult.reason === 'fold'));
+  const watchStatus = observing ? '观战中' : '已暂停';
+  const showActions = watchingHand || (!presentation.locked && (eliminated || finished));
+  const endedActions = showActions && <div className="poker-practice-result-actions">
+    <button className="ui-button is-primary" type="button" onClick={restart}>
+      <RotateCcw aria-hidden="true" />再开一局
+    </button>
+    {eliminated && displayed.phase !== 'finished' && <button className="ui-button" type="button" onClick={() => setObserving(current => !current)}>
+      {observing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
       {observing ? '暂停观战' : '继续观战'}
     </button>}
-  </>;
-  const endedControls = !presentation.locked && (eliminated || finished)
-    ? settled ? endedActions : <div className="poker-practice-result-actions">{endedActions}</div>
-    : observing && !finished ? <button className="poker-text-button" type="button" onClick={() => setObserving(false)}>暂停观战</button> : undefined;
+  </div>;
   return <div className="room-shell friend-room poker-room poker-practice" data-compact={narrow || undefined} data-mobile={narrow || undefined} data-desktop-chat-closed="true" inert={returning}>
     <RoomHeader className="room-topbar friend-room-topbar" titleClass="room-topbar-left" actionsClass="room-utilities" title={
         <span className="brand">
@@ -118,13 +124,17 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
     <main className="room-layout">
       <section className="room-main">
         <div className="game-stage">
-          <TexasHoldemGame key={table} state={presentation.frame?.view ?? view} snapshotVersion={presentation.frame?.version ?? latest.version}
+          <TexasHoldemGame key={table} state={displayed} snapshotVersion={presentation.frame?.version ?? latest.version}
             mySeat={0} active={!presentation.locked || Boolean(presentation.finishPayout)} botSeats={view.players.filter(({ seat }) => seat !== 0)}
             onAction={(action) => submit(action as TexasHoldemAction)} onFinishPayout={presentation.finishPayout} sequencePresentation={presentation.frame ?? presentation.stable}
             title={<h1 tabIndex={-1}>德州扑克</h1>}
             handTools={storageFailed && <p className="poker-practice-save" role="status">本机存档不可用</p>}
-            actionStatus={eliminated ? observing && !finished ? '观战中' : '已出局' : undefined}
-            resultControls={endedControls} />
+            actionStatus={watchPanel ? watchStatus : eliminated ? '已出局' : undefined}
+            spectatorSummary={watchPanel && <>
+              <strong>{watchStatus}</strong>
+              <span>剩余 <b>{displayed.players.filter(player => !player.eliminated).length}</b> 人</span>
+            </>}
+            spectatorPaused={paused} spectatorControls={endedActions} resultControls={endedActions} />
         </div>
       </section>
     </main>

@@ -76,7 +76,6 @@
 .poker-history-button { border: 0; background: none; color: inherit; width: 30px; height: 30px; display: grid; place-content: center; }
 .poker-history-button:hover { color: var(--gold); }
 .poker-hand-meta .poker-practice-save { position: absolute; top: 100%; right: 8px; padding: 6px; background: #402d1e; color: #ffeec6; }
-.poker-room .poker-text-button { border: 0; background: none; color: var(--gold); }
 @media (min-width: 1100px) and (min-height: 545px) {
   .poker-room .poker-hand-meta {
     position: absolute;

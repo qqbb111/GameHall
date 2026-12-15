@@ -234,9 +234,19 @@ describe('poker practice', () => {
     expect(worker.requests).toHaveLength(0);
     expect(readPokerPractice()?.revision).toBe(6);
     expect(screen.queryByRole('group', { name: '结算操作' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '继续观战' }));
+    const dock = within(screen.getByLabelText('德州扑克操作')).getByRole('group', { name: '观战操作' });
+    const watch = within(dock).getByRole('button', { name: '继续观战' });
+    expect(within(dock).getByRole('group', { name: '观战状态' })).toHaveTextContent(/已暂停.*剩余 2 人/);
+    expect(screen.queryByText('思考中')).toBeNull();
+    expect(screen.queryByRole('group', { name: '面额筹码' })).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+    fireEvent.click(watch);
     expect(worker.requests).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '暂停观战' }));
+    expect(within(dock).getByRole('button', { name: '暂停观战' })).toBe(watch);
+    expect(within(dock).getByRole('group', { name: '观战状态' })).toHaveTextContent(/观战中.*剩余 2 人/);
+    expect(screen.getByText('思考中')).toBeVisible();
+    fireEvent.click(watch);
+    expect(watch).toHaveAccessibleName('继续观战');
     worker.reply(worker.requests[0]!.id, { type: 'fold' });
     await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
     expect(readPokerPractice()?.revision).toBe(6);
@@ -245,6 +255,28 @@ describe('poker practice', () => {
     worker.reply(worker.requests[1]!.id, { type: 'fold' });
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
     expect(readPokerPractice()?.revision).toBe(7);
+  });
+
+  it('keeps both spectator controls in the dock while a bot acts and restores betting on restart', async () => {
+    vi.useFakeTimers();
+    const worker = stubPokerWorker();
+    const { config, settled } = eliminationFixture();
+    const next = step(step(settled, 1, { type: 'readyNextHand' }), 2, { type: 'readyNextHand' });
+    savePokerPractice({ version: 1, revision: 6, config, state: next });
+    const { container } = render(<PokerPracticePage onExit={vi.fn()} />);
+    const dock = screen.getByRole('group', { name: '观战操作' });
+    const restart = within(dock).getByRole('button', { name: '再开一局' });
+    fireEvent.click(within(dock).getByRole('button', { name: '继续观战' }));
+    worker.reply(worker.requests[0]!.id, { type: 'call' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(container.querySelector('[data-presentation-stage]')).toBeInTheDocument();
+    expect(within(dock).getByRole('button', { name: '暂停观战' })).toBeEnabled();
+    expect(restart).toBeVisible();
+    expect(screen.queryByRole('group', { name: '面额筹码' })).toBeNull();
+    fireEvent.click(restart);
+    expect(screen.queryByRole('group', { name: '观战操作' })).toBeNull();
+    expect(screen.getByRole('group', { name: '面额筹码' })).toBeVisible();
+    expect(readPokerPractice()?.config).toEqual(config);
   });
 
   it('offers settlement details and a new game when practice finishes', () => {

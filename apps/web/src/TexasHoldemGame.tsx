@@ -629,12 +629,12 @@ function PokerHistory({ state, name }: { state: TexasHoldemView; name: HandRevie
   </>;
 }
 
-export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, onFinishPayout, availability, actionPending, actionStatus, resultStatus, resultControls, spectatorSummary, spectatorControls, sequencePresentation, title, handTools }: {
+export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, members: humans = [], botSeats = [], onAction, onPresentationLockChange, onFinishPayout, availability, actionPending, actionStatus, resultStatus, resultControls, spectatorSummary, spectatorControls, spectatorPaused, sequencePresentation, title, handTools }: {
   state: TexasHoldemView; snapshotVersion?: number; mySeat: number; active: boolean; members?: RoomMemberView[];
   botSeats?: readonly { seat: PokerSeatLabel['seat'] }[] | undefined;
   onAction: ActionHandler; onPresentationLockChange?: (locked: boolean) => void; availability?: OnlineGameAvailability;
   actionPending?: boolean; actionStatus?: string | undefined; resultStatus?: ReactNode; resultControls?: ReactNode;
-  spectatorSummary?: ReactNode; spectatorControls?: ReactNode;
+  spectatorSummary?: ReactNode; spectatorControls?: ReactNode; spectatorPaused?: boolean;
   sequencePresentation?: TablePresentation | undefined;
   onFinishPayout?: (() => void) | undefined;
   title?: ReactNode; handTools?: ReactNode;
@@ -823,7 +823,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const paid = settled && (!presentationLocked || (!hasSequence && payoutActive));
   const collected = details?.collected ?? (paid ? 0 : settled ? state.pot : state.pot - state.players.reduce((sum, player) => sum + player.streetCommitted, 0));
   const shownPot = detailed ? collected : state.pot;
-  const stageLabel = spectatorSummary ? '观战中' : sequencePresentation?.label ?? (presentationLocked
+  const stageLabel = spectatorSummary ? actionStatus ?? '观战中' : sequencePresentation?.label ?? (presentationLocked
     ? `${runoutActive ? 'ALL-IN · ' : ''}${presentationStage === 'payout' ? '筹码结算中' : presentationStage === 'showdown' ? '摊牌揭晓' : `${pokerStreetLabel(presentationStreet ?? pokerStreetForCount(Math.max(3, displayedCommunityCount + 1)))}发牌中`}`
     : actionStatus ?? (state.phase === 'hand-complete' ? onlineGameHeading(false, '', availability, actionPending, '本手结算')
       : onlineGameHeading(state.phase === 'finished', '整局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : botSeats.some(({ seat }) => seat === state.turn) ? '电脑思考中' : '等待好友行动')));
@@ -1019,7 +1019,7 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           const actionLabel = sequencePresentation?.seatActions?.[player.seat];
           const alreadyReady = showSettlement && !eliminated && player.readyForNextHand;
           const winning = revealShowdown && finalAward > 0 && (paid || award > 0 || group?.seat === player.seat);
-          const live = isTurn && !presentationLocked && !settled;
+          const live = isTurn && !presentationLocked && !settled && !spectatorPaused;
           const status = eliminated ? '已出局' : alreadyReady ? '已准备' : member?.online === false ? '已离线'
             : player.folded ? '已弃牌' : winning ? '获胜' : revealShowdown && hand ? hand.value.label
             : sequencePresentation?.stage === 'deal' ? '发牌' : live ? isMine ? '轮到你' : '思考中'

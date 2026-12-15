@@ -1105,9 +1105,92 @@
 .poker-stage.mobile.wide .poker-next-hand-action { font-size: 13px; }
 .poker-stage .poker-observing { display: flex; align-items: center; justify-content: space-around; gap: 12px; padding-inline: 15px; }
 .poker-stage .poker-spectator-summary { display: grid; gap: 6px; }
-.poker-stage .poker-practice-result-actions { display: flex; gap: 10px; background: #162822; padding: 6px; border-radius: 8px; }
-.poker-stage .poker-action-tools .poker-text-button { background: #162822; padding: 8px; border-radius: 6px; }
-.poker-stage .poker-action-tools .ui-button { min-height: 30px; }
+
+/* Use the existing betting area while watching. Leave the player plaque clear. */
+.poker-practice .poker-observing {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  width: min(476px,100% - 32px);
+  padding: 0;
+  margin-inline: auto;
+  gap: 18px;
+}
+.poker-practice .poker-spectator-summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #bccbc2;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.poker-practice .poker-spectator-summary::before,
+.poker-practice .poker-spectator-summary::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg,transparent,#d2ae6d82);
+}
+.poker-practice .poker-spectator-summary::after { transform: scaleX(-1); }
+.poker-practice .poker-spectator-summary strong { font: 700 19px/1.3 var(--serif); color: var(--gold); letter-spacing: .06em; }
+.poker-practice .poker-spectator-summary span::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  vertical-align: middle;
+  margin-right: 14px;
+  transform: rotate(45deg);
+  background: #bf9b60;
+}
+.poker-practice .poker-spectator-summary b { color: var(--ivory); font-size: 1.2em; }
+.poker-practice-result-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  width: 100%;
+  gap: 10px;
+}
+.poker-stage .poker-practice-result-actions .ui-button {
+  min-height: 0;
+  height: 48px;
+  gap: .48em;
+  font: 650 16px/1.2 var(--sans);
+  box-shadow: 0 3px 6px #03090855, inset 0 1px #fff2;
+}
+.poker-stage .poker-practice-result-actions .ui-button:not(.is-primary) {
+  background: linear-gradient(#2b4c43,#1b3730);
+  border-color: #608577;
+}
+.poker-practice-result-actions svg { width: 1.1em; height: 1.1em; flex: none; }
+.poker-practice-result-actions :not(.is-primary) > svg { fill: currentColor; stroke-width: 1.4; }
+.poker-stage .poker-practice-result-actions .ui-button:focus-visible { outline: none; text-decoration: underline; text-underline-offset: .23em; }
+.poker-observing .poker-practice-result-actions { gap: 14px; }
+.poker-observing .poker-practice-result-actions .ui-button {
+  height: clamp(56px,44px / var(--table-scale,1),68px);
+  font-size: clamp(18px,14px / var(--table-scale,1),22px);
+}
+.poker-practice .wide .poker-observing { grid-template-columns: 1fr 1.5fr; width: min(730px,100% - 32px); }
+.poker-stage:is(.desktop,.wide) .comparison .poker-practice-result-actions { grid-auto-flow: row; }
+.poker-stage.mobile .comparison .poker-practice-result-actions { gap: 6px; }
+.poker-stage.mobile .comparison .poker-practice-result-actions .ui-button:not(:only-child) {
+  height: clamp(46px,36px / var(--table-scale,1),56px);
+  font-size: clamp(14px,12px / var(--table-scale,1),18px);
+  padding: 0 3px;
+  gap: 4px;
+}
+.poker-stage.mobile.wide .comparison .poker-practice-result-actions .ui-button:not(:only-child) { height: 33px; }
+.poker-stage.mobile:not(.wide) .comparison:has(.poker-practice-result-actions > :nth-child(2)) {
+  grid-template-columns: minmax(0,1fr) 76px 52%;
+}
+.poker-stage.mobile:not(.wide) .wrap:has(.poker-practice-result-actions) {
+  grid-template-areas: none;
+  .winning-hand:empty { display: none; }
+  .summary { justify-self: end; min-height: 44px; }
+  .proceed { grid-column: 1 / -1; }
+}
+.poker-stage.mobile.wide .settlement .wrap:has(.poker-practice-result-actions) { grid-template-columns: 1fr 1fr 110px 248px; }
+
 .poker-stage .entry { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .poker-stage.desktop .few .entry { grid-template-columns: auto minmax(0, max-content); }
 .poker-stage.mobile:not(.wide) .dense .entry { grid-template-columns: auto minmax(0, max-content); }
