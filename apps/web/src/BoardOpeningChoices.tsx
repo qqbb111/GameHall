@@ -45,12 +45,14 @@ function GomokuOpeningChoices({ starter, difficulty, onStarter, onDifficulty, mo
 export function BoardOpeningChoices({ gameId, ...choices }: OpeningChoiceProps & { gameId: SoloGameId }) {
   const { difficulty, onDifficulty, starter, onStarter } = choices;
   if (gameId === 'gomoku') return <GomokuOpeningChoices {...choices} />;
-  if (gameId === 'connect-four' || gameId === 'reversi') return <>
+  const dots = gameId === 'dots-and-boxes';
+  return <>
     <fieldset className="tabletop-choice">
-      <legend>你的棋子</legend>
+      <legend>{dots ? '开局顺序' : '你的棋子'}</legend>
       {(['human', 'computer'] as const).map(side => <label key={side}>
         <input type="radio" name="practice-starter" checked={starter === side} onChange={() => onStarter(side)} />
-        <span><i aria-hidden="true" />{gameId === 'reversi' ? (side === 'human' ? '执黑' : '执白') : (side === 'human' ? '执白' : '执红')} <small>{side === 'human' ? '先手' : '后手'}</small></span>
+        {dots ? <span>{side === 'human' ? '你先手' : '电脑先手'}</span> :
+          <span><i aria-hidden="true" />{gameId === 'reversi' ? (side === 'human' ? '执黑' : '执白') : (side === 'human' ? '执白' : '执红')} <small>{side === 'human' ? '先手' : '后手'}</small></span>}
       </label>)}
     </fieldset>
     <fieldset className="tabletop-choice">
@@ -59,18 +61,6 @@ export function BoardOpeningChoices({ gameId, ...choices }: OpeningChoiceProps &
         <input type="radio" name="practice-difficulty" checked={difficulty === level} onChange={() => onDifficulty(level)} />
         <span>{difficultyNames[level]}</span>
       </label>)}
-    </fieldset>
-  </>;
-  return <>
-    <fieldset className="ui-choice-grid">
-      <legend>难度</legend>
-      <label><input type="radio" name="practice-difficulty" checked={difficulty === 'easy'} onChange={() => onDifficulty('easy')} />轻松</label>
-      <label><input type="radio" name="practice-difficulty" checked={difficulty === 'thoughtful'} onChange={() => onDifficulty('thoughtful')} />认真</label>
-    </fieldset>
-    <fieldset className="ui-choice-grid">
-      <legend>谁先手</legend>
-      <label><input type="radio" name="practice-starter" checked={starter === 'human'} onChange={() => onStarter('human')} />我先手</label>
-      <label><input type="radio" name="practice-starter" checked={starter === 'computer'} onChange={() => onStarter('computer')} />电脑先手</label>
     </fieldset>
   </>;
 }

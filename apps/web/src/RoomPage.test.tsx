@@ -129,7 +129,7 @@ describe('online game turn headings', () => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
-    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : gameId === 'reversi' ? '.rv-readout h2' : '.surface-title h2');
+    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : gameId === 'reversi' ? '.rv-readout h2' : gameId === 'dots-and-boxes' ? '.dots-readout h2' : '.surface-title h2');
     for (const turn of [0, 1] as const) {
       client.game = { ...client.game!, view: { ...original, turn } } as GameSnapshot;
       rendered.rerender(<RoomPage client={client} />);
@@ -258,7 +258,8 @@ describe('online game turn headings', () => {
     fireEvent.click(screen.getByRole('button', { name: /横边，第 1 行第 2 列/ }));
     expect(client.submitGameAction).toHaveBeenCalledTimes(1);
     await act(async () => resolveAction(accepted ? { ok: true } : { ok: false, error: { commandId: null, event: 'game:action', code: 'ACTION_REJECTED', message: '请重试', retryable: false } }));
-    expect(screen.getByLabelText('点格棋对局').querySelector('h2')).toHaveTextContent('你获得 1 分，继续画边');
+    expect(screen.getByLabelText('点格棋对局').querySelector('h2')).toHaveTextContent('继续连线');
+    expect(screen.getByText('刚得 1 分')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /横边，第 1 行第 2 列/ })).toBeEnabled();
     rendered.unmount();
   });
@@ -545,6 +546,12 @@ describe('RoomPage result copy', () => {
       expect(surface).toHaveAttribute('data-live-finish');
       expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
+    } else if (gameId === 'dots-and-boxes') {
+      expect(result).toHaveAttribute('role', 'status');
+      expect(surface.querySelector('.dots-readout h2')).toBe(turnStatus);
+      expect(turnStatus).toHaveTextContent('你赢了');
+      expect(surface.querySelector('.dots-actions')).toContainElement(rematch);
+      expect(screen.queryByRole('button', { name: '认输' })).not.toBeInTheDocument();
     } else if (gameId === 'reversi') {
       expect(result).toHaveAttribute('role', 'status');
       expect(surface.querySelector('.rv-readout h2')).toBe(turnStatus);
@@ -1278,7 +1285,7 @@ describe('RoomPage result copy', () => {
     client.room = { ...client.room, status: 'finished', boardBotSeats: [{ seat: 1, level }] };
     client.game = finishedClient(gameId).game;
     rerender(<RoomPage client={client} />);
-    if (gameId === 'connect-four' || gameId === 'reversi') expect(screen.getByRole('group', { name: /电脑，.+，认真/ })).toBeVisible();
+    if (gameId === 'connect-four' || gameId === 'reversi' || gameId === 'dots-and-boxes') expect(screen.getByRole('group', { name: /电脑，.+，认真/ })).toBeVisible();
     else expect(screen.getByText('电脑玩家')).toBeVisible();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '再来一局' })));
     expect(client.requestRematch).toHaveBeenCalledExactlyOnceWith(true);

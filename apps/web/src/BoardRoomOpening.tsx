@@ -13,7 +13,9 @@ export function BoardRoomOpening({ gameId, initialLevel, busy, online, headingRe
 }) {
   const [starter, setStarter] = useState<BoardRoomSetup['starter']>('human');
   const [level, setLevel] = useState(initialLevel);
-  return <form className={`board-room-opening ${gameId === 'gomoku' ? 'practice-preferences' : gameId === 'connect-four' ? 'tabletop-panel' : gameId === 'reversi' ? 'tabletop-panel reversi-panel' : 'solo-setup'}`}
+  const panel = gameId === 'gomoku' ? 'practice-preferences' : gameId === 'connect-four' ? 'tabletop-panel'
+    : gameId === 'reversi' ? 'tabletop-panel reversi-panel' : 'tabletop-panel dots-panel';
+  return <form className={`board-room-opening ${panel}`}
     aria-labelledby="board-room-opening-title"
     onSubmit={(event) => {
       event.preventDefault();

@@ -12,7 +12,7 @@ const controls: Record<GuideGame, string> = {
   'connect-four': dropControls,
   'connect-four-puzzles': dropControls,
   reversi: '高亮圆点是合法落点。点击落子，或用方向键选格、Enter 或空格落子。没有合法落点时自动跳过。',
-  'dots-and-boxes': '点击空边，或用方向键选边、Enter 或空格画边。一次封住两个格子得 2 分。',
+  'dots-and-boxes': '点击相邻两点之间的空边，或用方向键选边，按 Enter 或空格连线。蓝圈代表你，红叉代表对手，两道白线标记上一手。一次封住两个格子得 2 分。',
   quoridor: '选择移动棋子、放置横墙或放置竖墙，再点高亮位置。也可用方向键选择，按 Enter 或空格确认。',
   'twenty-four': '依次点数字、运算符、另一数字，合并到 24 后提交。也可切换到键盘输入。',
   'texas-holdem': '轮到你时可过牌、跟注或弃牌。点击筹码、填入本轮下注目标或选择快捷额度后，用右侧按钮提交。牌桌上方显示本手盲注和升盲提示。电脑自动准备下一手，仍有筹码的真人玩家需要自行确认。',

@@ -152,7 +152,7 @@
 .room-other-game > .game-stage {
   position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
-.room-other-game :is(.dots-board,.quoridor-board) {
+.room-other-game .quoridor-board {
   width: min(100%, clamp(164px, calc(100dvh - 255px), 540px));
 }
 .room-shell.friend-room .room-sidebar {

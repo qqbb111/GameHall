@@ -7,7 +7,7 @@ import { RoomOptions } from './RoomOptions';
 export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, returning }: {
   title: string; gameId: GuideGame; backLabel: string; onBack: () => void; inviteCode?: string | undefined; returning?: boolean | undefined;
 }) {
-  return <RoomHeader className="practice-header" title={gameId === 'connect-four' || gameId === 'reversi'
+  return <RoomHeader className="practice-header" title={gameId === 'connect-four' || gameId === 'reversi' || gameId === 'dots-and-boxes'
     ? <div className="tabletop-title"><BrandMark /><h1 tabIndex={-1}>{title}</h1><span>电脑练习</span></div>
     : <h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
     <RoomOptions gameId={gameId} practice inviteCode={inviteCode} />

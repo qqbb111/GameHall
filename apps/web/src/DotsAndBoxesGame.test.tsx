@@ -30,9 +30,36 @@ describe('点格棋棋盘', () => {
     fireEvent.keyDown(first, { key: 'ArrowRight' });
     expect(screen.getByRole('button', { name: '竖边，第 1 行第 2 列，可画' })).toHaveFocus();
     expect(document.querySelectorAll('.dots-edge[tabindex="0"]')).toHaveLength(1);
-    expect(screen.getByText('电脑 · 珊瑚色')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '电脑，红叉，后手' })).toBeInTheDocument();
     rerender(<DotsAndBoxesGame state={state} mySeat={0} active opponentLabel="电脑" hintEdge={null} onAction={onAction} />);
     expect(first).not.toHaveClass('is-hint');
+  });
+
+  it('后手视角预告双格，得分只翻自己的牌，恢复与悔棋不重播', () => {
+    let state = createDotsAndBoxesState(1);
+    for (const [axis, row, col] of [['H', 0, 0], ['H', 1, 0], ['V', 0, 0], ['H', 0, 1], ['H', 1, 1], ['V', 0, 2]] as const) {
+      const move = applyDotsAndBoxesAction(state, state.turn, { type: 'drawEdge', orientation: axis, row, col });
+      if (!move.ok) throw new Error('invalid position');
+      state = move.state;
+    }
+    const edge = { type: 'drawEdge', orientation: 'V', row: 0, col: 1 } as const;
+    const result = applyDotsAndBoxesAction(state, 1, edge);
+    if (!result.ok) throw new Error('invalid edge');
+    const props = { mySeat: 1 as const, active: true, onAction: vi.fn() };
+    const { container, rerender } = render(<DotsAndBoxesGame {...props} state={state} hintEdge={edge} />);
+    expect(container.querySelectorAll('.dots-box.mine.preview')).toHaveLength(2);
+    expect(screen.getByText('可得 2 分')).toBeInTheDocument();
+    expect(container.querySelector('.dots-pad.turning')).toBeNull();
+    rerender(<DotsAndBoxesGame {...props} state={result.state} />);
+    expect(container.querySelectorAll('.dots-box.mine.is-new')).toHaveLength(2);
+    expect(container.querySelector('.dots-player.mine .dots-pad.turning')).not.toBeNull();
+    expect(container.querySelector('.dots-player.theirs .dots-pad.turning')).toBeNull();
+    expect(container.querySelector('.dots-edge.mine.is-last')).not.toBeNull();
+    rerender(<DotsAndBoxesGame {...props} state={state} />);
+    expect(container.querySelector('.dots-pad.turning, .dots-box.is-new')).toBeNull();
+    rerender(<DotsAndBoxesGame key="resume" {...props} state={result.state} />);
+    expect(container.querySelectorAll('.dots-box.mine')).toHaveLength(2);
+    expect(container.querySelector('.dots-pad.turning, .dots-box.is-new')).toBeNull();
   });
 
   it('键盘画边经过待提交和电脑回合后续接空边，离开棋盘则不夺回焦点', async () => {

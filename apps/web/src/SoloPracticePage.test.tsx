@@ -818,7 +818,7 @@ describe('local computer practice', () => {
 
   it('点格棋提示仅预览合法边，取消与另画边清除，后台错误可重试', async () => {
     await start('dots-and-boxes');
-    expect(screen.getByText('电脑 · 珊瑚色')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '电脑，红叉，轻松' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     const bad = FakeWorker.instances[0]!;
     act(() => bad.reply({ hint: { action: { type: 'drawEdge', orientation: 'H', row: 9, col: 0 }, reason: '错边' } }));
@@ -847,7 +847,8 @@ describe('local computer practice', () => {
     render(<SoloPracticePage gameId="dots-and-boxes" onExit={vi.fn()} />);
     await screen.findByRole('button', { name: '竖边，第 1 行第 2 列，可画' });
     fireEvent.click(screen.getByRole('button', { name: '竖边，第 1 行第 2 列，可画' }));
-    expect(screen.getByText('你获得 1 分，还能继续画边')).toBeInTheDocument();
+    expect(screen.getByText('继续连线')).toBeInTheDocument();
+    expect(screen.getByText('刚得 1 分')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: '横边，第 1 行第 2 列，可画' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: '横边，第 1 行第 2 列，可画' }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
@@ -870,10 +871,11 @@ describe('local computer practice', () => {
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(1));
     act(() => FakeWorker.instances[0]!.reply({ action: { type: 'drawEdge', orientation: 'V', row: 0, col: 1 } }));
     await waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
-    expect(screen.getByText('电脑获得 1 分，正在继续画边…')).toBeInTheDocument();
+    expect(screen.getByText('电脑继续')).toBeInTheDocument();
+    expect(screen.getByText('刚得 1 分')).toBeInTheDocument();
     const old = FakeWorker.instances[1]!;
-    fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
-    fireEvent.click(screen.getByRole('button', { name: '清空并重新开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '新一局' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始新局' }));
     expect(old.terminated).toBe(true);
     act(() => old.reply({ action: { type: 'drawEdge', orientation: 'H', row: 0, col: 1 } }));
     await waitFor(async () => expect(await shared('dots-and-boxes')).toMatchObject({ kind: 'valid', progress: { state: { edgeCount: 0 }, trace: [] } }));
