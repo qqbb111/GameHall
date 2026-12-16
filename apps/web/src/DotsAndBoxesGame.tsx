@@ -1,7 +1,9 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Eye, Trophy } from 'lucide-react';
 import { applyDotsAndBoxesAction, type DotsAndBoxesState, type EdgeOrientation, type Player } from '@gamehall/game-core';
 import type { GameActionCommand } from '@gamehall/protocol';
 import { DotsCord } from './DotsCord';
+import { DotsFinish, DotsPrize } from './DotsFinish';
 import cord from './assets/dots/cord.webp';
 import { useBoardKeyboardContinuity } from './useBoardKeyboardContinuity';
 import { onlineGameHeading, type OnlineGameAvailability } from './online-game-heading';
@@ -34,8 +36,8 @@ function useLastPlay(state: DotsAndBoxesState) {
   return play.before;
 }
 
-function ScorePad({ mine, name, detail, score, previous }: {
-  mine: boolean; name: string; detail: string; score: number; previous: number | undefined;
+function ScorePad({ mine, name, detail, score, previous, winner }: {
+  mine: boolean; name: string; detail: string; score: number; previous: number | undefined; winner: boolean;
 }) {
   const flip = previous !== undefined && previous < score;
   const piece = mine ? '蓝圈' : '红叉';
@@ -46,6 +48,7 @@ function ScorePad({ mine, name, detail, score, previous }: {
     <div key={score} className={`dots-pad${flip ? ' turning' : ''}`} aria-hidden="true">
       <div className="dots-leaf"><b>{score}</b></div>
       {flip && <div className="dots-leaf previous"><b>{previous}</b></div>}
+      {winner && <DotsPrize />}
     </div>
     <span className="sr-only">{score} 分</span>
   </div>;
@@ -120,6 +123,27 @@ export function DotsAndBoxesGame({ state, mySeat, active, onAction, opponentLabe
   const predicted = scorePreview(state, target);
   const gain = state.lastBoxes.length;
   const finished = state.phase === 'finished';
+  const resultId = useId();
+  const resultToggle = useRef<HTMLButtonElement>(null);
+  const [resultView, setResultView] = useState<'initial' | 'review' | 'result'>('initial');
+  if (!finished && resultView !== 'initial') setResultView('initial');
+  const reviewing = resultView === 'review';
+  const reveal = finished && !!before && resultView === 'initial';
+  const winner = state.result?.type === 'win' ? state.result.winner === mySeat ? 'mine' : 'theirs' : 'draw';
+  function reviewBoard() {
+    setResultView('review');
+    resultToggle.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!finished || reviewing) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+      if (event.target instanceof Element && event.target !== document.body && !event.target.closest('.dots-surface')) return;
+      reviewBoard();
+    }
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [finished, reviewing]);
   const outcome = state.result?.type === 'win' ? state.result.winner === mySeat ? '你赢了' : opponentLabel + '获胜' : '平局';
   const turn = error ? '等待重试' : hinted !== null ? '试试这条边'
     : state.turn === mySeat ? gain ? '继续连线' : '轮到你'
@@ -130,12 +154,12 @@ export function DotsAndBoxesGame({ state, mySeat, active, onAction, opponentLabe
       : gain ? `刚得 ${gain} 分` : `还剩 ${24 - state.edgeCount} 条边`;
 
   return <section className="dots-surface" aria-label="点格棋对局">
-    <div className="dots-layout">
+    <div className={`dots-layout${finished ? ' is-finished' : ''}${reveal ? ' is-revealing' : ''}`}>
       <div className="dots-scores">
         <ScorePad mine name={myName ?? '你'} detail={myName ? '你' : first ? '先手' : '后手'}
-          score={state.scores[mySeat]} previous={before?.scores[mySeat]} />
+          score={state.scores[mySeat]} previous={before?.scores[mySeat]} winner={finished && winner === 'mine'} />
         <ScorePad mine={false} name={opponentName ?? opponentLabel} detail={opponentDetail ?? (first ? '后手' : '先手')}
-          score={state.scores[rival]} previous={before?.scores[rival]} />
+          score={state.scores[rival]} previous={before?.scores[rival]} winner={finished && winner === 'theirs'} />
       </div>
       <div className="dots-plate">
         <img hidden ref={texture} src={cord} alt="" />
@@ -186,12 +210,22 @@ export function DotsAndBoxesGame({ state, mySeat, active, onAction, opponentLabe
             </div>;
           })}
         </div>
+        {finished && <DotsFinish id={resultId} outcome={outcome} mine={state.scores[mySeat]} theirs={state.scores[rival]}
+          winner={winner} reveal={reveal} reviewing={reviewing} onReview={reviewBoard} />}
       </div>
       <div className="dots-readout">
-        <h2 ref={statusRef} tabIndex={-1} role="status" aria-live="polite">{heading}</h2>
-        {(finished || (!actionPending && !availability)) && <span>{count}</span>}
+        <h2 ref={statusRef} tabIndex={-1} role="status" aria-live="polite" aria-atomic="true">
+          {finished ? <>本局结束<span className="sr-only">，{heading}，{count}</span></> : heading}
+        </h2>
+        {finished ? <span aria-hidden="true">{outcome}</span> : !actionPending && !availability && <span>{count}</span>}
       </div>
-      {actions && <div className="dots-actions" role="group" aria-label="棋盘操作">{actions}</div>}
+      {(actions || finished) && <div className="dots-actions" role="group" aria-label="棋盘操作">
+        {finished && <button type="button" className="dots-toggle" ref={resultToggle} aria-controls={resultId} aria-expanded={!reviewing}
+          onClick={() => setResultView(reviewing ? 'result' : 'review')}>
+          {reviewing ? <><Trophy aria-hidden="true" />查看结果</> : <><Eye aria-hidden="true" />查看棋盘</>}
+        </button>}
+        {actions}
+      </div>}
     </div>
   </section>;
 }

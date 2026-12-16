@@ -137,7 +137,7 @@
 }
 .dots-readout span { font-size: clamp(13px, calc(var(--board)*.025), 20px); color: var(--soft); font-weight: 460; }
 .dots-actions {
-  justify-self: end; font-size: clamp(14px, calc(var(--board)*.0258), 21px); height: 47px; margin-right: -1.22em;
+  justify-self: end; font-size: clamp(14px, calc(var(--board)*.0258), 21px); height: 47px;
 }
 .dots-actions button {
   display: flex; align-items: center; justify-content: center; gap: .45em; position: relative; cursor: pointer;
@@ -150,15 +150,32 @@
 .dots-actions svg { height: 1.22em; width: 1.22em; stroke-width: 1.75; flex: none; }
 .dots-actions button+button::before { content: ''; position: absolute; left: 0; width: 1px; height: 1em; background: var(--edge); }
 .dots-actions button[aria-label="采用这步"] { color: var(--brass); font-weight: 640; }
+.dots-layout.is-finished .dots-readout > span { color: #e2ebf4; }
+.practice-shell .dots-layout.is-finished .dots-actions button:last-child {
+  --fill: #f8f4e7; background: none; color: #243141; font-weight: 650; isolation: isolate;
+}
+.practice-shell .dots-layout.is-finished .dots-actions button:last-child::before { display: none; }
+.practice-shell .dots-layout.is-finished .dots-actions button:last-child::after {
+  content: ''; position: absolute; z-index: -1; inset: var(--restart-inset, 0) 0;
+  background: var(--fill); border-radius: inherit;
+}
+.practice-shell .dots-layout.is-finished .dots-actions button:last-child:focus-visible { --fill: #d8e7fc; }
 @media (hover:hover) {
   .dots-actions button:enabled:hover { background: #cad8ef12; color: white; }
+  .practice-shell .dots-layout.is-finished .dots-actions button:last-child:hover { --fill: #fffdf6; }
 }
-.friend-room .dots-actions { margin: 0; justify-content: center; }
-.friend-room .dots-actions .room-top-action { height: 42px; width: 11em; background: #36495b; color: var(--linen); border: 1px solid #ffffff36; }
+.practice-shell .dots-layout.is-finished .dots-actions button:last-child:active { --fill: #e0dccc; }
+/* Reserve the review slot so resign and rematch stay in the same place. */
+.friend-room .dots-actions {
+  display: grid; width: min(100%, 18.52em); grid-template-columns: 7.02fr 11fr; gap: .5em;
+}
+.friend-room .dots-actions .dots-toggle { width: 100%; }
+.friend-room .dots-actions .dots-toggle + button::before { display: none; }
+.friend-room .dots-actions .room-top-action { grid-column: 2; height: 42px; width: 100%; background: #36495b; color: var(--linen); border: 1px solid #ffffff36; }
 .friend-room .dots-actions .room-top-action.is-resign { color: #ffd6c6; background: #ffad8410; border-color: #ffcdb144; }
 .friend-room .dots-actions .room-top-action.is-primary { background: var(--linen); color: #183047; }
 .friend-room .dots-actions .room-top-action:enabled:hover { background: #415979; color: white; }
-.friend-room .dots-actions .room-result-wait { color: var(--soft); }
+.friend-room .dots-actions .room-result-wait { grid-column: 2; justify-self: center; color: var(--soft); }
 @container dots-stage (width <= 1000px) {
   .dots-layout { --board: min(56cqw, calc((100cqh - var(--bar) - 5px)*.99)); }
   .dots-actions { font-size: 13px; }
@@ -196,6 +213,9 @@
     border-top: 1px solid #d6e1ec38; font-size: clamp(14px,4.06cqw,19px);
   }
   .dots-actions button { width: 33.333%; gap: .36em; }
+}
+@container dots-stage (aspect-ratio < 6/5) or (width <= 820px) or (height <= 550px) {
+  .dots-actions { --restart-inset: min(5px, 8%); }
 }
 @container dots-stage (height <= 560px) and (aspect-ratio < 6/5) {
   .dots-layout { --points: clamp(50px,13cqh,74px); --air: 9px; --stat: 40px; --bar: 46px; }

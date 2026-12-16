@@ -860,6 +860,36 @@ describe('local computer practice', () => {
     await waitFor(async () => expect(await shared('dots-and-boxes')).toMatchObject({ kind: 'valid', progress: { state: { edgeCount: 3 }, trace: edges } }));
   });
 
+  it('点格棋最后一条边才结算，收起后保留胜方，悔棋恢复提示并可再次结算', async () => {
+    const edges = [20, 2, 21, 11, 17, 1, 8, 0, 7, 9, 5, 13, 4, 16, 12, 3, 6, 10, 14, 18, 22, 23, 19]
+      .map((i): DotsEdge => i < 12
+        ? { type: 'drawEdge', orientation: 'H', row: Math.floor(i / 3), col: i % 3 }
+        : { type: 'drawEdge', orientation: 'V', row: Math.floor((i - 12) / 4), col: (i - 12) % 4 });
+    await saveShared(dotsProgress(0, edges));
+    const { container } = render(<SoloPracticePage gameId="dots-and-boxes" onExit={vi.fn()} />);
+    const last = await screen.findByRole('button', { name: '竖边，第 1 行第 4 列，可画' });
+    expect(container.querySelector('.dots-finish')).toBeNull();
+    fireEvent.click(last);
+    const ribbon = await screen.findByRole('button', { name: '你赢了，最终比分 6 比 3。查看棋盘' });
+    expect(container.querySelector('.dots-readout h2')).toHaveTextContent('本局结束，你赢了，最终比分 6 比 3');
+    expect(screen.queryByRole('button', { name: '提示一步' })).toBeNull();
+    fireEvent.click(ribbon);
+    const toggle = screen.getByRole('button', { name: '查看结果' });
+    expect(toggle).toHaveFocus();
+    expect(ribbon).toHaveAttribute('inert');
+    expect(container.querySelector('.dots-player.mine .dots-prize')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(ribbon).not.toHaveAttribute('inert');
+    expect(container.querySelector('.dots-paper')).toBeNull();
+    fireEvent.keyDown(toggle, { key: 'Escape' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: '悔棋' }));
+    expect(await screen.findByRole('button', { name: '提示一步' })).toBeEnabled();
+    expect(container.querySelector('.dots-finish, .dots-prize')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '竖边，第 1 行第 4 列，可画' }));
+    expect(await screen.findByRole('button', { name: '查看棋盘' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('点格棋电脑封格后继续请求，重开时旧回包不能进入新轨迹', async () => {
     const edges: DotsEdge[] = [
       { type: 'drawEdge', orientation: 'H', row: 0, col: 0 },

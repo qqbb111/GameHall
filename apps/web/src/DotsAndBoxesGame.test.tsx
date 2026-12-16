@@ -4,6 +4,24 @@ import { applyDotsAndBoxesAction, createDotsAndBoxesState } from '@gamehall/game
 import { DotsAndBoxesGame } from './DotsAndBoxesGame';
 
 describe('点格棋棋盘', () => {
+  it('恢复终局按本方座位排列分数，不重播庆祝，认输以实际胜方为准', () => {
+    const state = createDotsAndBoxesState(0);
+    state.scores = [2, 3];
+    const end = applyDotsAndBoxesAction(state, 1, { type: 'resign' });
+    if (!end.ok) throw new Error('resign failed');
+    const onAction = vi.fn();
+    const { container, rerender } = render(<DotsAndBoxesGame state={end.state} mySeat={1} active={false} onAction={onAction} />);
+    expect(screen.getByRole('button', { name: '好友获胜，最终比分 3 比 2。查看棋盘' })).toBeVisible();
+    expect(container.querySelector('.theirs .dots-prize')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看棋盘' }));
+    rerender(<DotsAndBoxesGame state={{ ...end.state }} mySeat={1} active={false} onAction={onAction} />);
+    expect(screen.getByRole('button', { name: '查看结果' })).toBeVisible();
+    expect(onAction).not.toHaveBeenCalled();
+    rerender(<DotsAndBoxesGame key="resume" state={end.state} mySeat={0} active={false} onAction={onAction} />);
+    expect(screen.getByRole('button', { name: '你赢了，最终比分 2 比 3。查看棋盘' })).toBeVisible();
+    expect(container.querySelector('.dots-paper, .is-revealing')).toBeNull();
+  });
+
   it('空边可点击与键盘聚焦，已占边及非己方回合不可提交', () => {
     const onAction = vi.fn().mockResolvedValue({ ok: true });
     const state = createDotsAndBoxesState(0);

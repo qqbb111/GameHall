@@ -1023,7 +1023,8 @@ export function SoloPracticePage({ gameId, onExit, session, sessionLoading = fal
         : board?.result?.type === 'win' ? board.result.winner === 0 ? '你赢了' : '电脑获胜'
           : board?.turn === 1 ? '电脑回合' : '轮到你';
     const actions = <>
-      {error ? <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>
+      {board?.kind === 'dots-and-boxes' && board.phase === 'finished' ? null
+        : error ? <button type="button" onClick={retryComputer}><RotateCcw />重试这步</button>
         : hasAdvice ? <button type="button" ref={adoptButtonRef} onClick={adoptHint} aria-label="采用这步" title={hint?.reason}><Check />{cell ? '采用提示' : edge ? '采用这步' : '采用'}</button>
           : <button type="button" ref={hintButtonRef} disabled={board?.phase !== 'playing' || board.turn !== 0 || hintState.kind === 'pending'}
               onClick={requestHint}><Lightbulb />{hintState.kind === 'pending' ? '计算中…' : hintState.kind === 'error' ? '重试提示' : '提示一步'}</button>}

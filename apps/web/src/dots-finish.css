@@ -1,0 +1,82 @@
+/* The paper and score pads share the same grain. Only the board is shaded. */
+.dots-plate { container-type: inline-size; }
+.dots-plate .dots-finish {
+  --print: #1c4c9f; --fabric: #2459b4; --fold: #103877;
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+  width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit;
+  background: #0b16275c; color: var(--print); font: inherit; box-shadow: none;
+  transition: opacity .17s, visibility 0s; outline: none; cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.dots-finish.theirs { --print: #b62e1c; --fabric: #c63d27; --fold: #832318; }
+.dots-finish.draw { --print: #323e50; --fabric: #445367; --fold: #1e2835; }
+.dots-paper { position: absolute; inset: 0; border-radius: inherit; overflow: clip; pointer-events: none; }
+.dots-paper i { position: absolute; top: 0; left: 0; width: .93cqw; height: 2.39cqw; opacity: 0; }
+.dots-paper i:nth-child(3n) { width: 1.37cqw; height: 1.77cqw; }
+.dots-paper i:nth-child(3n+2) { height: 3.4cqw; width: .84cqw; }
+.dots-ribbon { position: relative; width: 71%; height: 32cqw; transform-origin: 50% 45%; }
+.dots-tail { position: absolute; width: 22%; left: -15.7%; top: 22%; }
+.dots-tail.right { left: auto; right: -15.7%; scale: -1 1; }
+.dots-verdict {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  flex-direction: column; padding-top: 1cqw; gap: 2.5cqw;
+  background: #fbf8ef var(--pad-art) 3.4% 48% / 352% 256% no-repeat;
+  border-radius: 1.25cqw; border-bottom: .55cqw solid #c8c0ad; box-shadow: 0 .92cqw 1.65cqw #090f205a;
+}
+.dots-verdict strong {
+  font: 800 9cqw/1.18 var(--font-heading); letter-spacing: .067em; padding-left: .067em; white-space: nowrap;
+}
+.dots-finish.theirs strong { font-size: 7.43cqw; }
+.dots-totals { display: flex; align-items: center; gap: 2cqw; font-size: 6.25cqw; line-height: 1; color: #2053ab; }
+.dots-totals b { font-weight: 705; padding-bottom: .53cqw; }
+.dots-totals b:last-child { color: #c83820; }
+.dots-totals i { width: .94cqw; height: 2.95cqw; display: flex; flex-direction: column; justify-content: space-between; }
+.dots-totals i::before, .dots-totals i::after { content: ''; height: .94cqw; background: #4d5560; border-radius: 50%; }
+.dots-laurel { width: 14.3%; position: absolute; left: 8%; top: 25.5%; fill: currentColor; }
+.dots-laurel.right { scale: -1 1; left: auto; right: 8%; }
+.dots-finish:focus-visible .dots-verdict { background-blend-mode: multiply; background-color: #f7efd9; }
+.dots-finish:focus-visible strong { text-decoration: underline; text-decoration-thickness: .4cqw; text-underline-offset: .16em; }
+.dots-finish.reviewing {
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .17s, visibility 0s .18s;
+}
+.dots-finish.reviewing .dots-ribbon { transform: scale(.965); transition: transform .17s; }
+.dots-prize {
+  position: absolute; z-index: 1; width: 30%; right: 6.875%; top: 9.15%; color: var(--mark);
+  pointer-events: none; transform-origin: 50% 22%; rotate: -17deg;
+}
+.dots-scores:has(.dots-prize) .dots-pad:not(:has(.dots-prize)) {
+  filter: brightness(.9) drop-shadow(.5px 3px 1.75px #080e1773) drop-shadow(2.8px 7px 7px #0a0d165e);
+}
+
+/* The last cord and box settle in 414ms. Let the score flip before unfolding the strip. */
+@media (prefers-reduced-motion: no-preference) {
+  .dots-layout.is-revealing .dots-finish { animation: dots-veil .27s ease .584s backwards; }
+  .dots-layout.is-revealing .dots-ribbon { animation: dots-award .52s cubic-bezier(.2,.8,.25,1) .644s backwards; }
+  .dots-layout.is-revealing .dots-tail { animation: dots-unfold .39s cubic-bezier(.16,.79,.28,1) .734s backwards; }
+  .dots-layout.is-revealing .dots-prize { animation: dots-pin .48s ease-out .704s backwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots-plate .dots-finish, .dots-finish.reviewing .dots-ribbon { transition: none; }
+  .dots-paper { display: none; }
+}
+@keyframes dots-veil {
+  from { opacity: 0; pointer-events: none; }
+  to { opacity: 1; pointer-events: auto; }
+}
+@keyframes dots-award {
+  from { opacity: 0; transform: translateY(-3cqw) scale(.84,.77); }
+  48% { opacity: 1; transform: translateY(.45cqw) scale(1.035); }
+  76% { transform: translateY(-.11cqw) scale(.993); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dots-unfold {
+  from { transform: translateX(52%) scaleX(.18); }
+  70% { transform: scaleX(1.06); }
+  to { transform: none; }
+}
+@keyframes dots-pin {
+  from { opacity: 0; transform: translateY(-16%) rotate(13deg) scale(.8); }
+  54% { opacity: 1; transform: translateY(1%) rotate(-5deg) scale(1.04); }
+  79% { transform: rotate(2deg); }
+  to { opacity: 1; transform: none; }
+}
