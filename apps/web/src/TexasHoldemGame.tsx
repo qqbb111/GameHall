@@ -823,6 +823,8 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
   const paid = settled && (!presentationLocked || (!hasSequence && payoutActive));
   const collected = details?.collected ?? (paid ? 0 : settled ? state.pot : state.pot - state.players.reduce((sum, player) => sum + player.streetCommitted, 0));
   const shownPot = detailed ? collected : state.pot;
+  // At showdown the award shares this slot while the seat balances are still rolling.
+  const hidePotSummary = selected ? collected === 0 : settled && !presentationLocked && shownPot === 0;
   const stageLabel = spectatorSummary ? actionStatus ?? '观战中' : sequencePresentation?.label ?? (presentationLocked
     ? `${runoutActive ? 'ALL-IN · ' : ''}${presentationStage === 'payout' ? '筹码结算中' : presentationStage === 'showdown' ? '摊牌揭晓' : `${pokerStreetLabel(presentationStreet ?? pokerStreetForCount(Math.max(3, displayedCommunityCount + 1)))}发牌中`}`
     : actionStatus ?? (state.phase === 'hand-complete' ? onlineGameHeading(false, '', availability, actionPending, '本手结算')
@@ -980,11 +982,11 @@ export function TexasHoldemGame({ state, snapshotVersion = 0, mySeat, active, me
           <div className="line"><i /><i /><i /><i /></div>
         </div>
         <div className="poker-board board">
-          <div className="poker-pot-tray pot" aria-label={paid ? '底池筹码已结算' : `当前底池 ${shownPot}`}>
+          <div className="poker-pot-tray pot" aria-label={paid ? '底池筹码已结算' : hidePotSummary ? '底池派彩中' : `当前底池 ${shownPot}`}>
             <div className="poker-pot-coins" data-chip-pot>
               {collected > 0 && <PokerChipStack amount={collected} piles={details?.potPiles} />}
             </div>
-            <div className="poker-pot-summary" data-settled-empty={settled && !presentationLocked && shownPot === 0 || undefined}>
+            <div className="poker-pot-summary" data-settled-empty={hidePotSummary || undefined}>
               <span>底池</span><b>{numberFormat.format(shownPot)}</b>
               {!detailed && <small>{paid ? settlement ? '已派彩' : '对局中止' : <>已收 <b>{numberFormat.format(collected)}</b></>}</small>}
             </div>

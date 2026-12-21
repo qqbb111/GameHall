@@ -362,6 +362,28 @@ it('holds and rolls a seat’s final award in a fixed amount slot before announc
   expect(screen.getByRole('status')).toHaveTextContent('你获胜，收到 40 筹码，余额 1,020');
 });
 
+it('clears the showdown pot as the last chips leave, before the winner’s credit appears', () => {
+  desktopMedia();
+  const shove = step(initial(), 0, { type: 'allIn' });
+  const called = step(shove, 7, { type: 'call' });
+  const frames = pokerPresentationFrames(snap(shove, 2), snap(called, 3))!;
+  const table = (frame: TableFrame) => <TexasHoldemGame state={frame.view} mySeat={0} snapshotVersion={3} active
+    onAction={vi.fn()} sequencePresentation={frame} />;
+  const rendered = render(table(frames.find(frame => frame.stage === 'showdown')!));
+  const pot = rendered.container.querySelector('.poker-pot-summary');
+  const anchor = rendered.container.querySelector('[data-chip-pot]');
+  expect(pot).toHaveTextContent('底池2,000');
+  expect(pot).not.toHaveAttribute('data-settled-empty');
+  rendered.rerender(table(frames.find(frame => frame.stage === 'payout' && frame.details?.collected === 0)!));
+  expect(pot).toHaveAttribute('data-settled-empty', 'true');
+  expect(rendered.container.querySelector('.reward')).toBeNull();
+  rendered.rerender(table(frames.at(-1)!));
+  expect(rendered.container.querySelector('.reward')).toHaveTextContent('+2,000');
+  expect(rendered.container.querySelector('.poker-pot-summary')).toBe(pot);
+  expect(pot).toHaveAttribute('data-settled-empty', 'true');
+  expect(rendered.container.querySelector('[data-chip-pot]')).toBe(anchor);
+});
+
 it('unlocks the next-hand action only after the selected winner’s chips arrive and all balances settle', () => {
   desktopMedia();
   const first = initial();
