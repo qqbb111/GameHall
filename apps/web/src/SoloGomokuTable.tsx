@@ -1,4 +1,5 @@
 import { BrandMark } from './BrandMark';
+import { PracticeRoomLink } from './PracticeArrival';
 import { ArrowLeft, ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { otherPlayer, type GomokuState, type Player } from '@gamehall/game-core';
@@ -53,11 +54,13 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
     setSettingsRound(null);
     settingsButton.current?.focus({ preventScroll: true });
   }
+  const useHeaderLink = !state || !!hintFeedback || options || (!narrow && !landscape);
   const header = <RoomHeader className="practice-table-header" titleClass="practice-table-brand" actionsClass="practice-table-actions" title={<>
         <BrandMark /><h1 tabIndex={-1}>五子棋</h1><span className="practice-kind">电脑练习</span>
       </>} actions={<>
         {separateSettings && state && <button className="ui-button is-quiet" type="button" ref={settingsButton} aria-controls="practice-table-options" aria-expanded={options} aria-label={options ? '返回棋盘' : '设置'}
           onClick={() => options ? closeOptions() : setSettingsRound(round)}>{options ? <ChevronLeft /> : <SlidersHorizontal />}{options ? '棋盘' : '设置'}</button>}
+        {useHeaderLink && <PracticeRoomLink full={!narrow && !landscape} />}
         <RoomOptions gameId="gomoku" practice inviteCode={inviteCode} />
         <button type="button" className="ui-button is-quiet room-return-trigger practice-table-exit" aria-label="返回等待房" title="返回等待房"
           disabled={returning} onClick={onExit}><ArrowLeft aria-hidden="true" /></button>
@@ -76,7 +79,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
           table={{ heading: <span className="practice-board-mode">{difficulty}练习</span>, result, railStatus: railOnLandscape,
             ...(narrow && !landscape && { mobile: {
               opponent: <>{seat(1)}<span className="practice-move-note">{state.moveCount} 手{last && <> · {last.player === state.blackPlayer ? '黑' : '白'} {String.fromCharCode(65 + last.col)}{15 - last.row}</>}</span></>,
-              self: <>{seat(0)}{hintFeedback}</>, actions: <>{odds}{actions}</>,
+              self: <>{seat(0)}{hintFeedback}{!useHeaderLink && <PracticeRoomLink />}</>, actions: <>{odds}{actions}</>,
             } }) }} />
       </div>}
       <aside className="practice-table-rail" hidden={narrow && !landscape && !showSettings}>
@@ -89,6 +92,7 @@ export function SoloGomokuTable({ shellRef, state, round, booted, active, diffic
               <strong className="practice-turn">{turnStatus}</strong>
               {state.phase === 'finished' ? <small>{result}</small> : saveNotice && <small>{saveNotice}</small>}
             </div>}
+            {!useHeaderLink && <PracticeRoomLink />}
           </div>
           {odds}
           {actions}

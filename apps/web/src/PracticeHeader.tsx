@@ -1,4 +1,5 @@
 import { BrandMark } from './BrandMark';
+import { PracticeRoomLink } from './PracticeArrival';
 import { ArrowLeft } from 'lucide-react';
 import type { GuideGame } from './GameGuide';
 import { RoomHeader } from './RoomHeader';
@@ -11,7 +12,9 @@ export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, r
     ? <div className="tabletop-title"><BrandMark /><h1 tabIndex={-1}>{title}</h1><span>电脑练习</span></div>
     : <h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
     <RoomOptions gameId={gameId} practice inviteCode={inviteCode} />
-    <button className="ui-button is-quiet room-return-trigger practice-back" type="button" disabled={returning}
-      onClick={onBack} aria-label={backLabel} title={backLabel}><ArrowLeft size={17} aria-hidden="true" /></button>
+    <PracticeRoomLink>
+      <button className="ui-button is-quiet room-return-trigger practice-back" type="button" disabled={returning}
+        onClick={onBack} aria-label={backLabel} title={backLabel}><ArrowLeft size={17} aria-hidden="true" /></button>
+    </PracticeRoomLink>
   </>} />;
 }

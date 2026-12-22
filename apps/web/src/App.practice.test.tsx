@@ -131,6 +131,55 @@ describe('practice browser navigation with real board', () => {
     expect(screen.getByRole('heading', { name: '推箱子 · 十关挑战' })).toHaveFocus();
   });
 
+  it('好友加入时可继续练习，离座收起入口，再次加入可从常驻按钮回房', async ({ onTestFinished }) => {
+    const proto = HTMLDialogElement.prototype;
+    const originals = { showModal: proto.showModal, close: proto.close };
+    proto.showModal = function () { this.open = true; };
+    proto.close = function () { this.open = false; };
+    onTestFinished(() => { Object.assign(proto, originals); });
+    vi.stubGlobal('scrollTo', vi.fn());
+    const ack = pendingSuccess();
+    const setRoomPractice = vi.fn().mockReturnValue(ack.promise);
+    const client = { loading: false, connection: 'online', room: waitingRoom, setRoomPractice };
+    mocks.useClient.mockReturnValue(client);
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '房间内开始五子棋练习' }));
+    const me = { seat: 0, nickname: '青禾', online: true };
+    const friend = { seat: 1, nickname: '云舒', online: true };
+    function members(...guests: typeof me[]) {
+      mocks.useClient.mockReturnValue({ ...client, room: { ...waitingRoom, version: 2, practiceSeat: 0, members: [me, ...guests] } });
+      rerender(<App />);
+    }
+    members();
+    const start = await screen.findByRole('button', { name: '开始练习' });
+    const arrival = () => screen.getByRole('dialog', { name: '云舒已加入等待房' });
+    members(friend);
+    fireEvent.click(within(arrival()).getByRole('button', { name: '继续练习' }));
+    members({ ...friend });
+    expect(screen.queryByText('云舒已加入等待房')).not.toBeInTheDocument();
+    expect(start).toBeVisible();
+    expect(screen.getByRole('button', { name: '回房间' })).toBeVisible();
+    expect(setRoomPractice).not.toHaveBeenCalled();
+    members();
+    expect(screen.queryByRole('button', { name: '回房间' })).toBeNull();
+    members(friend);
+    fireEvent(arrival(), new Event('cancel', { cancelable: true }));
+    expect(screen.getByRole('button', { name: '回房间' })).toBeVisible();
+    members({ ...friend, online: false });
+    expect(screen.queryByRole('button', { name: '回房间' })).toBeNull();
+    members({ ...friend, nickname: '小满' });
+    expect(screen.getByRole('dialog', { name: '小满已加入等待房' })).toBeVisible();
+    members();
+    expect(screen.queryByText('小满已加入等待房')).toBeNull();
+    members(friend);
+    fireEvent.click(within(arrival()).getByRole('button', { name: '继续练习' }));
+    fireEvent.click(screen.getByRole('button', { name: '回房间' }));
+    expect(setRoomPractice).toHaveBeenCalledExactlyOnceWith('exit');
+    expect(screen.getByText('正在返回等待房…')).toBeVisible();
+    await act(async () => ack.resolve({ ok: true }));
+    expect(await screen.findByRole('heading', { name: 'room' })).toBeVisible();
+  });
+
   it('从等待房进入本机练习保留邀请，成功退出练习才回到原等待房', async () => {
     vi.stubGlobal('scrollTo', vi.fn());
     const ack = pendingSuccess();

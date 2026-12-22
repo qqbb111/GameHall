@@ -3,6 +3,7 @@ import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyTexasHoldemAction, fallbackPokerAction, observePokerTurn, texasHoldemDefinition, type PokerDecision, type TexasHoldemAction } from '@gamehall/game-core';
 import { RoomHeader } from './RoomHeader';
+import { PracticeRoomLink } from './PracticeArrival';
 import { RoomOptions } from './RoomOptions';
 import type { PracticeControls } from './solo-navigation';
 import { TexasHoldemGame } from './TexasHoldemGame';
@@ -118,8 +119,10 @@ export function PokerPracticePage({ onExit, inviteCode, returning, prepareExitRe
         </span>
       } actions={<>
         <RoomOptions gameId="texas-holdem" practice inviteCode={inviteCode} />
-        <button className="ui-button is-quiet room-return-trigger" type="button" onClick={onExit} disabled={returning}
-          aria-label="返回等待房" title="返回等待房"><ArrowLeft size={17} aria-hidden="true" /></button>
+        <PracticeRoomLink>
+          <button className="ui-button is-quiet room-return-trigger" type="button" onClick={onExit} disabled={returning}
+            aria-label="返回等待房" title="返回等待房"><ArrowLeft size={17} aria-hidden="true" /></button>
+        </PracticeRoomLink>
       </>} />
     <main className="room-layout">
       <section className="room-main">

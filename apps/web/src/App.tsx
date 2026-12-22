@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RoomEntrance } from './RoomEntrance';
-import { X } from 'lucide-react';
+import { PracticeArrival } from './PracticeArrival';
 import { HomePage } from './HomePage';
 import { RoomPage } from './RoomPage';
 import { SoloPracticePage } from './SoloPracticePage';
@@ -31,7 +31,6 @@ export function App() {
   const visibleRoom = client.room?.roomId !== deferredRoomId ? client.room : null;
   const view = practiceGame ? `${practiceRoute.waiting ? 'local-waiting' : 'practice'}:${practiceGame}` : visibleRoom ? `room:${visibleRoom.roomId}` : 'home';
   const [practiceStatus, setPracticeStatus] = useState<{ pending: 'return' | 'reenter' } | { error: string } | null>(null);
-  const [dismissedFriends, setDismissedFriends] = useState<string>();
   const preparePracticeExit = useRef<(() => void) | null>(null);
   const practiceCommand = useRef<symbol | null>(null);
   const finishingBack = useRef(false);
@@ -231,28 +230,23 @@ export function App() {
     const error = practiceStatus && 'error' in practiceStatus ? practiceStatus.error : null;
     const reconnecting = Boolean(error && (client.connection === 'connecting'
       || (client.connection === 'online' && !matchedRoom && client.session?.reconnectableRoomCode === binding?.code)));
-    const friendsSignature = matchedRoom && matchedRoom.members.length > 1
-      ? `${matchedRoom.roomId}:${matchedRoom.members.filter(({ seat }) => seat !== matchedRoom.mySeat).map(({ seat, nickname }) => `${seat}:${nickname}`).join(',')}` : null;
-    const friendsWaiting = friendsSignature !== null && dismissedFriends !== friendsSignature;
-    return present(<>
+    return present(<PracticeArrival room={matchedRoom} busy={returning || !!error} onReturn={exitPractice}>
       {practiceGame === 'twenty-four' ? <TwentyFourPracticePage {...props} />
         : practiceGame === 'texas-holdem' ? <PokerPracticePage {...props} initialConfig={binding?.pokerConfig} />
         : <SoloPracticePage key={practiceGame} {...props} gameId={practiceGame} initialDifficulty={binding?.boardLevel}
           session={client.session} sessionLoading={client.loading} refreshSession={() => client.reconnect('session')} />}
-      {binding && (returning || error || friendsWaiting) && <aside className="practice-room-notice" role={error ? 'alert' : 'status'}>
+      {binding && (returning || error) && <aside className="practice-room-notice" role={error ? 'alert' : 'status'}>
         <span>{returning ? practiceStatus.pending === 'return' ? '正在返回等待房…' : '正在恢复本机练习…'
-          : error ?? '好友已加入等待房'}</span>
+          : error}</span>
         {!returning && <button type="button" className="ui-button" disabled={reconnecting} onClick={client.connection === 'offline' && error ? () => client.reconnect() : exitPractice}>
-          {reconnecting ? '正在重新连接…' : client.connection === 'offline' && error ? '重新连接' : error ? '重试返回' : '回房间'}
+          {reconnecting ? '正在重新连接…' : client.connection === 'offline' && error ? '重新连接' : '重试返回'}
         </button>}
-        {!returning && !error && friendsSignature && <button type="button" className="ui-button is-quiet" aria-label="关闭好友入座提示"
-          onClick={() => setDismissedFriends(friendsSignature)}><X size={16} aria-hidden="true" /></button>}
         {error && client.error?.event === 'room:closed' && isRoomPracticeGame(practiceGame) && <button type="button" className="ui-button" onClick={() => {
           preparePracticeExit.current?.();
           updatePracticeRoute(replacePracticeAddress(practiceGame, true), 'replace');
         }}>回本机等待房</button>}
       </aside>}
-    </>);
+    </PracticeArrival>);
   }
   return visibleRoom ? present(<RoomPage client={client} onPractice={(gameId) => {
     setHomeGame(gameId);
