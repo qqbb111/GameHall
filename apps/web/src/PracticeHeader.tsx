@@ -8,7 +8,7 @@ import { RoomOptions } from './RoomOptions';
 export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, returning }: {
   title: string; gameId: GuideGame; backLabel: string; onBack: () => void; inviteCode?: string | undefined; returning?: boolean | undefined;
 }) {
-  const puzzle = gameId === 'lights-out';
+  const puzzle = gameId === 'lights-out' || gameId === 'sokoban';
   const label = puzzle ? '单人解谜'
     : gameId === 'connect-four' || gameId === 'reversi' || gameId === 'dots-and-boxes' ? '电脑练习' : null;
   return <RoomHeader className="practice-header" title={label

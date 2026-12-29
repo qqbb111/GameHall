@@ -1,5 +1,7 @@
 .surface-lights .game-levels { --play-dim: #bfcee9; background: linear-gradient(135deg, #203956, #101e37); }
 .game-level-heading { font: inherit; }
+:is(.surface-lights, .surface-dock) .practice-header h1, .game-level-heading { user-select: none; }
+:root:not([data-pointer-input]) .play-stage .game-level-heading:focus-visible { outline: none; }
 .game-panel.game-levels { width: min(515px, 96vw); }
 .game-levelgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .game-levelgrid .game-levelpick {
@@ -20,9 +22,6 @@
 .game-pactions > .game-action:not(.game-solid) { padding: 0 10px; }
 .game-pactions > .game-action:first-child { padding-left: 0; }
 .game-pactions > .game-action:last-child:not(.game-solid) { padding-right: 0; }
-.game-congrats { display: flex; color: var(--play-accent); align-items: center; gap: .4em; font-size: 18px; font-weight: 700; }
-.game-congrats small { color: var(--play-dim); font-size: 14px; font-weight: 500; }
-.game-congrats svg { width: 1em; }
 @media (hover: hover) {
   .game-level-title:hover, .game-levelpick:hover { background-color: var(--play-hit); }
 }
@@ -35,11 +34,8 @@
   .game-levelpick b { font-size: 16px; }
   .game-levelpick svg { width: 13px; }
   .game-levelpick small { font-size: 10px; }
-  .game-congrats { font-size: 15px; }
-  .game-congrats small { font-size: 12px; }
 }
 @media (max-width: 368px) {
-  .game-congrats svg { display: none; }
   .game-levelgrid .game-levelpick { gap: 5px; padding: 0 6px; font-size: 13px; }
   .game-levelpick b { font-size: 14px; }
   .game-levelpick svg { display: none; }

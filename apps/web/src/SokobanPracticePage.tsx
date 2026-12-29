@@ -4,15 +4,19 @@ import { createPortal } from 'react-dom';
 import { hasSokobanCornerTrap, isSokobanSolved, MAX_SOKOBAN_HISTORY, moveSokoban, replaySokobanHistory, sokobanLevels, type SokobanDirection, type SokobanLevel } from '@gamehall/game-core';
 import { mergeSokobanBests, readSokobanAttempt, readSokobanBests, SOKOBAN_BEST_PREFIX, writeSokobanAttempt, writeSokobanBests, type SokobanAttempt, type SokobanBests } from './sokoban-progress';
 import { oppositeSokobanDirection, traceSokobanVisuals } from './sokoban-visuals';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, Undo2, type LucideIcon } from 'lucide-react';
+import { PuzzleLevelPicker } from './PuzzleLevelPicker';
+import { GameAction } from './GameSurface';
+import { DockWorker } from './DockWorker';
 import './sokoban-practice.css';
 
 type PendingChange = { kind: 'retry' } | { kind: 'select'; levelId: string };
 
-const directions: ReadonlyArray<{ move: SokobanDirection; label: string; arrow: string }> = [
-  { move: 'U', label: '向上移动', arrow: '↑' },
-  { move: 'L', label: '向左移动', arrow: '←' },
-  { move: 'D', label: '向下移动', arrow: '↓' },
-  { move: 'R', label: '向右移动', arrow: '→' },
+const directions: ReadonlyArray<{ move: SokobanDirection; label: string; icon: LucideIcon }> = [
+  { move: 'U', label: '向上移动', icon: ArrowUp },
+  { move: 'L', label: '向左移动', icon: ArrowLeft },
+  { move: 'D', label: '向下移动', icon: ArrowDown },
+  { move: 'R', label: '向右移动', icon: ArrowRight },
 ];
 
 function directionFromKey(key: string): SokobanDirection | null {
@@ -33,7 +37,20 @@ function cellLabel(level: SokobanLevel, cell: number, player: number, boxes: rea
 }
 
 function pieceStyle(level: SokobanLevel, cell: number): CSSProperties {
-  return { '--piece-x': cell % level.width, '--piece-y': Math.floor(cell / level.width) } as CSSProperties;
+  const y = Math.floor(cell / level.width);
+  return { transform: `translate3d(${(cell % level.width) * 100}%, ${y * 100}%, 0)`, zIndex: 4 + y };
+}
+
+function tileName(level: SokobanLevel, x: number, y: number) {
+  const { width, height } = level;
+  const cell = y * width + x;
+  if (!level.walls.has(cell)) return 'oak' + ((x * 2 + Math.floor(y * 1.5) + cell) % 3);
+  const side = x === 0 || x === width - 1;
+  if (side && (y === 0 || y === height - 1)) return 'bollard';
+  if ((y === 0 && x === 2) || (y === height - 1 && x === width - 3)) return 'buoy';
+  if ((y === 0 && x === width - 3) || (y === height - 1 && x === 2)) return 'warning';
+  if (side ? y === Math.floor(height / 2) : y > 0 && y < height - 1) return 'vent';
+  return 'block';
 }
 
 export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
@@ -55,7 +72,7 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
   const shellRef = useRef<HTMLElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const boardWrapRef = useRef<HTMLDivElement>(null);
-  const levelTrackRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -157,25 +174,6 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
     boardRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }, [attemptWarning, bestReadWarning, bestWriteWarning]);
 
-  useLayoutEffect(() => {
-    const revealCurrent = () => {
-      const track = levelTrackRef.current;
-      const current = track?.querySelector<HTMLButtonElement>('button[aria-current="step"]');
-      if (!track || !current) return;
-      const viewport = track.getBoundingClientRect();
-      const button = current.getBoundingClientRect();
-      if (!viewport.width || !button.width) return;
-      const inset = 8;
-      if (button.left < viewport.left + inset) track.scrollLeft += button.left - viewport.left - inset;
-      else if (button.right > viewport.right - inset) track.scrollLeft += button.right - viewport.right + inset;
-      if (button.top < viewport.top + inset) track.scrollTop += button.top - viewport.top - inset;
-      else if (button.bottom > viewport.bottom - inset) track.scrollTop += button.bottom - viewport.bottom + inset;
-    };
-    revealCurrent();
-    window.addEventListener('resize', revealCurrent);
-    return () => window.removeEventListener('resize', revealCurrent);
-  }, [attempt.levelId]);
-
   useEffect(() => {
     if (pendingChange) return;
     const target = focusAfterChange.current;
@@ -214,12 +212,18 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
 
   function move(direction: SokobanDirection) {
     if (attempt.history.length >= MAX_SOKOBAN_HISTORY) {
-      setFeedback('步数已到本次尝试上限，请悔棋或重试本关。');
+      setFeedback('已到上限，请悔棋');
       return;
     }
     const result = moveSokoban(level, state, direction);
+    const worker = boardRef.current?.querySelector('.dock-keeper');
+    if (worker?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const nudge = { U: '0 -8%', L: '-8% 0', D: '0 8%', R: '8% 0' };
+      worker.getAnimations().forEach(animation => animation.cancel());
+      worker.animate([{ translate: '0 0' }, { translate: result.ok ? '0 -6%' : nudge[direction] }, { translate: '0 0' }], 150);
+    }
     if (!result.ok) {
-      if (result.reason === 'BLOCKED') setFeedback('前方走不通，换个方向试试。');
+      if (result.reason === 'BLOCKED') setFeedback('前方有阻挡');
       return;
     }
     saveAttempt({ ...attempt, history: attempt.history + direction });
@@ -229,6 +233,7 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
 
   const onMoveKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || pendingChange || document.hidden) return;
+    if (document.querySelector('dialog[open]')) return;
     const target = event.target instanceof Element ? event.target : document.activeElement;
     if (target?.closest('input, textarea, select, [role="textbox"]') || (target instanceof HTMLElement && target.isContentEditable)) return;
     const direction = directionFromKey(event.key);
@@ -252,16 +257,17 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
 
   function change(next: PendingChange) {
     setFeedback('');
+    drag.current = null;
     setVisualRun((current) => current + 1);
     setFacing('D');
     saveAttempt({ levelId: next.kind === 'select' ? next.levelId : level.id, history: '' });
     focusAfterChange.current = next.kind === 'select' ? 'heading' : 'board';
   }
 
-  function requestChange(next: PendingChange) {
+  function requestChange(next: PendingChange, origin?: HTMLButtonElement) {
     if (next.kind === 'select' && next.levelId === level.id) return;
     if (!attempt.history || solved) { change(next); return; }
-    changeOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    changeOrigin.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     restoreOrigin.current = true;
     setPendingChange(next);
   }
@@ -273,53 +279,93 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
     setPendingChange(null);
   }
 
-  const boardStyle = { '--sokoban-columns': level.width } as CSSProperties;
+  const boardStyle = {
+    '--cols': level.width, '--rows': level.height, '--aspect': level.width / (level.height * .906),
+  } as CSSProperties;
+  const stored = state.boxes.filter(box => level.goals.has(box)).length;
+  const last = levelIndex === sokobanLevels.length - 1;
   return <>
-    <main ref={shellRef} className="practice-shell sokoban-practice">
+    <main ref={shellRef} className="practice-shell solo-shell tabletop-shell game-table surface-dock">
       <PracticeHeader gameId="sokoban" title="推箱子 · 十关挑战" onBack={onExit} backLabel="返回大厅" />
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
-      <div className="practice-layout">
-        <nav className="practice-levels" aria-label="推箱子关卡选择">
-          <div className="practice-level-summary"><strong>关卡</strong></div>
-          <div ref={levelTrackRef} className="practice-level-track">
-            {sokobanLevels.map((entry, index) => <button className="ui-button" key={entry.id} type="button" aria-current={entry.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: entry.id })}>
-              <small>第 {index + 1} 关</small><strong>{entry.title}</strong>{(bests[entry.id] || (entry.id === level.id && solved)) && <span>已通关</span>}
-            </button>)}
-          </div>
-        </nav>
-        <section className="practice-panel practice-level-main practice-level-match" aria-labelledby="sokoban-level-title">
-          <div className="practice-intro"><span className="practice-eyebrow">第 {levelIndex + 1} / {sokobanLevels.length} 关</span><h2 ref={headingRef} id="sokoban-level-title" tabIndex={-1}>{level.title}</h2></div>
-          <div ref={boardWrapRef} className="sokoban-board-wrap">
-            <div ref={boardRef} className="sokoban-board" role="grid" tabIndex={0} aria-label={`${level.title}棋盘，${state.steps}步，${state.pushes}次推箱`} style={boardStyle}>
-              {level.rows.map((row, y) => <div key={y} className="sokoban-row" role="row">{[...row].map((_, x) => {
-                const cell = y * level.width + x;
-                const wall = level.walls.has(cell);
-                const goal = level.goals.has(cell);
-                const box = state.boxes.includes(cell);
-                const player = state.player === cell;
-                return <span key={cell} className={`sokoban-cell${wall ? ' is-wall' : ''}${goal ? ' is-goal' : ''}${box ? ' has-box' : ''}${player ? ' has-player' : ''}`} role="gridcell" aria-label={cellLabel(level, cell, state.player, state.boxes)} />;
-              })}</div>)}
-              <div key={`${level.id}:${visualRun}`} className="sokoban-pieces" aria-hidden="true">
-                {visuals.boxes.map(({ id, cell }) => <span key={`box-${id}`} className={`sokoban-piece is-box${level.goals.has(cell) ? ' is-on-goal' : ''}`} data-piece-id={`box-${id}`} data-cell={cell} style={pieceStyle(level, cell)}><i className="sokoban-crate" /></span>)}
-                <span key="player" className="sokoban-piece is-player" data-piece-id="player" data-cell={visuals.player} data-facing={facing} style={pieceStyle(level, visuals.player)}><i className="sokoban-player" /></span>
-              </div>
+      <section className="play-stage" aria-label="推箱子">
+        <div className="dock-school dock-school1" aria-hidden="true" /><div className="dock-school dock-school2" aria-hidden="true" />
+        <div className="dock-harbor" ref={boardWrapRef} style={boardStyle}>
+          <div className="dock-harbor-info">
+            <PuzzleLevelPicker game="推箱子" current={levelIndex} headingRef={headingRef} heading={level.title}
+              levels={sokobanLevels.map(item => ({
+                id: item.id, title: item.title, detail: `${item.initial.boxes.length} 个木箱`,
+                best: bests[item.id] && `${bests[item.id]!.length} 步`,
+              }))} onSelect={(levelId, origin) => requestChange({ kind: 'select', levelId }, origin)} />
+            <div className="dock-harbor-stats">
+              <span>步数 <b>{state.steps}</b></span><span>推箱 <b>{state.pushes}</b></span>
+              <span>到位 <b>{stored}/{level.goals.size}</b></span>
             </div>
           </div>
-          <div className="practice-level-controls">
-            <div className="sokoban-control-row">
-              <div className="sokoban-pad" role="group" aria-label="方向控制区">
-                {directions.map(({ move: direction, label, arrow }) => <button key={direction} className={`ui-button direction-${direction.toLowerCase()}`} type="button" aria-label={label} onClick={() => move(direction)} disabled={solved}>{arrow}</button>)}
-              </div>
-              <div className="practice-actions sokoban-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history}>悔棋</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重试本关</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: sokobanLevels[levelIndex + 1]?.id ?? sokobanLevels[0]!.id })}>{levelIndex === sokobanLevels.length - 1 ? '从第一关再练' : '下一关'}</button>}</div>
+          <div ref={boardRef} className="sokoban-board" role="grid" tabIndex={0}
+            aria-label={`${level.title}棋盘，${state.steps}步，${state.pushes}次推箱，${stored}个箱子到位`}
+            onPointerDown={event => {
+              if (!event.isPrimary || event.button !== 0 || solved) { drag.current = null; return; }
+              drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onLostPointerCapture={() => { drag.current = null; }}
+            onPointerUp={event => {
+              const start = drag.current;
+              drag.current = null;
+              if (!start || start.id !== event.pointerId || solved) return;
+              const dx = event.clientX - start.x, dy = event.clientY - start.y;
+              if (Math.max(Math.abs(dx), Math.abs(dy)) <= 13) return;
+              move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'));
+            }}
+            onPointerCancel={() => { drag.current = null; }}>
+            {level.rows.map((row, y) => <div key={y} className="sokoban-row" role="row">{[...row].map((_, x) => {
+              const cell = y * level.width + x;
+              const wall = level.walls.has(cell);
+              const goal = level.goals.has(cell);
+              return <span key={cell} className={`dock-tile ${wall ? 'dock-steel' : 'dock-plank'}${goal ? ' dock-target' : ''}`}
+                data-tile={tileName(level, x, y)} role="gridcell" aria-label={cellLabel(level, cell, state.player, state.boxes)}>
+                {goal && <i aria-hidden="true" />}
+              </span>;
+            })}</div>)}
+            <div key={`${level.id}:${visualRun}`} className="sokoban-pieces" aria-hidden="true">
+              {visuals.boxes.map(({ id, cell }) => <span key={`box-${id}`}
+                className={`sokoban-piece is-box${level.goals.has(cell) ? ' dock-stored' : ''}`}
+                data-piece-id={`box-${id}`} data-cell={cell} style={pieceStyle(level, cell)}><i className="dock-crate" /></span>)}
+              <span key="player" className="sokoban-piece is-player" data-piece-id="player" data-cell={visuals.player}
+                data-facing={facing} style={pieceStyle(level, visuals.player)}>
+                <DockWorker face={facing} step={state.steps % 2} />
+              </span>
             </div>
-            <div className="practice-stats"><span>步数 <strong>{state.steps}</strong></span><span>推箱 <strong>{state.pushes}</strong></span><span>到位 <strong>{state.boxes.filter((box) => level.goals.has(box)).length}/{level.goals.size}</strong></span></div>
-            {best && <p className="sokoban-best">本关最佳：{best.steps} 步 · {best.pushes} 次推箱</p>}
-            {solved && <div className="sokoban-result" role="status"><strong>{levelIndex === sokobanLevels.length - 1 && allLevelsCompleted ? '十关都已通关！' : '本关完成！'}</strong><span>你走了 {state.steps} 步、推动 {state.pushes} 次。{levelIndex === sokobanLevels.length - 1 ? '可以重试挑战，或从第一关再练。' : '可以重试挑战，也可以手动进入下一关。'}</span></div>}
-            {cornerTrap && <p className="sokoban-corner" role="status">有箱子卡在非目标墙角。可以悔棋，重新安排推送顺序。</p>}
-            {feedback && <p className="sokoban-feedback" role="status">{feedback}</p>}
           </div>
-        </section>
-      </div>
+          <div className="dock-harbor-controls">
+            <div className="dock-drive" role="group" aria-label="方向控制区">
+              {directions.map(({ move: direction, label, icon: Icon }) =>
+                <button key={direction} className={`dock-d-${direction}`} type="button" aria-label={label} title={label}
+                  onClick={() => move(direction)} disabled={solved}><Icon aria-hidden="true" strokeWidth={2.6} /></button>)}
+            </div>
+            <div className="dock-port-actions">
+              <div className={solved ? 'game-pactions game-cleared' : 'game-pactions'}>
+                <div className="dock-port-message" role="status">
+                  {solved ? <strong>{allLevelsCompleted ? '十关都已通关！' : '本关完成！'}</strong>
+                    : cornerTrap ? '箱子卡在墙角，可悔棋' : feedback}
+                </div>
+                <GameAction icon={Undo2} onClick={undo} disabled={!attempt.history} aria-label="悔棋">撤销</GameAction>
+                <GameAction icon={RotateCcw} onClick={() => requestChange({ kind: 'retry' })} aria-label="重试本关">
+                  {solved ? '重玩' : '重来'}
+                </GameAction>
+                {solved && <GameAction className="game-solid" onClick={() => requestChange({
+                  kind: 'select', levelId: sokobanLevels[levelIndex + 1]?.id ?? sokobanLevels[0]!.id,
+                })} aria-label={last ? '从第一关再练' : '下一关'}>{last ? '第一关' : '下一关'}<ArrowRight aria-hidden="true" /></GameAction>}
+              </div>
+            </div>
+            <div className="sr-only" role="status">
+              {state.steps} 步，推动 {state.pushes} 次，{stored} 个箱子到位
+              {best && <span>本关最佳：{best.steps} 步 · {best.pushes} 次推箱</span>}
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
     {pendingChange && createPortal(<div className="ui-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingChange(null); }}>
       <div ref={dialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="sokoban-confirm-title" aria-describedby="sokoban-confirm-description">

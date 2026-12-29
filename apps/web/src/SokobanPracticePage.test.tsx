@@ -3,8 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SokobanPracticePage } from './SokobanPracticePage';
 import { SOKOBAN_ATTEMPT_KEY, SOKOBAN_BEST_PREFIX, sokobanBestKey, writeSokobanBests } from './sokoban-progress';
 import { sokobanLevels } from '@gamehall/game-core';
+import { mockGameDialogs } from './test-game-dialog';
+
+mockGameDialogs();
 
 function choose(index: number) {
+  fireEvent.click(screen.getByRole('button', { name: /^选择关卡/ }));
   fireEvent.click(within(screen.getByRole('navigation', { name: '推箱子关卡选择' })).getByRole('button', { name: new RegExp(`第 ${index} 关`) }));
 }
 
@@ -13,7 +17,10 @@ describe('推箱子单人界面', () => {
 
   it('进入即可用方向键与 WASD 移动，墙壁不计步，悔棋同时回退推箱统计', () => {
     render(<SokobanPracticePage onExit={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^选择关卡/ }));
     expect(within(screen.getByRole('navigation', { name: '推箱子关卡选择' })).getAllByRole('button')).toHaveLength(10);
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'w' })).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     const board = screen.getByRole('grid', { name: /推到终点棋盘/ });
     expect(fireEvent.keyDown(document.body, { key: 'w' })).toBe(false);
     const exit = screen.getByRole('button', { name: '返回大厅' });
@@ -110,13 +117,13 @@ describe('推箱子单人界面', () => {
     render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByRole('button', { name: '返回大厅' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
-    screen.getByRole('button', { name: /第 2 关/ }).focus();
+    screen.getByRole('button', { name: /^选择关卡/ }).focus();
     choose(2);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '继续当前尝试' })).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /第 2 关/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^选择关卡/ })).toHaveFocus();
     expect(screen.getByText('步数').parentElement).toHaveTextContent('1');
     fireEvent.click(screen.getByRole('button', { name: '重试本关' }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
@@ -138,7 +145,7 @@ describe('推箱子单人界面', () => {
     const first = render(<SokobanPracticePage onExit={vi.fn()} />);
     expect(screen.getByText('本关完成！')).toBeInTheDocument();
     expect(screen.queryByText('十关都已通关！')).not.toBeInTheDocument();
-    expect(screen.getByText(/可以重试挑战，或从第一关再练。/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重试本关' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '从第一关再练' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '下一关' })).not.toBeInTheDocument();
     first.unmount();
@@ -152,19 +159,35 @@ describe('推箱子单人界面', () => {
     expect(screen.queryByText(/手动进入下一关/)).not.toBeInTheDocument();
   });
 
-  it('空局可直接选到后段关卡，选中关卡留在轨道视野内', () => {
-    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect');
-    rect.mockImplementation(function (this: Element) {
-      if (this.classList.contains('practice-level-track')) return { left: 0, right: 160, top: 0, bottom: 100, width: 160, height: 100 } as DOMRect;
-      if (this.getAttribute('aria-current') === 'step') return { left: 300, right: 440, top: 150, bottom: 200, width: 140, height: 50 } as DOMRect;
-      return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
-    });
+  it('空局可以直接选末关，重新打开选关框时聚焦当前关', () => {
     render(<SokobanPracticePage onExit={vi.fn()} />);
     choose(10);
-    const track = document.querySelector('.practice-level-track')!;
-    expect(track.scrollLeft).toBeGreaterThan(0);
-    expect(track.scrollTop).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: '最后一圈' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /^选择关卡/ }));
+    expect(screen.getByRole('button', { name: /第 10 关/, current: 'step' })).toHaveFocus();
+  });
+
+  it('滑动只走一步，轻触、取消和多指操作不改变局面', () => {
+    render(<SokobanPracticePage onExit={vi.fn()} />);
+    const board = screen.getByRole('grid');
+    board.setPointerCapture = vi.fn();
+    const start = { pointerId: 1, button: 0, isPrimary: true, clientX: 20, clientY: 80 };
+    const end = { ...start, clientX: 130 };
+    fireEvent.pointerDown(board, start);
+    fireEvent.pointerUp(board, { ...start, clientX: 25 });
+    fireEvent.pointerDown(board, start);
+    fireEvent.pointerCancel(board, start);
+    fireEvent.pointerUp(board, end);
+    fireEvent.pointerDown(board, start);
+    fireEvent.pointerDown(board, { ...start, isPrimary: false, pointerId: 2 });
+    fireEvent.pointerUp(board, end);
+    expect(board).toHaveAccessibleName(/0步，0次推箱/);
+    fireEvent.pointerDown(board, start);
+    fireEvent.pointerUp(board, end);
+    expect(board).toHaveAccessibleName(/1步，1次推箱/);
+    fireEvent.pointerDown(board, start);
+    fireEvent.pointerUp(board, { ...start, clientX: 15, clientY: 10 });
+    expect(board).toHaveAccessibleName(/2步，1次推箱/);
   });
 
   it('刷新重放当前步与通关最佳，重试和换关不抹去已完成成绩', () => {

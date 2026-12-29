@@ -128,7 +128,6 @@
   .lights-nightgame .game-level-title > span { font-size: 17px; }
   .lights-nightgame .game-level-title b { font-size: 13px; }
   .lights-nightgame .lights-lit-score { font-size: 13px; gap: 10px; }
-  .game-congrats { min-height: 36px; }
 }
 @container (max-height:270px) and (aspect-ratio > 1/1) {
   .lights-nightgame { --span: calc(100cqh - 22px); }
