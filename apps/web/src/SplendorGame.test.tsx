@@ -167,6 +167,33 @@ describe('璀璨宝石操作', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent(added.id);
   });
 
+  it('盲抽成功后原牌堆会禁用，焦点回到自己的商会，其他玩家行动时也不会丢失', async () => {
+    const state = createSplendorState({ playerCount: 2, startingPlayer: 0 });
+    let resolveAction!: (result: { ok: true }) => void;
+    const ack = new Promise<{ ok: true }>(resolve => { resolveAction = resolve; });
+    const { rerender, onAction } = setup(state, true, vi.fn(() => ack));
+    const me = screen.getByRole('button', { name: '你，0 分，查看商会' });
+    const deck = screen.getByRole('button', { name: /盲抽保留 3 阶顶牌/ });
+    deck.focus();
+    fireEvent.click(deck);
+    const submit = screen.getByRole('button', { name: '确认盲抽保留' });
+    submit.focus();
+    fireEvent.click(submit);
+    const show = (current: SplendorState) => rerender(<SplendorGame state={splendorDefinition.viewFor(current, 0, 0)}
+      mySeat={0} active members={[]} onAction={onAction} />);
+    const next = applySplendorAction(state, 0, { type: 'reserve', source: { kind: 'deck', tier: 3 } });
+    if (!next.ok) throw new Error(next.error.message);
+    show(next.state);
+    expect(deck).toBeDisabled();
+    resolveAction({ ok: true });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(me).toHaveFocus();
+    const reply = applySplendorAction(next.state, 1, { type: 'reserve', source: { kind: 'deck', tier: 2 } });
+    if (!reply.ok) throw new Error(reply.error.message);
+    show(reply.state);
+    expect(me).toHaveFocus();
+  });
+
   it('同色两枚可以取消，异色不足三种可选择一枚，切换方式清除旧选择', () => {
     const state = createSplendorState({ playerCount: 2, startingPlayer: 0 });
     state.supply = { white: 4, blue: 2, green: 0, red: 0, black: 0, gold: 2 };

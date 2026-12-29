@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Crown } from 'lucide-react';
 import { gemColors, type SplendorView } from '@gamehall/game-core';
 import type { CommandAck, GameActionCommand, RoomMemberView } from '@gamehall/protocol';
@@ -23,6 +23,8 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
   const [reservedArt, setReservedArt] = useState<Record<string, number>>({});
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
+  const myMerchant = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const [error, setError] = useState('');
   const table = useRef<HTMLDivElement>(null);
   useGemTransfers(table, state);
@@ -45,6 +47,14 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
   const status = !finished && availability === undefined && !active && !busy
     ? '对局已暂停' : onlineGameHeading(finished, '商会结算', availability, busy, turn);
 
+  // A turn can remove the initiating button, or close both the purchase and merchant dialogs.
+  // Prefer a surviving trigger or the mandatory next action already focused by the bank.
+  useLayoutEffect(() => {
+    if (busy || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body) myMerchant.current?.focus({ preventScroll: true });
+  }, [busy, deal, sheet]);
+
   function close() {
     if (sending.current) return;
     setError('');
@@ -64,6 +74,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
         const { cardId } = action.source;
         setReservedArt(previous => ({ ...previous, [cardId]: deal.art }));
       }
+      restoreFocus.current = true;
       setDeal(null);
       setSheet(null);
     } catch {
@@ -89,7 +100,7 @@ export function SplendorGame({ state, mySeat, active, members, onAction, availab
             const label = displayName(player.seat);
             const current = !finished && player.seat === state.turn;
             return <button type="button" key={player.seat} data-seat={player.seat} className={current ? 'gem-seattab gem-active' : 'gem-seattab'}
-              aria-current={current || undefined} title={name(player.seat)} aria-haspopup="dialog"
+              ref={player.seat === mySeat ? myMerchant : undefined} aria-current={current || undefined} title={name(player.seat)} aria-haspopup="dialog"
               aria-label={`${label}，${player.score} 分，查看商会`} onClick={() => setSheet({ kind: 'merchant', seat: player.seat })}>
               <i aria-hidden="true">{Array.from(label)[0]}</i><span>{label}</span><b><Crown fill="currentColor" aria-hidden="true" />{player.score}</b>
             </button>;
