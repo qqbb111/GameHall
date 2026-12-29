@@ -288,7 +288,7 @@ export function SokobanPracticePage({ onExit }: { onExit: () => void }) {
     <main ref={shellRef} className="practice-shell solo-shell tabletop-shell game-table surface-dock">
       <PracticeHeader gameId="sokoban" title="推箱子 · 十关挑战" onBack={onExit} backLabel="返回大厅" />
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
-      <section className="play-stage" aria-label="推箱子">
+      <section className="play-stage" aria-label="推箱子" style={{ '--dock-progress': stored / level.goals.size } as CSSProperties}>
         <div className="dock-school dock-school1" aria-hidden="true" /><div className="dock-school dock-school2" aria-hidden="true" />
         <div className="dock-harbor" ref={boardWrapRef} style={boardStyle}>
           <div className="dock-harbor-info">

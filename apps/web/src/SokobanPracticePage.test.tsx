@@ -130,10 +130,14 @@ describe('推箱子单人界面', () => {
     fireEvent.click(screen.getByRole('button', { name: '清空并继续' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('grid', { name: /推到终点棋盘/ })).toHaveFocus();
+    const progress = () => screen.getByRole('region', { name: '推箱子' }).style.getPropertyValue('--dock-progress');
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
+    expect(progress()).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: '向右移动' }));
     expect(screen.getByText('本关完成！')).toBeInTheDocument();
+    expect(progress()).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: '下一关' }));
+    expect(progress()).toBe('0');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '绕到背后' })).toHaveFocus();
   });

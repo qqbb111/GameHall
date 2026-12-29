@@ -8,16 +8,17 @@
   content: ''; z-index: -1; position: absolute; inset: 0;
   background: url('./assets/sokoban/ripple.webp') 21% 43%/717px 560px; opacity: .55; pointer-events: none;
 }
+/* Fish move with delivered crates. An idle board has no continuous repaints. */
 .dock-school {
+  --travel: var(--dock-progress);
   position: absolute; width: clamp(130px, 20vw, 382px); aspect-ratio: 1.5;
   background: url('./assets/sokoban/fish.webp') center/100% 100% no-repeat; opacity: .22; filter: blur(.8px);
   z-index: -1; pointer-events: none;
+  transform: translate(calc(30% * var(--travel)), calc(-24% * var(--travel))) rotate(calc(6deg * var(--travel)));
+  transition: transform .55s var(--play-ease);
 }
-.dock-school1 { bottom: 11%; left: -1%; animation: dock-drift 13s alternate ease-in-out infinite; }
-.dock-school2 { right: -1%; top: 7%; rotate: 180deg; scale: .85; animation: dock-drift 16s alternate-reverse ease-in-out infinite; }
-@keyframes dock-drift {
-  to { transform: translate(30%, -24%) rotate(6deg); }
-}
+.dock-school1 { bottom: 11%; left: -1%; }
+.dock-school2 { --travel: calc(1 - var(--dock-progress)); right: -1%; top: 7%; rotate: 180deg; scale: .85; }
 .dock-harbor {
   --wide: min(90cqw, calc((100cqh - 210px)*var(--aspect)), calc(89px * var(--cols)), 905px); display: grid;
   grid-template-areas: "title" "pier" "play"; grid-template-columns: var(--wide); align-items: center;
