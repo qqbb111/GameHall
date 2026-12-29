@@ -1,0 +1,53 @@
+.surface-lights .game-levels { --play-dim: #bfcee9; background: linear-gradient(135deg, #203956, #101e37); }
+.game-level-heading { font: inherit; }
+.game-panel.game-levels { width: min(515px, 96vw); }
+.game-levelgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.game-levelgrid .game-levelpick {
+  display: grid; grid-template-columns: auto 1fr 18px; gap: 10px; justify-content: start; padding: 0 12px;
+  text-align: left; width: 100%; height: 64px; border-radius: 7px; font-size: 15px; border: 1px solid var(--play-line);
+}
+.game-levelpick[aria-current] { background: #f6d28619; color: var(--play-accent); }
+.game-levelpick b { font: 600 19px var(--play-nums); color: var(--play-accent); }
+.game-levelpick small { color: var(--play-dim); font-size: 11px; font-weight: 400; display: block; margin-top: 4px; }
+.game-levelpick svg { width: 17px; }
+.game-level-heading .game-level-title {
+  height: 46px; margin-left: -8px; border-radius: 6px; padding: 0 8px; gap: 12px; letter-spacing: .025em;
+}
+.game-level-title b { line-height: 1.25; font-weight: 600; font-size: 15px; color: var(--play-accent); }
+.game-level-title > span { font: 700 clamp(20px, 1.85vw, 27px)/1.3 var(--serif); }
+.game-level-title svg { width: 17px; height: 17px; color: var(--play-dim); }
+.game-pactions { display: flex; align-items: center; justify-content: space-between; min-width: 0; width: 100%; height: 48px; }
+.game-pactions > .game-action:not(.game-solid) { padding: 0 10px; }
+.game-pactions > .game-action:first-child { padding-left: 0; }
+.game-pactions > .game-action:last-child:not(.game-solid) { padding-right: 0; }
+.game-congrats { display: flex; color: var(--play-accent); align-items: center; gap: .4em; font-size: 18px; font-weight: 700; }
+.game-congrats small { color: var(--play-dim); font-size: 14px; font-weight: 500; }
+.game-congrats svg { width: 1em; }
+@media (hover: hover) {
+  .game-level-title:hover, .game-levelpick:hover { background-color: var(--play-hit); }
+}
+@media (max-width: 550px), (max-height: 450px) {
+  .game-pactions { height: 44px; }
+  .game-level-heading .game-level-title { gap: 8px; }
+  .game-level-title > span { font-size: 18px; }
+  .game-level-title b { font-size: 13px; }
+  .game-levelgrid .game-levelpick { gap: 6px; grid-template-columns: auto 1fr auto; padding: 0 7px; font-size: 14px; }
+  .game-levelpick b { font-size: 16px; }
+  .game-levelpick svg { width: 13px; }
+  .game-levelpick small { font-size: 10px; }
+  .game-congrats { font-size: 15px; }
+  .game-congrats small { font-size: 12px; }
+}
+@media (max-width: 368px) {
+  .game-congrats svg { display: none; }
+  .game-levelgrid .game-levelpick { gap: 5px; padding: 0 6px; font-size: 13px; }
+  .game-levelpick b { font-size: 14px; }
+  .game-levelpick svg { display: none; }
+  .game-pactions > .game-action { padding: 0 6px; font-size: 13px; }
+  .game-level-heading .game-level-title { gap: 6px; }
+  .game-level-title > span { font-size: 16px; }
+  .game-level-title b { font-size: 12px; }
+}
+@media (max-height: 420px) {
+  .game-pactions > .game-action { font-size: 13px; }
+}

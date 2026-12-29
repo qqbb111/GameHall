@@ -1,8 +1,11 @@
 import { PracticeHeader } from './PracticeHeader';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { clickLightsOut, lightsOutLevels, MAX_LIGHTS_OUT_HISTORY, replayLightsOutHistory, solveLightsOut } from '@gamehall/game-core';
+import { lightsOutNeighborMask, clickLightsOut, lightsOutLevels, MAX_LIGHTS_OUT_HISTORY, replayLightsOutHistory, solveLightsOut } from '@gamehall/game-core';
 import { LIGHTS_OUT_BEST_PREFIX, mergeLightsOutBests, readLightsOutAttempt, readLightsOutBests, writeLightsOutAttempt, writeLightsOutBests, type LightsOutAttempt, type LightsOutBests } from './lights-out-progress';
+import { ArrowRight, Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { PuzzleLevelPicker } from './PuzzleLevelPicker';
+import { GameAction } from './GameSurface';
 import './lights-out-practice.css';
 
 type PendingChange = { kind: 'retry' } | { kind: 'select'; levelId: string };
@@ -35,7 +38,8 @@ export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const shellRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const [hintCount, setHintCount] = useState(0);
   const cellsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -47,6 +51,7 @@ export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
   const levelIndex = lightsOutLevels.indexOf(level);
   const state = useMemo(() => replayLightsOutHistory(level, attempt.history), [level, attempt.history]);
   const solved = state === 0;
+  const mask = over !== null && !solved ? lightsOutNeighborMask(level.size, over) : 0;
   const remaining = countLights(state);
   const best = bests[level.id];
   const allCompleted = lightsOutLevels.every((item) => bests[item.id] !== undefined);
@@ -93,24 +98,6 @@ export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
-
-  useLayoutEffect(() => {
-    const reveal = () => {
-      const track = trackRef.current;
-      const current = track?.querySelector<HTMLButtonElement>('button[aria-current="step"]');
-      if (!track || !current) return;
-      const viewport = track.getBoundingClientRect();
-      const button = current.getBoundingClientRect();
-      if (!viewport.width || !button.width) return;
-      if (button.left < viewport.left + 8) track.scrollLeft += button.left - viewport.left - 8;
-      else if (button.right > viewport.right - 8) track.scrollLeft += button.right - viewport.right + 8;
-      if (button.top < viewport.top + 8) track.scrollTop += button.top - viewport.top - 8;
-      else if (button.bottom > viewport.bottom - 8) track.scrollTop += button.bottom - viewport.bottom + 8;
-    };
-    reveal();
-    window.addEventListener('resize', reveal);
-    return () => window.removeEventListener('resize', reveal);
-  }, [attempt.levelId]);
 
   useEffect(() => {
     if (pendingChange) return;
@@ -164,10 +151,18 @@ export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
     const currentLevel = lightsOutLevels.find((item) => item.id === current.levelId)!;
     if (replayLightsOutHistory(currentLevel, current.history) === 0) return;
     if (current.history.length >= MAX_LIGHTS_OUT_HISTORY) {
+      setHintCell(null);
       setFeedback('本次点击已到上限，请撤销或重新开始本关。');
       return;
     }
     clickLightsOut(currentLevel, 0, index); // Validate the requested cell before saving.
+    const bulb = cellsRef.current[index]?.firstElementChild;
+    if (bulb?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bulb.getAnimations().forEach(animation => animation.cancel());
+      bulb.animate([{ transform: 'scale(1)' }, { transform: 'scale(.91)' }, { transform: 'scale(1.023)' },
+        { transform: 'scale(1)' }], { duration: 205, easing: 'ease-out' });
+    }
+    setSelectedCell(index);
     commitAttempt({ ...current, history: [...current.history, index] });
     setHintCell(null);
     setFeedback('');
@@ -203,22 +198,27 @@ export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
     if (!solution) { setFeedback('当前灯面无解；可撤销或重新开始本关。'); return; }
     if (!solution.length) return;
     setHintCell(solution[0]!);
+    setHintCount(solution.length);
+    setSelectedCell(solution[0]!);
+    cellsRef.current[solution[0]!]?.focus({ preventScroll: true });
+    setOver(null);
     setFeedback(`建议翻动${positionLabel(solution[0]!, level.size)}；从当前灯面至少还需 ${solution.length} 次翻转。提示不会自动点击。`);
   }
 
   function change(next: PendingChange) {
     setHintCell(null);
     setFeedback('');
+    setOver(null);
     setSelectedCell(0);
     commitAttempt({ levelId: next.kind === 'select' ? next.levelId : level.id, history: [] });
     focusAfterChange.current = next.kind === 'select' ? 'heading' : 'board';
   }
 
-  function requestChange(next: PendingChange) {
+  function requestChange(next: PendingChange, origin?: HTMLButtonElement) {
     if (next.kind === 'select' && next.levelId === level.id) return;
     const current = attemptRef.current;
     if (!current.history.length || replayLightsOutHistory(level, current.history) === 0) { change(next); return; }
-    changeOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    changeOrigin.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     restoreOrigin.current = true;
     setPendingChange(next);
   }
@@ -237,29 +237,79 @@ export function LightsOutPracticePage({ onExit }: { onExit: () => void }) {
   }
 
   return <>
-    <main ref={shellRef} className="practice-shell">
+    <main ref={shellRef} className="practice-shell solo-shell tabletop-shell game-table surface-lights">
       <PracticeHeader gameId="lights-out" title="连灯解谜 · 十二关挑战" onBack={onExit} backLabel="返回大厅" />
       {(attemptWarning || bestReadWarning || bestWriteWarning) && <div className="practice-notice is-warning" role="status"><span>{[attemptWarning, bestReadWarning, bestWriteWarning].filter(Boolean).join(' ')}</span><button className="ui-button" type="button" onClick={retrySave}>重试保存</button></div>}
-      <div className="practice-layout">
-        <nav className="practice-levels" aria-label="连灯解谜关卡选择"><div className="practice-level-summary"><strong>关卡 · 12 关</strong></div><div ref={trackRef} className="practice-level-track">{lightsOutLevels.map((item, index) => <button className="ui-button" key={item.id} type="button" aria-current={item.id === level.id ? 'step' : undefined} onClick={() => requestChange({ kind: 'select', levelId: item.id })}><small>第 {index + 1} 关 · {item.size} × {item.size}</small><strong>{levelTitles[index]}</strong>{bests[item.id] && <span>已通关</span>}</button>)}</div></nav>
-        <section className="practice-panel practice-level-main practice-level-match" aria-labelledby="lights-level-title">
-          <div className="practice-intro"><h2 ref={headingRef} id="lights-level-title" tabIndex={-1}>{levelTitles[levelIndex]} · 第 {levelIndex + 1} 关</h2></div>
-          <div className="lights-board-wrap"><div className="lights-board" role="grid" style={{ '--lights-size': level.size } as CSSProperties} aria-label={`第 ${levelIndex + 1} 关灯阵，亮灯 ${remaining} 盏，点击 ${attempt.history.length} 次`}>
-            {Array.from({ length: level.size }, (_, row) => <div key={row} role="row" className="lights-row">{Array.from({ length: level.size }, (_, col) => {
-              const index = row * level.size + col;
-              const lit = Boolean(state >>> index & 1);
-              return <button key={index} ref={(node) => { cellsRef.current[index] = node; }} role="gridcell" type="button" className={`lights-cell${lit ? ' is-lit' : ''}${hintCell === index ? ' is-hint' : ''}`} tabIndex={selectedCell === index ? 0 : -1} aria-label={`${positionLabel(index, level.size)}，${lit ? '亮灯' : '熄灭'}，点击翻转`} onFocus={() => setSelectedCell(index)} onKeyDown={(event) => onCellKey(event, index)} onClick={() => flip(index)}><span aria-hidden="true">{lit ? '*' : '·'}</span></button>;
-            })}</div>)}
-          </div></div>
-
-          <div className="practice-level-controls">
-            <div className="practice-actions"><button className="ui-button" type="button" onClick={undo} disabled={!attempt.history.length}>撤销一步</button><button className="ui-button" type="button" onClick={hint} disabled={solved}>提示一步</button><button className="ui-button" type="button" onClick={() => requestChange({ kind: 'retry' })}>重新开始</button>{solved && <button className="ui-button is-primary" type="button" onClick={() => requestChange({ kind: 'select', levelId: lightsOutLevels[levelIndex + 1]?.id ?? lightsOutLevels[0]!.id })}>{levelIndex === 11 ? '从第一关再玩' : '下一关'}</button>}</div>
-            <div className="practice-stats"><span>亮灯 <strong>{remaining}</strong></span><span>点击 <strong>{attempt.history.length}</strong></span><span>本关最佳 <strong>{best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</strong></span></div>
-            {solved && <p className="lights-result" role="status"><strong>{levelIndex === 11 && allCompleted ? '十二关都已通关！' : '本关灯光已熄灭！'}</strong><span>你点击了 {attempt.history.length} 次。{levelIndex === 11 ? '可以重试挑战，或从第一关再玩。' : '可手动选择下一关，也可以重试。'}</span></p>}
-            {feedback && <p className="lights-feedback" role="status">{feedback}</p>}
+      {feedback && hintCell === null && <p className="lights-error" role="alert">{feedback}</p>}
+      <section className="play-stage" aria-label="连灯解谜">
+        <div className={solved ? 'lights-nightgame lights-completed' : 'lights-nightgame'} style={{ '--n': level.size } as CSSProperties}>
+          <div className="lights-night-info">
+            <PuzzleLevelPicker current={levelIndex} game="连灯解谜" headingRef={headingRef}
+              heading={`${levelTitles[levelIndex]} · 第 ${levelIndex + 1} 关`}
+              levels={lightsOutLevels.map((item, index) => ({
+                id: item.id, title: levelTitles[index]!, detail: `${item.size} × ${item.size}`,
+                best: bests[item.id] && `${bests[item.id]!.length} 次`,
+              }))} onSelect={(levelId, origin) => requestChange({ kind: 'select', levelId }, origin)} />
+            <div className="lights-lit-score">
+              {solved ? <span className="lights-success">{allCompleted ? '全部通关' : '已通关'}</span>
+                : <span>亮灯 <b>{remaining}</b></span>}
+              <span>点击 <b>{attempt.history.length}</b></span>
+            </div>
           </div>
-        </section>
-      </div>
+          <div className="lights-instrument">
+            <div className="lights-goldframe" aria-hidden="true">
+              {[0, 1, 2, 3].map(i => <i className={`lights-rivet lights-r${i}`} key={i} />)}
+            </div>
+            <div className="lights-lightgrid" role="grid"
+              aria-label={`第 ${levelIndex + 1} 关灯阵，亮灯 ${remaining} 盏，点击 ${attempt.history.length} 次`}
+              onPointerLeave={() => setOver(null)} onBlur={() => setOver(null)}>
+              {Array.from({ length: level.size }, (_, row) =>
+                <div key={row} role="row" className="lights-row">
+                  {Array.from({ length: level.size }, (_, col) => {
+                    const index = row * level.size + col;
+                    const lit = Boolean(state >>> index & 1);
+                    const classes = ['lights-cell', lit && 'is-lit', hintCell === index && 'is-hint',
+                      (mask & 1 << index) !== 0 && 'lights-affected', over === index && !solved && 'lights-anchor'];
+                    return <button key={index} ref={node => { cellsRef.current[index] = node; }}
+                      role="gridcell" type="button" className={classes.filter(Boolean).join(' ')}
+                      tabIndex={selectedCell === index ? 0 : -1} aria-disabled={solved}
+                      style={{ '--x1': col === 0 ? '50%' : 0, '--x2': col === level.size - 1 ? '50%' : 0,
+                        '--y1': row === 0 ? '50%' : 0, '--y2': row === level.size - 1 ? '50%' : 0 } as CSSProperties}
+                      aria-label={`${positionLabel(index, level.size)}，${lit ? '亮灯' : '熄灭'}${solved ? '' : '，点击翻转'}${hintCell === index ? '，提示' : ''}`}
+                      onFocus={() => {
+                        setSelectedCell(index);
+                        if (!document.documentElement.hasAttribute('data-pointer-input')) setOver(index);
+                      }}
+                      onPointerEnter={event => { if (event.pointerType === 'mouse') setOver(index); }}
+                      onKeyDown={event => onCellKey(event, index)} onClick={() => flip(index)}>
+                      <i className="lights-bulb" aria-hidden="true" /><i className="lights-aim" aria-hidden="true" />
+                    </button>;
+                  })}
+                </div>)}
+            </div>
+            {solved && <svg className="lights-constellation" aria-hidden="true" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="43" fill="#0c224a" stroke="#b9965f" strokeWidth=".8" />
+              <path d="M56 19A32 32 0 1 0 81 63 31 31 0 0 1 56 19M64 29Q65 40 74 41Q65 42 64 53Q63 42 54 41Q63 40 64 29" fill="#ffe5ac" />
+            </svg>}
+          </div>
+          <div className="game-pactions">
+            {!solved && <GameAction icon={Lightbulb} onClick={hint} aria-label="提示一步">
+              {hintCell !== null ? `还需 ${hintCount} 次` : '提示一步'}
+            </GameAction>}
+            <GameAction icon={Undo2} onClick={undo} disabled={!attempt.history.length} aria-label="撤销一步">撤销</GameAction>
+            <GameAction icon={RotateCcw} onClick={() => requestChange({ kind: 'retry' })} aria-label="重新开始">
+              {solved ? '重玩' : '重来'}
+            </GameAction>
+            {solved && <GameAction className="game-solid" onClick={() => requestChange({
+              kind: 'select', levelId: lightsOutLevels[levelIndex + 1]?.id ?? lightsOutLevels[0]!.id,
+            })}>{levelIndex === lightsOutLevels.length - 1 ? '从第一关再玩' : '下一关'}<ArrowRight aria-hidden="true" /></GameAction>}
+          </div>
+          <div className="sr-only"><span>本关最佳</span> {best ? `${best.length} 次` : bestReadable ? '尚未通关' : '暂不可读'}</div>
+          <div className="sr-only" role="status">
+            {solved ? (allCompleted ? '十二关都已通关！' : '本关灯光已熄灭！') : hintCell !== null ? feedback : `亮灯 ${remaining} 盏，点击 ${attempt.history.length} 次`}
+          </div>
+        </div>
+      </section>
     </main>
     {pendingChange && createPortal(<div className="ui-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingChange(null); }}><div ref={dialogRef} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="lights-confirm-title" aria-describedby="lights-confirm-description"><h2 id="lights-confirm-title">{pendingChange.kind === 'retry' ? '重新开始本关？' : '切换关卡？'}</h2><p id="lights-confirm-description">本次 {attempt.history.length} 次点击会清空，已通关的最好成绩仍会保留。</p><div className="ui-dialog-actions"><button className="ui-button" ref={cancelRef} type="button" onClick={() => setPendingChange(null)}>继续当前尝试</button><button type="button" className="ui-button is-danger" onClick={() => { restoreOrigin.current = false; change(pendingChange); setPendingChange(null); }}>清空并继续</button></div></div></div>, document.body)}
   </>;

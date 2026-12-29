@@ -3,11 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lightsOutLevels, solveLightsOut } from '@gamehall/game-core';
 import { LightsOutPracticePage } from './LightsOutPracticePage';
 import { LIGHTS_OUT_ATTEMPT_KEY, lightsOutBestKey, writeLightsOutBests } from './lights-out-progress';
+import { mockGameDialogs } from './test-game-dialog';
+
+mockGameDialogs();
 
 const first = lightsOutLevels[0]!;
 const solution = solveLightsOut(first, first.initial)!;
 const cells = () => within(screen.getByRole('grid')).getAllByRole('gridcell');
-const choose = (number: number) => fireEvent.click(within(screen.getByRole('navigation', { name: '连灯解谜关卡选择' })).getByRole('button', { name: new RegExp(`第 ${number} 关`) }));
+function choose(number: number) {
+  fireEvent.click(screen.getByRole('button', { name: /^选择关卡/ }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '连灯解谜关卡选择' })).getByRole('button', { name: new RegExp(`第 ${number} 关`) }));
+}
 
 describe('连灯解谜单人页面', () => {
   afterEach(() => { vi.restoreAllMocks(); window.sessionStorage.clear(); window.localStorage.clear(); });
@@ -16,7 +22,7 @@ describe('连灯解谜单人页面', () => {
     render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(cells()).toHaveLength(9);
     expect(cells()[0]).toHaveAccessibleName('第 1 行第 1 列，亮灯，点击翻转');
-    expect(cells()[0]).toHaveTextContent('*');
+    expect(cells()[0]).toHaveClass('is-lit');
     const exit = screen.getByRole('button', { name: '返回大厅' });
     exit.focus();
     fireEvent.keyDown(exit, { key: 'ArrowRight' });
@@ -42,7 +48,10 @@ describe('连灯解谜单人页面', () => {
     fireEvent.click(cells()[solution[0]!]!);
     fireEvent.click(cells()[solution[1]!]!);
     expect(screen.getByText('本关灯光已熄灭！')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '提示一步' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '提示一步' })).not.toBeInTheDocument();
+    expect(cells()[0]).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(cells()[0]!);
+    expect(screen.getByRole('grid', { name: /点击 2 次/ })).toBeInTheDocument();
     expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('2 次');
     expect(JSON.parse(window.sessionStorage.getItem(LIGHTS_OUT_ATTEMPT_KEY)!)).toMatchObject({ history: solution });
     expect(window.localStorage.getItem(lightsOutBestKey(first, solution))).not.toBeNull();
@@ -53,6 +62,21 @@ describe('连灯解谜单人页面', () => {
     render(<LightsOutPracticePage onExit={vi.fn()} />);
     expect(screen.getByRole('grid', { name: /点击 1 次/ })).toBeInTheDocument();
     expect(screen.getByText('本关最佳').parentElement).toHaveTextContent('2 次');
+  });
+
+  it('选关优先聚焦当前关，取消切关会回到关卡入口，键盘定位可预览十字范围', () => {
+    render(<LightsOutPracticePage onExit={vi.fn()} />);
+    act(() => { cells()[4]!.focus(); });
+    expect(cells().filter(cell => cell.classList.contains('lights-affected'))).toHaveLength(5);
+    fireEvent.click(cells()[4]!);
+    const button = screen.getByRole('button', { name: /^选择关卡/ });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { current: 'step' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /第 12 关/ }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(button).toHaveFocus();
+    expect(screen.getByRole('grid', { name: /点击 1 次/ })).toBeInTheDocument();
   });
 
   it('进行中切关与重试需确认；Esc 恢复原焦点，空局与通关后切关直接进行', () => {

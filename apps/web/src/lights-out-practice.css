@@ -1,13 +1,150 @@
-.lights-feedback, .lights-result { display: grid; gap: 3px; margin: 0 0 var(--space-3); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface-green); font-size: .86rem; line-height: 1.55; }
-.lights-result span { color: var(--muted); }
-.practice-level-controls > .practice-actions { margin: 0 0 var(--space-3); }
-.lights-board-wrap { display: flex; justify-content: center; width: 100%; min-width: 0; padding: 6px 0; }
-.lights-board { width: min(100%,360px); display: grid; gap: 4px; padding: 6px; border: 3px solid #bd965a; border-radius: 8px; background: #17372d; box-shadow: 0 3px 0 #70502e, 0 5px 9px #04181244; }
-.lights-row { display: grid; grid-template-columns: repeat(var(--lights-size), minmax(0,1fr)); gap: 4px; }
-.lights-cell { position: relative; display: grid; place-items: center; min-width: 0; min-height: 44px; aspect-ratio: 1; border: 1px solid #719377; border-radius: 6px; color: #acc6a8; background: linear-gradient(145deg,#264d3d,#193b31); box-shadow: inset 0 2px 7px #071c1680; touch-action: manipulation; transition: background var(--motion-fast), box-shadow var(--motion-fast); }
-.lights-cell span { font-size: clamp(28px,5vw,43px); line-height: 1; }
-:where(:root:not([data-pointer-input])) .lights-cell:focus-visible span { text-decoration: underline 2px; text-underline-offset: .12em; }
-.lights-cell.is-lit { border-color: #ffdb83; color: #fff0b5; background: radial-gradient(circle,#e5a747 0%,#b87431 42%,#634925 100%); box-shadow: inset 0 0 0 3px #ffe9a44d, 0 0 5px #f6c26966; }
-.lights-cell.is-hint { outline: 3px dashed #fff9c7; outline-offset: -7px; }
-.lights-cell:hover { border-color: #e7c579; }
-@media (max-width: 360px) { .lights-board { padding: 4px; }.lights-cell { min-height: 44px; } }
+.tabletop-shell.surface-lights {
+  --play-accent: #ffda90; --play-dim: #bfcee9; --play-brand: #ffbb50; --play-line: #afc3e14f;
+  --tabletop-base: #0d2444 url('./assets/lights-out/night.webp') center bottom/cover;
+  --linen: var(--play-ink, #fff8e8); --soft: var(--play-dim); --brass: var(--play-brand);
+}
+.surface-lights:before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 44%, transparent 40%, #040e2442 100%), linear-gradient(transparent 74%, #06132650 92%);
+  z-index: -1;
+}
+.lights-nightgame {
+  --span: min(93cqw, calc(100cqh - 151px), 684px); --gap: clamp(14px, 2.15cqh, 26px); display: grid;
+  grid-template-areas: "stats" "lamps" "moves"; grid-template-columns: var(--span); align-items: center;
+  gap: var(--gap); margin-bottom: min(4cqh, 34px);
+}
+.lights-night-info {
+  grid-area: stats; display: flex; align-items: center; justify-content: space-between; color: var(--play-ink);
+  min-width: 0; text-shadow: 0 2px 10px #0d1c34;
+}
+.lights-lit-score { display: flex; align-items: center; gap: 1em; font-weight: 500; color: var(--play-dim); font-size: 15px; }
+.lights-lit-score span { display: flex; align-items: center; gap: .48em; white-space: nowrap; }
+.lights-lit-score b { font: 600 1.48em/1 var(--play-nums); color: var(--play-ink); min-width: 1.2em; text-align: left; }
+.lights-lit-score span:first-child b { color: var(--play-accent); }
+.lights-lit-score span:last-child b { text-align: right; }
+.lights-lit-score span+span:before { content: ''; background: var(--play-line); width: 1px; height: 1em; margin-right: .55em; }
+.lights-instrument {
+  width: var(--span); aspect-ratio: 1; grid-area: lamps; isolation: isolate; position: relative;
+  container-type: inline-size; border-radius: 7%;
+  background: linear-gradient(154deg, #4a5f7c, #182842 33%, #0e1e3b 74%, #253652) border-box;
+  box-shadow: inset 0 1px 1px #f6eac479, inset 0 -2px 2px #020a19, 0 2px 0 #7c5b34, 0 4px 1px #261d14, 0 8px 0 #0b172d, 0 13px 9px #0006, 0 24px 44px #0407168f, 0 0 82px #090c1f3d;
+}
+.lights-instrument:before {
+  content: ''; position: absolute; inset: .95%; border-radius: 6.15%; padding: 1.3%;
+  background: linear-gradient(150deg, #f3d28a 0, #b89060 8%, #825524 21%, #fff0bd 34%, #ae753e 44%, #92521e 68%, #f6d192 81%, #87522d 92%, #d7ad6a);
+  box-shadow: 0 1px 1px #ffe3ae, inset 0 1px 3px #fff2ccab, 0 1px 4px #000;
+}
+.lights-instrument:after {
+  content: ''; position: absolute; z-index: 0; inset: 1.48%; border-radius: 5.75%;
+  background: radial-gradient(ellipse at 44% 5%, #264476c2, #112744c9 57%, #081333e9), url('./assets/dots/mat.webp') center/cover;
+  box-shadow: inset 0 3px 8px #0a142d, inset 0 -1px 0 #edd295aa;
+}
+.lights-goldframe {
+  position: absolute; inset: 3.23%; border-radius: 4.2%; border: 1px solid #d2ad696b; z-index: 1;
+  pointer-events: none;
+}
+.lights-rivet {
+  position: absolute; width: 3.2%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(ellipse at 35% 16%, #fff7ca, #cea763 26%, #8f5a2c 52%, #452814 66%, #ab7a45);
+  box-shadow: 0 1px 2px #000, 0 0 0 1px #0c102281, 0 0 0 3px #182942; transform: rotate(42deg);
+}
+.lights-rivet:before { content: ''; position: absolute; inset: 45% 13%; background: #4c311d; box-shadow: 0 1px #f6d78899; }
+.lights-r0, .lights-r2 { left: .39%; }
+.lights-r1, .lights-r3 { right: .39%; }
+.lights-r0, .lights-r1 { top: .39%; }
+.lights-r2, .lights-r3 { bottom: .39%; }
+.lights-r1, .lights-r2 { transform: rotate(-38deg); }
+.lights-lightgrid {
+  position: absolute; inset: 5.7%; display: grid; grid-template-columns: repeat(var(--n), 1fr);
+  grid-template-rows: repeat(var(--n), 1fr); z-index: 2;
+}
+.lights-cell { position: relative; border-radius: 50%; isolation: isolate; touch-action: manipulation; }
+.lights-cell:before, .lights-cell:after {
+  content: ''; position: absolute; pointer-events: none; background: #91754f; box-shadow: 0 1px 1px #020915;
+}
+.lights-cell:before { left: var(--x1); right: var(--x2); height: 1px; top: 50%; }
+.lights-cell:after { top: var(--y1); bottom: var(--y2); width: 1px; left: 50%; }
+.lights-cell:has(.lights-bulb) { outline-offset: -1px; }
+.lights-cell.is-lit .lights-bulb { box-shadow: 0 1px 0 #dba352, 0 0 2.65cqw #ffab248a, 0 0 7cqw #ff9d1938; }
+.lights-bulb, .lights-aim { pointer-events: none; position: absolute; display: block; inset: 7%; border-radius: 50%; z-index: 1; }
+.lights-bulb { box-shadow: 0 1px 0 #fddeb339, 0 4px 7px #000b; transition: box-shadow .16s, translate .19s var(--play-ease); }
+.lights-bulb:after, .lights-bulb:before {
+  content: ''; position: absolute; inset: -5%;
+  background: url('./assets/lights-out/dark.webp') center/contain no-repeat;
+}
+.lights-bulb:after { opacity: 0; background-image: url('./assets/lights-out/lit.webp'); transition: opacity .155s ease-out .032s; }
+.lights-cell.is-lit .lights-bulb:after { opacity: 1; }
+.lights-cell.lights-affected:not(.lights-anchor) .lights-aim { box-shadow: 0 0 0 .35cqw #fff2bc8c; }
+.lights-cell.lights-anchor .lights-bulb { translate: 0 -2.4%; }
+.lights-cell.lights-anchor .lights-aim { inset: 3.5%; border: 1px solid #fff2c0; }
+.lights-cell.is-hint .lights-aim {
+  inset: 2%; box-shadow: 0 0 0 .52cqw #7ff5ff, inset 0 0 2cqw #3efbff, 0 0 2cqw #52ffff;
+  animation: lights-pulse .95s ease-in-out alternate infinite;
+}
+.lights-cell.is-hint .lights-aim:after {
+  content: ''; position: absolute; inset: -7% 40% 92%; background: #bdfbff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+@keyframes lights-pulse {
+  to { box-shadow: 0 0 0 .72cqw #b5f5ff, inset 0 0 2cqw #3efbff, 0 0 3.2cqw #56cddd; }
+}
+.lights-nightgame .game-pactions { grid-area: moves; margin-top: 6px; }
+.lights-completed .lights-lightgrid { opacity: .5; transition: opacity .4s .08s; }
+.lights-constellation {
+  position: absolute; width: 28%; inset: 36%; z-index: 4; filter: drop-shadow(0 7px 20px #03182b);
+  animation: game-rise .38s .12s both;
+}
+@container (max-aspect-ratio:4/5) {
+  .lights-nightgame {
+    --span: min(92cqw, calc(100cqh - 146px), 640px);
+    --gap: clamp(14px, calc((100cqh - var(--span) - 100px)*.23), 56px); margin-bottom: 6cqh;
+  }
+}
+@container (max-width:540px) {
+  .lights-lit-score { font-size: 13px; gap: .65em; }
+  .lights-lit-score b { font-size: 1.35em; }
+  .lights-lit-score span { gap: .32em; }
+  .lights-lit-score span+span:before { margin-right: .35em; }
+}
+@container (max-width:360px) {
+  .lights-lit-score { font-size: 12px; gap: 4px; }
+  .lights-lit-score span { gap: 5px; }
+  .lights-lit-score span+span:before { margin-right: 0; }
+  .lights-nightgame { --span: min(93cqw, calc(100cqh - 130px)); }
+}
+@container (aspect-ratio > 1/1) and (max-height:530px) {
+  .lights-nightgame {
+    --span: min(57cqw, calc(100cqh - 32px)); margin: 0 0 10px; grid-template-areas: "lamps stats" "lamps moves";
+    grid-template-columns: var(--span) min(32cqw, 194px); grid-template-rows: auto auto;
+    column-gap: clamp(20px, 6cqw, 106px); row-gap: 0;
+  }
+  .lights-night-info { align-self: end; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .lights-nightgame .game-pactions {
+    align-self: start; flex-direction: column; gap: 0; height: auto; border-top: 1px solid var(--play-line);
+    padding-top: 8px;
+  }
+  .lights-nightgame .game-pactions > .game-action { width: 100%; margin: 0; padding-inline: 8px; }
+  .lights-nightgame .game-level-title { margin: 0; gap: 6px; height: auto; }
+  .lights-nightgame .game-level-title > span { font-size: 17px; }
+  .lights-nightgame .game-level-title b { font-size: 13px; }
+  .lights-nightgame .lights-lit-score { font-size: 13px; gap: 10px; }
+  .game-congrats { min-height: 36px; }
+}
+@container (max-height:270px) and (aspect-ratio > 1/1) {
+  .lights-nightgame { --span: calc(100cqh - 22px); }
+  .lights-nightgame .game-pactions > .game-action { min-height: 33px; }
+}
+@container (max-height:470px) and (max-aspect-ratio:1/1) {
+  .lights-nightgame { --span: min(92cqw, calc(100cqh - 130px)); --gap: 8px; margin: 0; }
+}
+
+.lights-row { display: contents; }
+.lights-constellation { pointer-events: none; }
+.lights-success { color: var(--play-accent); }
+.lights-error { margin: 0; text-align: center; font-size: 14px; color: var(--play-accent); }
+.lights-cell[aria-disabled="true"] { cursor: default; }
+@media (forced-colors: active) {
+  .lights-bulb { border: 2px solid CanvasText; }
+  .lights-cell.is-lit .lights-bulb { border: 6px double Highlight; }
+  .lights-cell.is-hint .lights-aim { outline: 2px dashed Highlight; }
+}

@@ -8,8 +8,11 @@ import { RoomOptions } from './RoomOptions';
 export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, returning }: {
   title: string; gameId: GuideGame; backLabel: string; onBack: () => void; inviteCode?: string | undefined; returning?: boolean | undefined;
 }) {
-  return <RoomHeader className="practice-header" title={gameId === 'connect-four' || gameId === 'reversi' || gameId === 'dots-and-boxes'
-    ? <div className="tabletop-title"><BrandMark /><h1 tabIndex={-1}>{title}</h1><span>电脑练习</span></div>
+  const puzzle = gameId === 'lights-out';
+  const label = puzzle ? '单人解谜'
+    : gameId === 'connect-four' || gameId === 'reversi' || gameId === 'dots-and-boxes' ? '电脑练习' : null;
+  return <RoomHeader className="practice-header" title={label
+    ? <div className="tabletop-title"><BrandMark /><h1 tabIndex={-1} aria-label={title}>{puzzle ? title.split(' · ')[0] : title}</h1><span>{label}</span></div>
     : <h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
     <RoomOptions gameId={gameId} practice inviteCode={inviteCode} />
     <PracticeRoomLink>
