@@ -1,31 +1,45 @@
-.twenty-four-practice-match { display: grid; align-items: start; gap: var(--space-3); }
-.twenty-four-practice-top, .twenty-four-practice-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.twenty-four-practice:has(> .tf-cards-view) .tabletop-notices:has(.solo-conflict) {
+  position: absolute; inset: var(--room-top-height) 0 auto; z-index: 6; color: var(--ink);
+  max-height: calc(100% - var(--room-top-height) - 10px); touch-action: pan-y; border-radius: var(--radius);
 }
-.twenty-four-practice-top { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-.twenty-four-practice-top h2 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.6rem); }
-.twenty-four-practice-timer { text-align: right; color: var(--accent); }
-.twenty-four-practice-timer strong { font: 700 clamp(1.2rem, 4vw, 1.7rem)/1 var(--font-mono); }
-.twenty-four-practice-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--muted); font-size: .83rem; font-variant-numeric: tabular-nums; }
-.twenty-four-practice-tools { min-width: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-.twenty-four-paused { margin: 0 0 var(--space-2); color: var(--primary); font-size: .85rem; }
-.twenty-four-practice-overview { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin: 0 0 var(--space-2); padding: 0; list-style: none; }
-.twenty-four-practice-overview li { display: grid; min-width: 0; padding: 5px 2px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); background: var(--surface); text-align: center; font-variant-numeric: tabular-nums; }
-.twenty-four-practice-overview li.current { border-color: var(--primary); color: var(--primary); background: var(--surface-green); }
-.twenty-four-practice-overview li span { font-weight: 700; }
-.twenty-four-practice-overview li small { font-size: .72rem; }
-.twenty-four-practice-hints { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
-.twenty-four-practice-hints > div:first-child { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.twenty-four-practice-hints ol { margin: var(--space-2) 0; padding-inline-start: 22px; }
-.twenty-four-practice-hints small { color: var(--muted); }
-.twenty-four-practice-error { margin: var(--space-3) 0; padding: 9px 12px; border: 1px solid var(--danger-line); border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); }
-.twenty-four-practice-result { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-green); }
-.twenty-four-practice-result h3 { margin: 0; font-size: 1.45rem; }
-.twenty-four-practice-result p { line-height: 1.6; }
-.twenty-four-practice .solution-card { display: grid; justify-items: center; gap: var(--space-2); }
+.twenty-four-practice .tabletop-notices:has(.solo-conflict) ~ .tf-cards-view { visibility: hidden; }
+.tf-settings fieldset { padding: 0; border: 0; min-width: 0; margin: 14px 0 0; }
+.tf-settings .tabletop-choice + p { font-size: 13px; color: var(--play-dim); margin-top: 8px; }
+.tf-stats { display: flex; justify-content: space-between; gap: 4px; font-size: 14px; }
+.tf-overview { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; list-style: none; padding: 0; }
+.tf-overview li { display: grid; text-align: center; background: var(--play-hit); border-radius: 6px; padding: 5px 0; font-weight: 700; }
+.tf-overview li[aria-current] { color: var(--play-accent); outline: 1px solid; }
+.tf-overview small { font-size: 12px; color: var(--play-dim); }
+.tf-step24 { color: var(--play-accent); font: 600 22px/1.8 var(--play-nums); margin: 0 0 16px; padding-left: 30px; }
+.tf-step24 li::marker { font-size: 14px; color: var(--play-dim); }
+.tf-step24 + p { font-size: 14px; }
+:is(.tf-settings,.tf-setup) .tabletop-choice span { font-size: clamp(13px, 3.4vw, 15px); gap: 5px; }
+:is(.tf-settings,.tf-setup) label:has(input:focus-visible) { outline: 2px solid var(--play-focus); outline-offset: 3px; }
+@media (max-height: 380px) {
+  .twenty-four-practice section.tf-setup { padding-block: 14px; }
+  .tf-setup h2 { font-size: 18px; margin-bottom: 6px; }
+  .tf-setup p { margin-block: 8px; }
+  .tf-setup button.tabletop-start { margin-top: 8px; }
+}
+@media (max-width: 365px) {
+  :is(.tf-settings,.tf-setup) .tabletop-choice svg { display: none; }
+}
+.tf-calcend {
+  display: flex; flex-direction: column; gap: 30px; align-items: center; width: min(90cqw, 540px);
+  margin-bottom: 5cqh;
+}
+.tf-calcend h3 { font: 700 clamp(24px, 5cqw, 37px) var(--serif); color: var(--play-accent); }
+.tf-calcend .tf-calcscore {
+  display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; width: 100%; font-size: 15px; gap: 10px;
+}
+.tf-calcscore b { display: block; font: 700 35px/1.5 var(--play-nums); }
+.tf-end-buttons { display: flex; gap: 16px; }
+@container (max-height:340px) {
+  .tf-calcend { gap: 14px; }
+  .tf-calcend h3 { font-size: 22px; }
+  .tf-calcscore b { font-size: 24px; }
+}
+
 .twenty-four-conflict-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .twenty-four-conflict-preview { min-width: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .twenty-four-conflict-preview p { margin: 5px 0 10px; }
@@ -34,12 +48,6 @@
 .twenty-four-conflict-preview dt { color: var(--muted); }
 .twenty-four-conflict-preview dd { min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--ink); }
 .twenty-four-conflict-draft { white-space: pre-wrap; }
-@media (min-width: 900px) {
-  .twenty-four-practice-match { grid-template-columns: minmax(0, 1fr) minmax(190px, 220px); }
-  .twenty-four-practice-top { grid-column: 1 / -1; }
-  .twenty-four-practice-tools .twenty-four-practice-overview { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
 @media (max-width: 640px) {
   .twenty-four-conflict-previews { grid-template-columns: minmax(0, 1fr); }
-  .twenty-four-practice-overview { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

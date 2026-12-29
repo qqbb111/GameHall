@@ -1,3 +1,5 @@
+import { ArrowRight, ChevronDown, Infinity as InfinityIcon, Lightbulb, Pause, Play, Timer } from 'lucide-react';
+import { GameAction, GameSheet } from './GameSurface';
 import { PracticeHeader } from './PracticeHeader';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { PracticeControls } from './solo-navigation';
@@ -64,6 +66,7 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const writing = useRef(false);
   const queuedWrites = useRef(0);
+  const [sheet, setSheet] = useState<'hint' | 'settings' | null>(null);
   const [restartOpen, setRestartOpen] = useState(false);
   const restartButton = useRef<HTMLButtonElement>(null);
   const cancelRestart = useRef<HTMLButtonElement>(null);
@@ -118,7 +121,7 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
       setUnsaved(!writeTwentyFourDraft({ progress: local, baseToken: knownToken.current, pendingToken: pendingToken.current }));
     }
     runningRef.current = false;
-    setRunning(false);
+    setRunning(false); setSheet(null);
     sharedReadGeneration.current++;
     conflictRef.current = snapshot;
     setConflict(snapshot);
@@ -177,13 +180,13 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
     if (!current || current.mode !== 'challenge' || current.phase === 'finished') return;
     const next = tickChallenge(current, Math.max(0, current.remainingMs - (deadlineMono.current - now)));
     if (next.remainingMs !== current.remainingMs) persist(next, next.phase === 'finished');
-    if (next.phase === 'finished') { runningRef.current = false; setRunning(false); setError(null); }
+    if (next.phase === 'finished') { runningRef.current = false; setRunning(false); setSheet(null); setError(null); }
   }, [persist]);
   const pause = useCallback(() => {
     if (!runningRef.current) return;
     const current = progressRef.current;
     runningRef.current = false;
-    setRunning(false);
+    setRunning(false); setSheet(null);
     if (!current || current.phase === 'finished') return;
     const next = current.mode === 'challenge'
       ? tickChallenge(current, Math.max(0, current.remainingMs - (deadlineMono.current - performance.now())))
@@ -273,7 +276,7 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
     pause();
     const request = ++generation.current;
     generator.current.cancel();
-    setGenerating(true); setError(null); setRestartOpen(false);
+    setSheet(null); setGenerating(true); setError(null); setRestartOpen(false);
     try {
       const pack = await generator.current.generate();
       if (request !== generation.current) return;
@@ -320,7 +323,7 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
     advanceClock();
     const current = progressRef.current;
     if (!runningRef.current || !current || current.phase !== 'playing' || conflictRef.current) return;
-    moveFocusToNext.current = document.activeElement?.textContent === '查看完整答案';
+    moveFocusToNext.current = true;
     setAnswerMode(decodeAnswerDraft(current.pack[current.index]!.cards, current.draft, answerMode)?.mode ?? answerMode);
     persist({ ...current, phase: 'answered', answers: [...current.answers, { kind: 'revealed', expression: null, hints: current.hints }], hints: 0 }, true);
     setError(null);
@@ -334,7 +337,7 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
     const nextProgress: TwentyFourProgress = index === 10
       ? { ...current, index, phase: 'finished', finishReason: 'complete', draft: '', hints: 0 }
       : { ...current, index, phase: 'playing', draft: '', hints: 0 };
-    if (index === 10) { runningRef.current = false; setRunning(false); }
+    if (index === 10) { runningRef.current = false; setRunning(false); setSheet(null); }
     persist(nextProgress, true);
   }
   useEffect(() => {
@@ -454,62 +457,124 @@ export function TwentyFourPracticePage({ onExit, inviteCode, returning, prepareE
   const stats = progress ? answerSummary(progress) : null;
   const answer = progress?.answers[progress.index];
   const canOperate = !!progress && running && !conflict && progress.phase !== 'finished';
-  return <main className="practice-shell solo-shell twenty-four-practice" inert={returning}>
+  const timed = progress?.mode === 'challenge';
+  const modeChoices = <fieldset className="tabletop-choice">
+    <legend>{progress ? '下组设置' : '题组模式'}</legend>
+    <label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />
+      <span><InfinityIcon size={19} />不限时练 10 题</span></label>
+    <label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />
+      <span><Timer size={17} />60 秒挑战</span></label>
+  </fieldset>;
+  const showProgress = progress && progress.phase !== 'finished';
+  const challengeClock = timed && progress && <span className={progress.remainingMs <= 10_000 ? 'tf-danger' : ''}
+    role="timer" aria-label={`剩余 ${(progress.remainingMs / 1000).toFixed(1)} 秒`}>{(progress.remainingMs / 1000).toFixed(1)}s</span>;
+  const round = progress && <><div className="tf-roundbar">
+    <button type="button" className="tf-pace" ref={restartButton} aria-haspopup="dialog" aria-label="题组设置" title="题组设置"
+      onClick={() => setSheet('settings')} disabled={generating || !!conflict}>
+      {timed ? <><Timer size={18} />{challengeClock}</> : <><InfinityIcon size={21} />不限时</>}<ChevronDown size={15} />
+    </button>
+    <div className="tf-track24">
+      <h2>第 {progress.index + 1} / 10 题</h2>
+      <div className="tf-trackdots" aria-hidden="true">{progress.pack.map((_, index) => {
+        const kind = progress.answers[index]?.kind;
+        return <i key={index} className={kind ? 'tf-' + kind : index === progress.index ? 'tf-now' : undefined} />;
+      })}</div>
+    </div>
+    <div className="tf-side24">
+      <GameAction icon={Lightbulb} aria-label="提示一步" title="提示一步" aria-haspopup="dialog" disabled={!canOperate || !!answer}
+        onClick={() => { if (!progress.hints) hint(); setSheet('hint'); }}><span>提示</span></GameAction>
+      <GameAction icon={running ? Pause : Play} aria-label={running ? '暂停' : '继续'} title={running ? '暂停' : '继续'}
+        disabled={generating || !!conflict} className={running ? '' : 'game-solid'} onClick={running ? pause : resume} />
+    </div>
+  </div>
+    {!running && !conflict && <p className="tf-paused" role="status">{generating ? '正在生成 10 道题…' : '已暂停，点击继续后作答'}</p>}
+  </>;
+  return <main className="practice-shell solo-shell tabletop-shell game-table surface-cards twenty-four-practice" inert={returning}>
     <PracticeHeader gameId="twenty-four" title="24 点 · 单人练习" onBack={exit} backLabel="返回等待房" inviteCode={inviteCode} returning={returning} />
-    {!booted ? <section className="solo-setup"><p role="status">正在读取上次练习…</p></section> : <>
-      {saveNotice && <p className="solo-save-note" role="status">{saveNotice}</p>}
-      {unsaved && <p className="solo-save-note is-warning" role="status">浏览器无法保存当前草稿；刷新后可能丢失本次进度。</p>}
-      {conflict && <div className="solo-conflict" role="status"><strong>另一窗口的 24 点进度已改变</strong>
-        {conflictNotice && <p className="twenty-four-conflict-notice">{conflictNotice}</p>}
-        <div className="twenty-four-conflict-previews">
-          {progress ? <ConflictPreview title="当前标签" progress={progress} /> : <p>当前：尚未开始</p>}
-          {conflict.kind === 'valid' ? <ConflictPreview title="共享存档" progress={conflict.progress} /> : <p>共享：{conflict.kind === 'empty' ? '暂无记录' : '存档无法校验'}</p>}
-        </div>
-        <small>选择前不会覆盖另一窗口。计时已暂停。</small><div className="solo-conflict-actions">
-          {conflict.kind === 'valid' && <button className="ui-button" type="button" onClick={() => void adoptShared()}>接着共享进度</button>}
-          {progress && <button className="ui-button" type="button" onClick={() => void keepCurrent()}>保存当前题组</button>}
-        </div></div>}
-      {!progress ? <section className="solo-setup" aria-label="24 点练习设置"><h2>选择玩法</h2>
-        <fieldset className="ui-choice-grid"><legend>题组模式</legend><label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />不限时练 10 题</label><label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />60 秒挑战</label></fieldset>
-        <p>每组 10 道可解且不重复的题。答对或看答案后由你手动进入下一题；挑战计时在题间继续。</p>
-        <button type="button" className="ui-button is-primary solo-primary" disabled={generating} onClick={(event) => void start(mode, event.currentTarget)}>{generating ? '正在生成 10 道题…' : error ? '重试生成题组' : '开始练习'}</button>
-      </section> : <div className="solo-play twenty-four-practice-match"><div className="twenty-four-practice-top"><div><span className="practice-eyebrow">{progress.mode === 'practice' ? '不限时练 10 题' : '60 秒挑战'}</span><h2>{progress.phase === 'finished' ? '本组结算' : `第 ${progress.index + 1} / 10 题`}</h2></div>
-        <div className="twenty-four-practice-controls">
-          {progress.mode === 'challenge' && <div className="twenty-four-practice-timer" role="timer" aria-label={`剩余 ${(progress.remainingMs / 1000).toFixed(1)} 秒`}><strong>{(progress.remainingMs / 1000).toFixed(1)}s</strong></div>}
-          {progress.phase !== 'finished' && (running ? <button className="ui-button" type="button" onClick={pause}>暂停</button> : <button className="ui-button" type="button" disabled={!!conflict} onClick={resume}>继续</button>)}
-        </div>
-      </div>
-
-      {progress.phase === 'finished' ? <section className="twenty-four-practice-result" aria-label="本组结果"><h3>{progress.finishReason === 'time' ? '时间到，本组结束' : '10 题完成'}</h3><p>答对 {stats?.solved} 题，其中独立解出 {stats?.independent} 题、参考解出 {stats?.assisted} 题；查看答案 {stats?.revealed} 题。</p><button className="ui-button" type="button" onClick={(event) => void start(mode, event.currentTarget)}>再来一组</button></section> :
-        <section ref={answerSurface} className="game-surface twenty-four-surface" aria-label="24 点单人题面">
-          {!running && <p className="twenty-four-paused" role="status">已暂停，点击继续后作答</p>}
-          <TwentyFourAnswer key={`${editorRevision}-${progress.index}`} cards={current!.cards} canEdit={canOperate && progress.phase === 'playing'}
-            showPanel={progress.phase === 'playing'} initialValue={progress.draft} inputId="twenty-four-expression" defaultMode={answerMode} onModeChange={setAnswerMode}
-            onChange={(draft) => { const old = progressRef.current; if (old?.phase === 'playing') { setError(null); persist({ ...old, draft }); } }}
-            onSubmit={submit} note="允许分数与负数中间结果；四张牌必须各用一次。" />
-          {error && <p className="twenty-four-practice-error" role="alert">{error}</p>}
-          {progress.phase === 'playing' && <div className="twenty-four-practice-hints"><div><button className="ui-button" type="button" disabled={!canOperate || progress.hints >= 3} onClick={hint}>{progress.hints ? '再看一步' : '提示一步'}</button><button className="ui-button" type="button" disabled={!canOperate} onClick={reveal}>查看完整答案</button></div>
-            {progress.hints > 0 && <div role="status"><strong>一种可行解法的步骤</strong><ol>{steps.slice(0, progress.hints).map((step, index) => <li key={index}>{step}</li>)}</ol><small>提示仅供参考，不会自动填写或提交。使用提示后答对计为“参考解出”。</small></div>}
-          </div>}
-          {progress.phase === 'answered' && <div className="solution-card" role="status">
-            <span>{answer?.kind === 'independent' ? '独立解出' : answer?.kind === 'assisted' ? '参考解出' : '已查看答案'}</span>
-            <strong>{answer?.expression ?? current!.solution} = 24</strong>
-            {progress.mode === 'challenge' && running && <p>进入下一题前，计时仍在继续。</p>}
-            <button className="ui-button" ref={nextButton} type="button" disabled={!canOperate} onClick={next}>{progress.index === 9 ? '查看本组结果' : '下一题'}</button>
-          </div>}
-        </section>
-      }
-      <div className="twenty-four-practice-tools">
-        {progress.phase !== 'finished' && <div className="twenty-four-practice-stats"><span>已答 {progress.answers.length}/10</span><span>独立解出 {stats?.independent}</span><span>参考解出 {stats?.assisted}</span><span>查看答案 {stats?.revealed}</span></div>}
-        <details className="practice-help"><summary>十题概况</summary>
-        <ol className="twenty-four-practice-overview" aria-label="十题概况">{progress.pack.map((_, index) => <li key={index} className={index === progress.index && progress.phase !== 'finished' ? 'current' : ''} aria-current={index === progress.index && progress.phase !== 'finished' ? 'step' : undefined}>
-          <span>{index + 1}</span><small>{progress.answers[index]?.kind === 'independent' ? '独立' : progress.answers[index]?.kind === 'assisted' ? '参考' : progress.answers[index]?.kind === 'revealed' ? '看答案' : index === progress.index && progress.phase !== 'finished' ? '当前' : '待答'}</small>
-        </li>)}</ol></details>
-        <div className="solo-actions"><button className="ui-button" ref={restartButton} type="button" disabled={generating} onClick={(event) => requestRestart(event.currentTarget)}>重新开始</button></div>
-        <details className="solo-settings"><summary>下组设置</summary><p>切换模式后，重新开始或完成本组再生效。</p><fieldset className="ui-choice-grid"><legend>题组模式</legend><label><input type="radio" checked={mode === 'practice'} onChange={() => setMode('practice')} />不限时练 10 题</label><label><input type="radio" checked={mode === 'challenge'} onChange={() => setMode('challenge')} />60 秒挑战</label></fieldset></details>
-      </div>
+    {!booted ? <p className="tabletop-loading" role="status">正在读取上次练习…</p> : <>
+      {saveNotice === '进度已保存' && <p className="sr-only" role="status">{saveNotice}</p>}
+      {(conflict || unsaved || saveNotice && saveNotice !== '进度已保存' || error && (!running || conflict)) && <div className="tabletop-notices">
+        {saveNotice && saveNotice !== '进度已保存' && <p className="solo-save-note" role="status">{saveNotice}</p>}
+        {error && (!running || conflict) && <p role="alert">{error}</p>}
+        {unsaved && <p className="solo-save-note is-warning" role="status">浏览器无法保存当前草稿；刷新后可能丢失本次进度。</p>}
+        {conflict && <div className="solo-conflict" role="status"><strong>另一窗口的 24 点进度已改变</strong>
+          {conflictNotice && <p className="twenty-four-conflict-notice">{conflictNotice}</p>}
+          <div className="twenty-four-conflict-previews">
+            {progress ? <ConflictPreview title="当前标签" progress={progress} /> : <p>当前：尚未开始</p>}
+            {conflict.kind === 'valid' ? <ConflictPreview title="共享存档" progress={conflict.progress} /> : <p>共享：{conflict.kind === 'empty' ? '暂无记录' : '存档无法校验'}</p>}
+          </div>
+          <small>选择前不会覆盖另一窗口。计时已暂停。</small><div className="solo-conflict-actions">
+            {conflict.kind === 'valid' && <button className="ui-button" type="button" onClick={() => void adoptShared()}>接着共享进度</button>}
+            {progress && <button className="ui-button" type="button" onClick={() => void keepCurrent()}>保存当前题组</button>}
+          </div></div>}
       </div>}
-      {error && !progress && <p className="twenty-four-practice-error" role="alert">{error}</p>}
+      {!progress ? <section className="tabletop-panel tf-setup" aria-label="24 点练习设置">
+        <h2>选择玩法</h2>
+        {modeChoices}
+        <p>{mode === 'practice' ? '每组 10 题，不限时间，随时可以暂停。' : '60 秒内挑战 10 题，查看解法时继续计时。'}</p>
+        <button type="button" className="tabletop-start" disabled={generating} onClick={event => void start(mode, event.currentTarget)}>
+          {generating ? '正在生成 10 道题…' : error ? '重试生成题组' : '开始练习'}
+        </button>
+      </section> : progress.phase === 'finished' ?
+        <section className="play-stage tf-cards-view" aria-label="本组结果"><div className="tf-calcend">
+          <h2 className="sr-only">本组结算</h2>
+          <h3>{progress.finishReason === 'time' ? '时间到，本组结束' : '10 题完成'}</h3>
+          <div className="tf-calcscore">
+            <span><b>{stats?.independent}</b>独立解出</span>
+            <span><b>{stats?.assisted}</b>参考解出</span>
+            <span><b>{stats?.revealed}</b>查看答案</span>
+          </div>
+          <p className="sr-only">答对 {stats?.solved} 题，其中独立解出 {stats?.independent} 题、参考解出 {stats?.assisted} 题，查看答案 {stats?.revealed} 题。</p>
+          <div className="tf-end-buttons">
+            <GameAction disabled={generating || !!conflict} onClick={() => setSheet('settings')} aria-haspopup="dialog">题组设置</GameAction>
+            <GameAction className="game-solid" disabled={generating || !!conflict} onClick={event => void start(mode, event.currentTarget)}>
+              {generating ? '正在生成 10 道题…' : '再来一组'}
+            </GameAction>
+          </div>
+        </div></section>
+      : <section ref={answerSurface} className="play-stage tf-cards-view" aria-label="24 点单人题面">
+        <TwentyFourAnswer key={`${editorRevision}-${progress.index}`} cards={current!.cards} canEdit={canOperate && progress.phase === 'playing'}
+          showPanel={progress.phase === 'playing'} initialValue={progress.draft} inputId="twenty-four-expression" defaultMode={answerMode} onModeChange={setAnswerMode}
+          onChange={draft => { const old = progressRef.current; if (old?.phase === 'playing') { setError(null); persist({ ...old, draft }); } }}
+          onSubmit={submit} note={error ?? undefined} noteAlert={!!error && running && !conflict} header={round}
+          resolution={<>
+            <div className="tf-console24" role="status">
+              <p className="tf-line24 tf-correct">{answer?.kind === 'independent' ? '独立解出' : answer?.kind === 'assisted' ? '参考解出' : '已查看答案'}</p>
+              <strong className="tf-answer24 tf-result-expression" tabIndex={0}>{answer?.expression ?? current!.solution} = 24</strong>
+            </div>
+            <div className="tf-calcfoot tf-next">
+              {timed && running && <span>计时仍在继续</span>}
+              <GameAction className="game-solid" ref={nextButton} disabled={!canOperate} onClick={next}>
+                {progress.index === 9 ? '查看本组结果' : '下一题'}<ArrowRight size={17} />
+              </GameAction>
+            </div>
+          </>} />
+      </section>}
+      {progress && !conflict && sheet === 'settings' && <GameSheet title="十题概况" className="tf-settings" onClose={() => setSheet(null)}
+        footer={<>
+          {showProgress && <GameAction disabled={generating} onClick={() => { setSheet(null); requestRestart(restartButton.current!); }}>重新开始</GameAction>}
+          <GameAction className="game-solid" onClick={() => setSheet(null)}>完成</GameAction>
+        </>}>
+        <div className="tf-stats"><span>独立解出 {stats?.independent}</span><span>参考解出 {stats?.assisted}</span><span>查看答案 {stats?.revealed}</span></div>
+        <ol className="tf-overview" aria-label="十题概况">{progress.pack.map((_, index) => {
+          const kind = progress.answers[index]?.kind;
+          const present = index === progress.index && showProgress;
+          return <li key={index} aria-current={present ? 'step' : undefined}>
+            <span>{index + 1}</span><small>{kind === 'independent' ? '独立' : kind === 'assisted' ? '参考' : kind === 'revealed' ? '看答案' : present ? '当前' : '待答'}</small>
+          </li>;
+        })}</ol>
+        {modeChoices}
+        {showProgress && <p>切换模式后，重新开始或完成本组再生效。</p>}
+      </GameSheet>}
+      {sheet === 'hint' && progress?.phase === 'playing' && canOperate && <GameSheet title="一种可行解法的步骤" onClose={() => setSheet(null)}
+        footer={<>
+          <GameAction onClick={() => { setSheet(null); reveal(); }}>查看完整答案</GameAction>
+          {progress.hints < 3 ? <GameAction className="game-solid" onClick={hint}>再看一步</GameAction>
+            : <GameAction className="game-solid" onClick={() => setSheet(null)}>继续作答</GameAction>}
+        </>}>
+        <ol className="tf-step24" aria-live="polite">{steps.slice(0, progress.hints).map((step, index) => <li key={index}>{step}</li>)}</ol>
+        <p>使用提示后答对计为“参考解出”。{timed && '计时仍在继续。'}</p>
+      </GameSheet>}
     </>}
     {restartOpen && <div className="ui-backdrop" onClick={(event) => { if (event.target === event.currentTarget) { setRestartOpen(false); restartButton.current?.focus(); } }}><div ref={restartDialog} className="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="twenty-four-restart-title" aria-describedby="twenty-four-restart-description"><h2 id="twenty-four-restart-title">重新开始这组？</h2><p id="twenty-four-restart-description">当前作答与草稿会清空，并按“{mode === 'practice' ? '不限时练习' : '60 秒挑战'}”生成新题组。</p><div className="ui-dialog-actions"><button className="ui-button" ref={cancelRestart} type="button" onClick={() => { setRestartOpen(false); restartButton.current?.focus(); }}>继续这组</button><button type="button" className="ui-button is-danger" onClick={(event) => void start(mode, event.currentTarget)}>清空并重新开始</button></div></div></div>}
   </main>;

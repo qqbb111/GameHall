@@ -159,7 +159,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const reversiMatch = room?.gameId === 'reversi' && !waiting && game?.gameId === 'reversi';
   const dotsMatch = room?.gameId === 'dots-and-boxes' && !waiting && game?.gameId === 'dots-and-boxes';
   const wallMatch = room?.gameId === 'quoridor' && !waiting && game?.gameId === 'quoridor';
-  const tabletopMatch = fourMatch || reversiMatch || dotsMatch || wallMatch;
+  const cardsMatch = room?.gameId === 'twenty-four' && !waiting && game?.gameId === 'twenty-four';
+  const tabletopMatch = fourMatch || reversiMatch || dotsMatch || wallMatch || cardsMatch;
   const pokerMatch = room?.gameId === 'texas-holdem' && !waiting && game?.gameId === 'texas-holdem';
   const [waitingPokerRoom, setWaitingPokerRoom] = useState<string>();
   if (waiting && room?.gameId === 'texas-holdem' && room.roomId !== waitingPokerRoom) setWaitingPokerRoom(room.roomId);
@@ -627,7 +628,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const heading = (
     <div className="room-heading-title">
       <h1 ref={roomHeadingRef} className={result && !gomokuMatch ? 'sr-only' : undefined} tabIndex={-1}>{gameNames[room.gameId]}</h1>
-      {!gomokuMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
+      {!gomokuMatch && !cardsMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
     </div>
   );
   const resign = (
@@ -676,7 +677,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const tableClass = fourMatch || boardOpening === 'connect-four' ? 'tabletop-shell'
     : reversiMatch || boardOpening === 'reversi' ? 'tabletop-shell reversi-shell'
     : dotsMatch || boardOpening === 'dots-and-boxes' ? 'tabletop-shell dots-shell'
-    : wallMatch ? 'tabletop-shell game-table surface-wall' : waiting ? (boardOpening ? '' : 'cloud-waiting')
+    : wallMatch ? 'tabletop-shell game-table surface-wall'
+    : cardsMatch ? 'tabletop-shell game-table surface-cards' : waiting ? (boardOpening ? '' : 'cloud-waiting')
     : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
@@ -689,7 +691,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
             disabled={pending || client.connection !== 'online'}
             onClick={(event) => waiting ? openConfirmation('leave', event.currentTarget) : requestReturn(event.currentTarget)}>
             <BrandMark />
-            <strong>{tabletopMatch ? gameNames[room.gameId] : 'GameHall'}</strong>
+            <strong>{cardsMatch ? '24 点' : tabletopMatch ? gameNames[room.gameId] : 'GameHall'}</strong>
           </button>
       } actions={<>
           {connectionBadge}
@@ -834,7 +836,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
               {wallMatch && <QuoridorGame state={game.view as QuoridorView} mySeat={requireBinaryPlayer(room.mySeat)}
                 active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
                 myName={me?.nickname} opponentName={opponent?.nickname} actions={result ? resultAction : resign} />}
-              {room.gameId === 'twenty-four' && <TwentyFourGame state={game.view as TwentyFourView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} serverNowMs={gameClockNow} onAction={submitRoomGameAction} />}
+              {cardsMatch && <TwentyFourGame result={result} statusRef={resultStatusRef} state={game.view as TwentyFourView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} serverNowMs={clockNow ?? gameClockNow} onAction={submitRoomGameAction}
+                opponentName={opponent?.nickname} availability={availability} actionPending={gameActionPending} actions={result ? resultAction : resign} />}
               {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={pokerPresentation.frame?.version ?? game.version} state={pokerPresentation.frame?.view ?? game.view as TexasHoldemView} mySeat={room.mySeat}
                 active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
                 onFinishPayout={pokerPresentation.finishPayout} sequencePresentation={pokerPresentation.frame ?? pokerPresentation.stable}

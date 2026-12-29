@@ -9,10 +9,10 @@ export function PracticeHeader({ title, gameId, backLabel, onBack, inviteCode, r
   title: string; gameId: GuideGame; backLabel: string; onBack: () => void; inviteCode?: string | undefined; returning?: boolean | undefined;
 }) {
   const puzzle = gameId === 'lights-out' || gameId === 'sokoban';
-  const label = puzzle ? '单人解谜'
+  const label = puzzle ? '单人解谜' : gameId === 'twenty-four' ? '单人练习'
     : gameId === 'connect-four' || gameId === 'reversi' || gameId === 'dots-and-boxes' ? '电脑练习' : null;
   return <RoomHeader className="practice-header" title={label
-    ? <div className="tabletop-title"><BrandMark /><h1 tabIndex={-1} aria-label={title}>{puzzle ? title.split(' · ')[0] : title}</h1><span>{label}</span></div>
+    ? <div className="tabletop-title"><BrandMark /><h1 tabIndex={-1} aria-label={title}>{puzzle || gameId === 'twenty-four' ? title.split(' · ')[0] : title}</h1><span>{label}</span></div>
     : <h1 tabIndex={-1}>{title}</h1>} actionsClass="practice-header-actions" actions={<>
     <RoomOptions gameId={gameId} practice inviteCode={inviteCode} />
     <PracticeRoomLink>

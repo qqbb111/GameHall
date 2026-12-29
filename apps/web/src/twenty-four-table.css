@@ -1,0 +1,360 @@
+.tabletop-shell.surface-cards {
+  --play-ink: #fff9e7; --play-accent: #f4d084; --play-dim: #c0d8cb; --play-line: #dbd5a352; --play-on: #14382e;
+  --play-brand: #f5b04e; isolation: isolate;
+  --tabletop-base: radial-gradient(ellipse at 50% 38%, #256a53, #13513f 49%, #0d3e33 79%, #092f2a);
+  --linen: var(--play-ink, #fff8e8); --soft: var(--play-dim); --brass: var(--play-brand);
+}
+.tabletop-shell.surface-cards:before {
+  content: ''; background: url('./assets/connect-four/cloth.webp') center/300px 300px; opacity: .22;
+  mix-blend-mode: soft-light; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+}
+.tf-cards-view:before, .tf-cards-view:after {
+  content: ''; pointer-events: none; position: absolute; z-index: -1; top: -86cqh; height: 166cqh; width: 126cqw;
+  border-radius: 0 0 50% 50%; border: 2px solid #eac7793d;
+  mask-image: linear-gradient(90deg, #000 12%, transparent 29%, transparent 71%, #000 88%);
+}
+.tf-cards-view:after { top: calc(-86cqh + 11px); border-width: 1px; border-color: #edcd8440; }
+.tf-arithmetic {
+  --cw: min(18.3cqw, 25.25cqh, 201px); --pitch: calc(1.4 * var(--cw)); --key: clamp(50px, 8.5cqh, 74px);
+  --seam: clamp(11px, 2.15cqw, 34px); --hand: calc(4 * var(--cw) + 3 * var(--seam));
+  --slot: clamp(100px, 19cqh, 149px); width: var(--hand); display: grid;
+  grid-template-areas: "top" "hand" "calc" "menu"; grid-template-columns: 100%;
+  grid-template-rows: 46px var(--pitch) var(--slot) 48px; gap: clamp(22px, 5.45cqh, 60px); align-items: center;
+  margin-bottom: 6cqh;
+}
+.tf-roundbar { grid-area: top; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; }
+.tf-pace { justify-self: start; min-height: 44px; gap: 9px; font-size: 16px; }
+.tf-pace svg:first-child { color: var(--play-accent); }
+.tf-pace:hover { color: var(--play-accent); }
+.tf-track24 { display: flex; align-items: center; flex-direction: column; gap: 11px; }
+.tf-track24 h2 { font: 700 clamp(20px, 1.86vw, 28px)/1.25 var(--serif); white-space: nowrap; letter-spacing: .05em; }
+
+.tf-trackdots { display: flex; gap: 10px; align-items: center; }
+.tf-trackdots i { width: 6px; height: 6px; background: #fff6d251; border-radius: 1px; transform: rotate(45deg); }
+.tf-trackdots .tf-now { background: #ffe4a2; box-shadow: 0 0 0 2px #1a503e, 0 0 0 3px #fad883; }
+.tf-trackdots .tf-independent { background: #fad883; }
+.tf-trackdots .tf-assisted { background: #5be7ca; }
+.tf-trackdots .tf-revealed { background: #ff9f7f; }
+.tf-side24 { display: flex; justify-content: end; }
+.tf-side24 .game-action { font-size: 16px; padding-inline-end: 0; }
+.tf-hands, .tf-playing-cards { width: 100%; height: var(--pitch); grid-area: hand; position: relative; }
+.tf-fourhand, .tf-playing-cards {
+  display: flex; gap: var(--seam); justify-content: center; align-items: center; width: 100%; height: var(--pitch);
+  position: relative;
+}
+.tf-pcard {
+  flex: 0 0 var(--cw); width: var(--cw); height: var(--pitch); position: relative; display: flex;
+  isolation: isolate; container-type: inline-size; background: #fdf9ef; color: #15231d;
+  border-radius: calc(.067 * var(--cw));
+  box-shadow: 0 1px 1px #fff8e7, inset 0 1px white, 0 3px 0 #afa790, 0 5px 1px #08221c6b, 0 10px 14px #02171487, 0 17px 30px #09231e42;
+  transition: translate .2s var(--play-ease), box-shadow .2s var(--play-ease); outline-offset: 7px; cursor: pointer;
+}
+.tf-pcard:disabled { cursor: default; }
+.tf-pcard.tf-plain .tf-pcart {
+  position: absolute; inset: 0; background-position: center; background-size: 100% 100%; border-radius: inherit;
+  filter: brightness(1.12) saturate(.74);
+}
+.tf-pcard.tf-plain small {
+  position: absolute; right: 4%; top: 3.5%; padding: 1px 3px; font: 600 clamp(12px, 11cqw, 20px) var(--play-nums);
+  color: #433724; background: #fdf5e8; border-radius: 5px; box-shadow: 0 0 0 1px #a08a60;
+}
+.tf-pcard.tf-sum {
+  background: linear-gradient(153deg, #fffbe9, #ffedc3); color: #17473a; flex-direction: column;
+  border-radius: calc(.067 * var(--cw)); line-height: 1;
+}
+.tf-pcard.tf-sum:before { content: ''; position: absolute; inset: 4.5% 6.3%; border: 1px solid #b4884299; border-radius: 4.5%; }
+.tf-fromcards, .tf-equation {
+  position: absolute; text-align: center; display: flex; justify-content: center; gap: .2em; flex-wrap: wrap;
+  font-family: var(--play-nums); font-weight: 600;
+}
+.tf-fromcards { font-size: 12cqw; top: 13%; width: 89%; }
+.tf-fromcards em { font-style: normal; }
+.tf-fromcards .tf-ruby { color: #c93620; }
+.tf-equation { bottom: 12%; color: #7a4a21; width: 82%; white-space: normal; line-height: 1.22; }
+.tf-sum b { font: 700 40cqw/1 var(--serif); letter-spacing: -.045em; }
+.tf-pcard.tf-right-answer { background: linear-gradient(145deg, #fff1b3, #ffcb61); color: #153e2e; }
+@media (hover:hover) {
+  .tf-pcard:hover:not(:disabled, .tf-chosen) {
+    translate: 0 -3.5%; box-shadow: 0 2px 0 #b8aa87, 0 10px 24px #031b16b8;
+  }
+}
+.tf-pcard.tf-chosen {
+  translate: 0 -7%; box-shadow: 0 0 0 4px #ffce6a, 0 3px 0 4px #a36d25, 0 17px 26px #04180eab, 0 0 25px #fadc7833;
+}
+.tf-pcard.tf-merging { position: absolute; top: 0; pointer-events: none; z-index: 3; transition: none; translate: none; }
+.tf-console24 {
+  grid-area: calc; display: grid; align-items: center; justify-items: center; grid-template-rows: minmax(0,1fr) var(--key);
+  height: 100%; gap: 10px;
+}
+.tf-line24 {
+  color: var(--play-ink); display: flex; justify-content: center; align-items: center; gap: 1em; font-weight: 550;
+  letter-spacing: .055em; font-size: clamp(16px, 1.35vw, 22px); line-height: 1.18;
+}
+.tf-line24:before, .tf-line24:after {
+  content: ''; height: 1px; width: clamp(36px, 6.6vw, 116px);
+  background: linear-gradient(90deg, #f3d38e00, #f3d38ec9);
+}
+.tf-line24:after { transform: scaleX(-1); }
+.tf-line24.tf-bad { color: #ffceac; }
+.tf-line24.tf-correct { color: #ffe4a5; }
+.tf-operators, .tf-math-pad { display: flex; align-items: center; gap: clamp(14px, 2.4cqw, 32px); }
+.tf-operators button, .tf-math-pad button:nth-child(-n+6) {
+  font: 600 calc(.51 * var(--key))/1 'Segoe UI', 'Noto Sans SC', sans-serif; display: grid; place-items: center;
+  width: var(--key); height: var(--key); border-radius: 50%; background: linear-gradient(145deg, #fffef6, #f4ebcd);
+  color: #134432;
+  box-shadow: inset 0 1px 2px white, 0 3px 0 #c8b57e, 0 5px 0 #806424, 0 7px 4px #021c16b2, 0 9px 15px #0019096e;
+  transition: translate .13s, box-shadow .13s, background .13s;
+}
+.tf-operators button:disabled {
+  background: linear-gradient(148deg, #1e604b, #164d3f); color: #c7dcd0;
+  box-shadow: inset 0 1px 1px #d3fae84d, 0 2px #082a22, 0 5px 9px #0025139e, 0 0 0 1px #062e25;
+}
+.tf-operators button[aria-pressed=true], .tf-math-pad button:nth-child(-n+6):active {
+  background: #f7ca6f; translate: 0 4px; box-shadow: 0 1px 0 #8c6c2c, 0 2px 6px #0019096e, inset 0 0 0 1px #ffedab;
+}
+.tf-operators button:hover:not(:disabled, [aria-pressed=true]), .tf-math-pad button:hover:not(:disabled) { background: #ffedbb; }
+.tf-submit-card { width: 52%; height: 84%; font-size: 17px; }
+.tf-calcfoot {
+  grid-area: menu; display: flex; align-items: center; justify-content: space-between;
+  margin-inline: max(-10px, calc((var(--hand) - 96cqw) / 2));
+}
+.tf-calcfoot > .game-action { font-size: 16px; }
+.tf-calcfoot > span { margin-left: 12px; }
+.tf-calcfoot > .game-solid { margin-right: 10px; }
+.tf-answer24 {
+  font: 600 clamp(20px, 2.1vw, 32px)/1.25 var(--serif); text-align: center; color: var(--play-ink);
+  overflow-wrap: anywhere;
+}
+
+.tf-typeboard, .tf-twenty-four-answer { display: contents; }
+.tf-expression-panel {
+  grid-area: calc; display: flex; flex-direction: column; justify-content: center; gap: 12px; position: relative;
+}
+
+.tf-expression-panel label { position: absolute; clip-path: inset(50%); }
+.tf-expression-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.tf-expression-row input {
+  min-width: 0; width: 65%; height: 46px; background: #062e25aa; box-shadow: inset 0 1px 4px #08221970;
+  border: 1px solid #cee9d57d; border-radius: 7px; padding: 0 .8em; font: 600 19px var(--play-nums);
+}
+.tf-expression-row input::placeholder { color: #c7d7cba1; font: 400 15px 'Noto Sans SC'; }
+.tf-expression-row button {
+  border-radius: 7px; background: var(--play-accent); color: var(--play-on); padding: 0 18px; height: 46px;
+  font-weight: 700;
+}
+.tf-math-pad { justify-content: center; gap: clamp(6px, 1cqw, 18px); }
+.tf-math-pad button { font-size: 14px; min-width: 38px; min-height: 40px; }
+.tf-math-pad button:nth-child(-n+6) { --key: clamp(40px, 4cqw, 54px); font-size: 24px; border-radius: 9px; }
+.tf-expression-panel button:disabled { opacity: .46; }
+.tf-cooldown-note { font-size: 14px; text-align: center; color: #ffdbad; line-height: 1.35; min-height: 19px; }
+.tf-cards-view {
+  overflow: clip; max-height: var(--tf-visible, 100%); transform: translateY(var(--tf-inset, 0px));
+}
+.tf-cards-view::before, .tf-cards-view::after { left: -13cqw; }
+.tf-pace { border-radius: 6px; }
+.tf-pace [role="timer"], .tf-side24 [role="timer"] { min-width: 4.5ch; font-family: var(--play-nums); font-weight: 700; }
+.tf-danger { color: #ffbfa7; }
+.tf-hands, .tf-playing-cards { align-self: center; }
+.tf-sum { align-items: center; justify-content: center; }
+.tf-sum b, .tf-equation { max-width: 88%; overflow-wrap: anywhere; white-space: normal; }
+.tf-sum b { white-space: nowrap; }
+.tf-line24 { max-width: 100%; text-align: center; text-wrap: balance; }
+.tf-line24:before, .tf-line24:after { flex-shrink: 1; }
+.tf-operators button:disabled, .tf-pcard:disabled { opacity: 1; }
+.tf-console24 { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.tf-typeboard[hidden] { display: none; }
+.tf-expression-panel { min-width: 0; }
+.tf-expression-row input { color: var(--play-ink); }
+.tf-expression-row input:focus { border-color: var(--play-accent); }
+.tf-expression-row button:hover:not(:disabled) { background: #ffe6ab; }
+.tf-math-pad button { border-radius: 6px; }
+.tf-math-pad button:hover:not(:disabled):nth-child(n+7) { background: var(--play-hit); }
+.tf-cooldown-note { margin: 0; }
+.tf-next { justify-content: end; }
+.tf-next span { margin-right: auto; font-size: 14px; color: var(--play-dim); }
+.tf-duel { grid-template-columns: 1fr minmax(0, 2.1fr) 1fr; gap: 6px; font-size: 16px; }
+.tf-duel .tf-track24 { min-width: 0; width: 100%; gap: 1px; flex-direction: column; }
+.tf-duel h2 { font-weight: 500; line-height: 1.4; font-family: inherit; font-size: 14px; color: var(--play-dim); white-space: normal; letter-spacing: 0; text-align: center; }
+.tf-score {
+  display: grid; width: 100%; grid-template-columns: 1fr auto 10px auto 1fr; align-items: center;
+  gap: clamp(4px, .7cqw, 12px); font-weight: 600; text-align: center;
+}
+.tf-score b { font: 700 clamp(19px, 2.4cqw, 28px)/1.2 var(--play-nums); color: var(--play-accent); }
+.tf-score span:first-child { text-align: right; }
+.tf-score span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.tf-round { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; line-height: 1.2; }
+.tf-round span { color: var(--play-dim); font-size: 13px; }
+.tf-duel .tf-side24 { align-items: center; gap: 8px; }
+.tf-duel .room-top-action.is-resign, .tf-duel-end .room-top-action.ui-button {
+  padding: 0 8px; background: none; color: var(--play-ink); border: 0; box-shadow: none;
+  min-height: 40px; border-radius: 6px;
+}
+.tf-duel .room-top-action.is-resign { color: #ffd1b5; }
+.tf-duel .room-top-action.is-resign:hover:not(:disabled) { background: var(--play-hit); color: #ffdfc6; }
+.tf-duel-end { justify-content: center; }
+.tf-duel-end .room-top-action.ui-button { width: 158px; color: var(--play-on); background: var(--play-accent); }
+.tf-duel-end .room-top-action.is-ready { background: #caeee0; }
+.tf-duel-end button:hover:not(:disabled) { filter: brightness(1.1); }
+.tf-duel-end .room-result-wait { color: var(--play-dim); white-space: nowrap; }
+.tf-paused {
+  grid-area: hand; justify-self: center; align-self: center; width: fit-content; text-align: center;
+  padding: 10px 16px; border-radius: 9px; background: #103e32; color: var(--play-ink);
+  z-index: 5; pointer-events: none; border: 1px solid var(--play-line); box-shadow: 0 6px 24px #0004;
+}
+.tf-phonepip { display: none; }
+/* Keep the control rows anchored when switching between taps and typed arithmetic. */
+@container stage (max-width: 760px) or (max-height: 430px) {
+  .tf-arithmetic .tf-plain .tf-pcart { display: none; }
+  .tf-phonepip {
+    position: absolute; inset: 0; border-radius: inherit; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 9%; color: #18221e;
+    background: linear-gradient(133deg, #fffcf4, #f7edd7);
+  }
+  .tf-phonepip.tf-ruby { color: #bf3024; }
+  .tf-phonepip strong { font: 700 56cqw/.98 var(--play-nums); letter-spacing: -.035em; }
+  .tf-phonepip em { font: 500 45cqw/.93 'Times New Roman', 'Noto Sans SC', serif; transform: translateY(-4%); }
+  .tf-pcard.tf-plain small { right: 3%; top: 2%; font-size: 13cqw; padding: 0 2px; line-height: 1.15; }
+  .tf-trackdots { gap: 6px; }
+  .tf-trackdots i { width: 5px; height: 5px; }
+  .tf-track24 h2 { font-size: 18px; }
+  .tf-calcfoot .game-action, .tf-pace, .tf-side24 .game-action { font-size: 14px; }
+  .tf-duel .room-top-action span, .tf-side24 .game-action span { display: none; }
+  .tf-side24 .game-action { padding: 0; }
+  .tf-duel { font-size: 14px; }
+  .tf-duel h2 { font-size: 13px; }
+  .tf-duel .tf-side24 { gap: 1px; }
+  .tf-line24 { font-size: 15px; gap: .55em; }
+  .tf-line24:before, .tf-line24:after { width: 8cqw; }
+  .tf-pace { gap: 5px; font-size: 13px; }
+  .tf-pace svg:first-child { width: 18px; }
+  .tf-expression-row input { flex: 1; font-size: 17px; height: 42px; }
+  .tf-expression-row button { padding: 0 13px; height: 42px; font-size: 14px; }
+  .tf-math-pad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .tf-math-pad button:nth-child(-n+6) { width: 100%; height: 40px; }
+  .tf-math-pad button:nth-child(7), .tf-math-pad button:nth-child(10) { grid-column: span 2; }
+  .tf-pcard.tf-chosen { box-shadow: 0 0 0 2.5px #ffde80, 0 4px 0 #b58132, 0 14px 12px #0823199c; }
+}
+@container stage (max-width: 760px) {
+  .tf-arithmetic {
+    --cw: min(21.25cqw, 24cqh); --seam: 2.75cqw; --key: clamp(48px, 14.4cqw, 70px); --slot: 185px;
+    gap: clamp(10px, calc((100cqh - 285px - var(--pitch)) * .2), 66px);
+  }
+  .tf-operators { gap: 5.4cqw; }
+  .tf-console24 { align-content: center; grid-template-rows: 44px var(--key); gap: 14px; }
+  .tf-expression-panel { gap: 9px; }
+  .tf-expression-row { gap: 6px; }
+  .tf-calcfoot { margin-inline: -1cqw; }
+  .tf-calcfoot .game-action { padding-inline: min(2.1cqw, 10px); }
+  .tf-next .game-solid { padding-inline: 16px; }
+}
+@container stage (max-width: 375px) {
+  .tf-side24 .game-action { min-width: 37px; }
+  .tf-pace { gap: 3px; }
+  .tf-pace svg:last-child { width: 11px; }
+  .tf-track24 h2 { font-size: 16px; }
+  .tf-duel h2, .tf-round span { font-size: 12px; }
+  .tf-duel .room-top-action.is-resign { min-width: 32px; padding: 0 4px; }
+  .tf-duel { grid-template-columns: .8fr 1.95fr 1fr; gap: 3px; font-size: 13px; }
+  .tf-score { gap: 3px; }
+  .tf-duel .tf-track24 { min-height: 44px; }
+  .tf-calcfoot .game-action { font-size: 13px; }
+}
+@container stage (aspect-ratio < 1.24/1) and (max-height: 500px) {
+  .tf-arithmetic {
+    --cw: min(21cqw, 20.5cqh); --key: clamp(44px, 12cqw, 55px); --seam: min(2.5cqw, 14px); --slot: 152px;
+    grid-template-rows: 40px var(--pitch) var(--slot) 38px; margin-bottom: 0;
+    gap: clamp(4px, calc((100cqh - 236px - var(--pitch)) * .22), 18px);
+  }
+  .tf-track24 { gap: 5px; }
+  .tf-trackdots { gap: 5px; }
+  .tf-roundbar, .tf-side24 .game-action, .tf-pace, .tf-calcfoot .game-action { min-height: 36px; font-size: 13px; }
+  .tf-expression-panel { gap: 6px; }
+  .tf-expression-row input, .tf-expression-row button { height: 36px; }
+  .tf-math-pad button { min-height: 31px; }
+  .tf-math-pad button:nth-child(-n+6) { height: 33px; font-size: 20px; }
+  .tf-cooldown-note { min-height: 16px; font-size: 12px; }
+}
+@container stage (min-aspect-ratio: 1.24/1) and (max-height: 500px) {
+  .tf-arithmetic {
+    --cw: min(14cqw, 33cqh); --seam: 2cqw; --key: clamp(38px, 11cqh, 57px); width: auto;
+    grid-template-areas: "top top" "hand calc" "menu menu"; grid-template-rows: 38px max(140px, var(--pitch)) 38px;
+    grid-template-columns: var(--hand) 25cqw; gap: clamp(4px, 3cqh, 22px) 6cqw; margin-bottom: 2cqh;
+  }
+  .tf-arithmetic.tf-typing { --cw: min(10.5cqw, 32cqh); --seam: 1.2cqw; grid-template-columns: var(--hand) 44cqw; column-gap: 3cqw; }
+  .tf-track24 { flex-direction: row; gap: 18px; }
+  .tf-track24 h2 { font-size: 16px; }
+  .tf-duel h2 { font-size: 12px; }
+  .tf-operators { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(9px, 2cqw, 18px); }
+  .tf-console24 { height: max-content; grid-template-rows: auto auto; align-content: center; gap: 10px; }
+  .tf-line24 { font-size: 14px; gap: 0; white-space: normal; line-height: 1.35; }
+  .tf-line24:before, .tf-line24:after { display: none; }
+  .tf-calcfoot { justify-content: center; gap: 7cqw; margin-inline: 0; }
+  .tf-calcfoot .game-action, .tf-side24 .game-action, .tf-pace { min-height: 34px; }
+  .tf-submit-card { width: 90%; font-size: 15px; }
+  .tf-answer24 { max-height: min(26cqh, 92px); font-size: clamp(15px, 2.2cqw, 22px); }
+  .tf-expression-panel { gap: 6px; }
+  .tf-math-pad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .tf-math-pad button { min-width: 26px; min-height: 28px; font-size: 12px; }
+  .tf-math-pad button:nth-child(-n+6) { font-size: 18px; height: 31px; width: 100%; border-radius: 6px; }
+  .tf-math-pad button:nth-child(7), .tf-math-pad button:nth-child(10) { grid-column: span 2; }
+  .tf-expression-row { gap: 5px; }
+  .tf-expression-row input { flex: 1; font-size: 16px; height: 35px; }
+  .tf-expression-row button { height: 35px; font-size: 12px; padding-inline: 7px; }
+  .tf-cooldown-note { font-size: 12px; min-height: 16px; }
+}
+@container stage (min-aspect-ratio: 1.24/1) and (max-height: 294px) {
+  .tf-arithmetic { --cw: min(14cqw, 31cqh); row-gap: 4px; margin-bottom: 0; grid-template-rows: 34px max(131px, var(--pitch)) 34px; }
+  .tf-trackdots { display: none; }
+  .tf-console24 { gap: 6px; }
+  .tf-roundbar, .tf-calcfoot .game-action, .tf-side24 .game-action, .tf-pace { font-size: 13px; min-height: 32px; }
+  .tf-expression-panel { gap: 4px; }
+}
+.tf-answer24.tf-result-expression {
+  width: 100%; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; align-self: center;
+  scrollbar-width: thin; scrollbar-color: var(--play-accent) transparent;
+}
+@container stage (min-height: 501px) or (aspect-ratio < 1.24/1) {
+  .tf-result-expression { max-height: 100%; }
+}
+
+/* When a software keyboard leaves only a strip of the table, keep the cards and input reachable. */
+@container stage (max-height: 216px) or ((max-height: 337px) and (max-width: 475px)) {
+  .tf-arithmetic.tf-typing {
+    --cw: min(15cqw, 15cqh, 52px); --seam: 2cqw; width: min(94cqw, 530px);
+    grid-template-columns: 1fr; grid-template-areas: "top" "hand" "calc" "menu";
+    grid-template-rows: 36px var(--pitch) auto 32px; gap: 6px; margin: 0;
+  }
+  .tf-typing .tf-trackdots, .tf-typing .tf-cooldown-note:empty { display: none; }
+  .tf-typing .tf-roundbar, .tf-typing .game-action { min-height: 30px; }
+  .tf-typing .tf-expression-panel { gap: 5px; }
+  .tf-typing .tf-math-pad button { min-height: 28px; height: 30px; }
+  .tf-typing .tf-expression-row input, .tf-typing .tf-expression-row button { height: 34px; }
+}
+@container stage (max-height: 216px) or ((max-height: 275px) and (max-width: 475px)) {
+  .tf-arithmetic.tf-typing {
+    --cw: min(14cqw, 25cqh); grid-template-areas: "top" "hand" "calc"; grid-template-rows: 38px var(--pitch) auto;
+  }
+  .tf-typing .tf-math-pad, .tf-typing .tf-calcfoot { display: none; }
+}
+@container stage (max-height: 181px) {
+  .tf-arithmetic.tf-typing {
+    --cw: min(13cqw, 33cqh); --seam: 1.25cqw; grid-template-areas: "hand calc";
+    grid-template-columns: var(--hand) minmax(0, 1fr); column-gap: 3cqw; grid-template-rows: auto;
+    width: 96cqw;
+  }
+  .tf-typing .tf-roundbar, .tf-typing .tf-plain small { display: none; }
+  .tf-typing .tf-expression-row input { padding: 0 .4em; width: auto; }
+  .tf-typing .tf-expression-row button { padding: 0 6px; font-size: 12px; }
+  .tf-typing .tf-cooldown-note { font-size: 12px; }
+}
+@container stage (max-height: 181px) and (max-width: 475px) {
+  .tf-arithmetic.tf-typing { --cw: 9cqw; }
+}
+@container stage (max-height: 216px) and (min-aspect-ratio: 1.24/1) {
+  .tf-arithmetic:not(.tf-typing) {
+    --cw: min(13cqw, 28cqh); --key: 34px; grid-template-rows: 32px max(98px, var(--pitch)) 32px;
+  }
+  .tf-operators { gap: 7px; }
+  .tf-console24 { gap: 4px; }
+  .tf-line24 { font-size: 13px; }
+}

@@ -25,10 +25,6 @@ function VictoryLaurel() {
   </svg>;
 }
 
-function playerName(player: Player): string {
-  return player === 0 ? '玩家一' : '玩家二';
-}
-
 function GomokuBoard({ state, myTurn, onAction, hintCell, coordinates }: {
   state: GomokuState; myTurn: boolean; onAction: ActionHandler;
   hintCell: { row: number; col: number } | null; coordinates: boolean;
@@ -218,31 +214,48 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
 
 export { QuoridorGame } from './QuoridorGame';
 
-export function TwentyFourGame({ state, mySeat, active, serverNowMs, onAction }: { state: TwentyFourView; mySeat: Player; active: boolean; serverNowMs: number; onAction: ActionHandler }) {
+export function TwentyFourGame({ state, mySeat, active, serverNowMs, onAction, availability, actionPending, opponentName, actions, result, statusRef }: {
+  state: TwentyFourView; mySeat: Player; active: boolean; serverNowMs: number; onAction: ActionHandler;
+  opponentName?: string | undefined; availability?: OnlineGameAvailability; actions?: ReactNode; actionPending?: boolean;
+  result?: string | null; statusRef?: Ref<HTMLDivElement>;
+}) {
   const [answerMode, setAnswerMode] = useState<AnswerMode>('cards');
   const remainingMs = Math.max(0, state.deadlineAtMs - serverNowMs);
   const cooldownMs = Math.max(0, state.cooldownUntilMs[mySeat] - serverNowMs);
-  const canEdit = active && state.phase === 'answering' && remainingMs > 0;
-  return (
-    <section className="game-surface twenty-four-surface" aria-label="24点速度对决">
-      <div className="surface-title score-title">
-        <div><span>第 {state.round} 题 · 先得 5 分</span><h2 aria-live="polite">{state.phase === 'answering' ? '抢先算出 24' : state.phase === 'revealing' ? '本题揭晓' : '比赛结束'}</h2></div>
-        <div className="score-board" key={`${state.scores[0]}-${state.scores[1]}`} aria-label={`比分，你 ${state.scores[mySeat]} 分，对手 ${state.scores[mySeat === 0 ? 1 : 0]} 分`}><b aria-hidden="true" className={mySeat === 0 ? 'mine' : ''}>{state.scores[0]}</b><span aria-hidden="true">:</span><b aria-hidden="true" className={mySeat === 1 ? 'mine' : ''}>{state.scores[1]}</b></div>
+  const answering = state.phase === 'answering';
+  const finished = state.phase === 'finished';
+  const canEdit = active && answering && remainingMs > 0;
+  const mine = state.scores[mySeat];
+  const theirs = state.scores[mySeat === 0 ? 1 : 0];
+  const status = onlineGameHeading(finished, state.winner === null ? '和局' : state.winner === mySeat ? '你赢了' : '对手获胜',
+    availability, actionPending, answering ? '抢先算出 24' : '本题揭晓');
+  const header = <div className="tf-roundbar tf-duel">
+    <div className="tf-round"><strong>第 {state.round} 题</strong><span>先得 5 分</span></div>
+    <div className="tf-track24">
+      <div className="tf-score" aria-label={`比分，你 ${mine} 分，对手 ${theirs} 分`}>
+        <span>你</span><b>{mine}</b><span>:</span><b>{theirs}</b><span title={opponentName}>{opponentName ?? '好友'}</span>
       </div>
-      <div className="round-clock" role="timer" aria-label={`本题剩余 ${Math.ceil(remainingMs / 1000)} 秒`}>
-        <div><span style={{ width: `${Math.min(100, remainingMs / 300)}%` }} /></div><strong>{(remainingMs / 1000).toFixed(1)}s</strong>
-      </div>
-      <TwentyFourAnswer key={state.round} cards={state.cards} canEdit={canEdit} canSubmit={cooldownMs <= 0} defaultMode={answerMode} onModeChange={setAnswerMode}
-        showPanel={state.phase === 'answering'} onSubmit={(expression) => { void onAction({ type: 'submit', expression }); }}
-        noteAlert={cooldownMs > 0}
-        note={cooldownMs > 0 ? `答案不正确，${Math.ceil(cooldownMs / 1000)} 秒后可再次提交` : undefined} />
-      {state.phase !== 'answering' && <div className="solution-card" aria-live="polite">
-        <span>{state.roundOutcome?.type === 'correct' ? `${playerName(state.roundOutcome.winner!)} 抢答成功` : '本题无人答出'}</span>
-        <strong>{state.solution ?? '正在计算答案'}</strong>
-        {state.phase === 'revealing' && <p>下一题即将开始…</p>}
-      </div>}
-    </section>
-  );
+      <h2 role="status">{status}</h2>
+    </div>
+    <div className="tf-side24">
+      {answering && <span className={remainingMs <= 10_000 ? 'tf-danger' : ''} role="timer"
+        aria-label={`本题剩余 ${Math.ceil(remainingMs / 1000)} 秒`}>{(remainingMs / 1000).toFixed(1)}s</span>}
+      {!finished && actions}
+    </div>
+  </div>;
+  return <section className="play-stage tf-cards-view" aria-label="24点速度对决">
+    <TwentyFourAnswer key={state.round} cards={state.cards} canEdit={canEdit} canSubmit={cooldownMs <= 0} defaultMode={answerMode} onModeChange={setAnswerMode}
+      showPanel={answering} onSubmit={expression => { void onAction({ type: 'submit', expression }); }}
+      noteAlert={cooldownMs > 0} note={cooldownMs > 0 ? `答案不正确，${Math.ceil(cooldownMs / 1000)} 秒后可再次提交` : undefined}
+      header={header} resolution={<>
+        <div className="tf-console24">
+          <div ref={statusRef} role="status" tabIndex={-1} className="tf-line24 tf-correct">{finished ? result ?? status
+            : state.roundOutcome?.type === 'correct' ? (state.roundOutcome.winner === mySeat ? '你抢答成功' : '对手抢答成功') : '本题无人答出'}</div>
+          <strong className="tf-answer24 tf-result-expression" tabIndex={0}>{state.solution ? state.solution + ' = 24' : '正在计算答案'}</strong>
+        </div>
+        <div className="tf-calcfoot tf-duel-end">{finished ? actions : <p>下一题即将开始…</p>}</div>
+      </>} />
+  </section>;
 }
 
 export { TexasHoldemGame } from './TexasHoldemGame';

@@ -8,7 +8,9 @@ import * as store from './twenty-four-store';
 import { captureStorageTimers, holdFirstWriteCompletion } from './idb-late-ack.test-helper';
 import { newTwentyFourProgress } from './twenty-four-practice';
 import { PackGenerator } from './twenty-four-pack';
+import { mockGameDialogs } from './test-game-dialog';
 
+mockGameDialogs();
 const pack = fixturePack();
 class PackWorkerMock {
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -79,6 +81,7 @@ describe('24 点单人流程', () => {
     fireEvent.click(resumeButton);
     expect(input).toHaveFocus();
     expect((input as HTMLInputElement).selectionStart).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     fireEvent.click(screen.getByRole('button', { name: '查看完整答案' }));
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     screen.getByRole('button', { name: '继续' }).focus();
@@ -164,6 +167,14 @@ describe('24 点单人流程', () => {
     expect(input).toHaveValue('1+1+1+1');
     fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     expect(screen.getByText('一种可行解法的步骤')).toBeInTheDocument();
+    const hintDialog = screen.getByRole('dialog', { name: '一种可行解法的步骤' });
+    expect(within(hintDialog).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(within(hintDialog).getByRole('button', { name: '关闭' }));
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '再看一步' }));
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
     const submitted = `(${pack[0]!.solution})`;
     fireEvent.change(input, { target: { value: submitted } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -172,14 +183,17 @@ describe('24 点单人流程', () => {
     expect(screen.getByRole('button', { name: '下一题' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '下一题' }));
     expect(screen.getByText('第 2 / 10 题')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
     fireEvent.click(screen.getByRole('button', { name: '查看完整答案' }));
     expect(screen.getByText('已查看答案')).toBeInTheDocument();
     expect(screen.getByText(`${pack[1]!.solution} = 24`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '题组设置' }));
     expect(screen.getByText('独立解出 0')).toBeInTheDocument();
   });
   it('十题逐题揭晓后结算，可再生成一组', async () => {
     await start();
     for (let index = 0; index < 10; index++) {
+      fireEvent.click(screen.getByRole('button', { name: '提示一步' }));
       await waitFor(() => expect(screen.getByRole('button', { name: '查看完整答案' })).toBeEnabled());
       fireEvent.click(screen.getByRole('button', { name: '查看完整答案' }));
       fireEvent.click(await screen.findByRole('button', { name: index === 9 ? '查看本组结果' : '下一题' }));
@@ -348,11 +362,13 @@ describe('24 点单人流程', () => {
   it('有草稿重开需确认；Esc 与背景取消，继续原题', async () => {
     await start();
     fireEvent.change(screen.getByLabelText('输入算式'), { target: { value: '8+' } });
+    fireEvent.click(screen.getByRole('button', { name: '题组设置' }));
     fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByLabelText('输入算式')).toHaveValue('8+');
+    fireEvent.click(screen.getByRole('button', { name: '题组设置' }));
     fireEvent.click(screen.getByRole('button', { name: '重新开始' }));
     fireEvent.mouseDown(screen.getByRole('alertdialog').parentElement!);
     fireEvent.click(screen.getByRole('alertdialog').parentElement!);

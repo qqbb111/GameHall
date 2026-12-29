@@ -256,7 +256,9 @@ describe('game components', () => {
     expect(screen.getByRole('button', { name: '合并结果 -5' })).toBeEnabled();
     choose('重置算式');
     expect(screen.getByRole('button', { name: '8♥，数值 8' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交答案' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '提交答案' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '撤销一步' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '重置算式' })).toBeDisabled();
   });
 
   it('24 点按光标与选区编辑，可点击牌面输入数值，计时刷新不抢焦点', () => {

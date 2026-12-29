@@ -199,7 +199,7 @@ describe('online game turn headings', () => {
     challenge.room = { ...challenge.room!, status: 'paused', pauseReason: 'disconnect' };
     challenge.game = { ...challenge.game!, status: 'paused', view: base };
     render(<RoomPage client={challenge} />);
-    expect(screen.getByLabelText('24点速度对决').querySelector('.surface-title h2')).toHaveTextContent('抢先算出 24');
+    expect(screen.getByLabelText('24点速度对决').querySelector('.tf-duel h2')).toHaveTextContent('好友暂时离线，对局已暂停');
     expect(screen.getByText('好友暂时断线，对局已暂停')).toBeInTheDocument();
   });
 
@@ -546,6 +546,12 @@ describe('RoomPage result copy', () => {
       expect(surface).toHaveAttribute('data-live-finish');
       expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
+    } else if (gameId === 'twenty-four') {
+      expect(result).toHaveAttribute('role', 'status');
+      expect(surface.querySelector('.tf-duel h2')).toBe(turnStatus);
+      expect(turnStatus).toHaveTextContent('你赢了');
+      expect(surface.querySelector('.tf-duel-end')).toContainElement(rematch);
+      expect(screen.queryByRole('button', { name: '认输' })).not.toBeInTheDocument();
     } else if (gameId === 'quoridor') {
       expect(result).toHaveAttribute('role', 'status');
       expect(surface.querySelector('.q-turn')).toBe(turnStatus);
