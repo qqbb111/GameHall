@@ -129,7 +129,7 @@ describe('online game turn headings', () => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
-    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : gameId === 'reversi' ? '.rv-readout h2' : gameId === 'dots-and-boxes' ? '.dots-readout h2' : '.surface-title h2');
+    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : gameId === 'reversi' ? '.rv-readout h2' : gameId === 'dots-and-boxes' ? '.dots-readout h2' : gameId === 'quoridor' ? '.q-turn' : '.surface-title h2');
     for (const turn of [0, 1] as const) {
       client.game = { ...client.game!, view: { ...original, turn } } as GameSnapshot;
       rendered.rerender(<RoomPage client={client} />);
@@ -546,6 +546,12 @@ describe('RoomPage result copy', () => {
       expect(surface).toHaveAttribute('data-live-finish');
       expect(surface.querySelector('.gomoku-winning-trace')).toBeNull();
       expect(screen.queryByText('本局结束')).not.toBeInTheDocument();
+    } else if (gameId === 'quoridor') {
+      expect(result).toHaveAttribute('role', 'status');
+      expect(surface.querySelector('.q-turn')).toBe(turnStatus);
+      expect(turnStatus).toHaveTextContent('你赢了');
+      expect(surface.querySelector('.q-walltools')).toContainElement(rematch);
+      expect(screen.queryByRole('button', { name: '认输' })).not.toBeInTheDocument();
     } else if (gameId === 'dots-and-boxes') {
       expect(result).toHaveAttribute('role', 'status');
       expect(surface.querySelector('.dots-readout h2')).toBe(turnStatus);

@@ -1,12 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  canPlaceQuoridorWall,
   GOMOKU_SIZE,
   type GomokuState,
   type Player,
-  type QuoridorView,
   type TwentyFourView,
-  type WallOrientation,
 } from '@gamehall/game-core';
 import type { GameActionCommand } from '@gamehall/protocol';
 import { TwentyFourAnswer } from './TwentyFourAnswer';
@@ -219,158 +216,7 @@ export function GomokuGame({ state, mySeat, active, onAction, opponentLabel = '�
   );
 }
 
-export function QuoridorGame({ state, mySeat, active, onAction, availability, actionPending }: { state: QuoridorView; mySeat: Player; active: boolean; onAction: ActionHandler; availability?: OnlineGameAvailability; actionPending?: boolean }) {
-  const [mode, setMode] = useState<'move' | WallOrientation>('move');
-  const [cellFocusIndex, setCellFocusIndex] = useState(() => state.pawns[mySeat].row * 9 + state.pawns[mySeat].col);
-  const [wallFocusIndex, setWallFocusIndex] = useState(0);
-  const cellButtons = useRef<Array<HTMLButtonElement | null>>([]);
-  const wallButtons = useRef<Array<HTMLButtonElement | null>>([]);
-  const myTurn = active && state.phase === 'playing' && state.turn === mySeat;
-  const legalMoveKeys = new Set(state.legalMoves.map((coord) => `${coord.row},${coord.col}`));
-  const goal = state.goalRows[mySeat] === 0 ? '上边' : '下边';
-  const track = 'repeat(8, minmax(0, 1fr) minmax(0, .16fr)) minmax(0, 1fr)';
-
-  const wallCandidates = useMemo(() => {
-    const items: Array<{ row: number; col: number; orientation: WallOrientation; legal: boolean }> = [];
-    const orientation = mode === 'move' ? 'H' : mode;
-    for (let row = 0; row < 8; row += 1) {
-      for (let col = 0; col < 8; col += 1) {
-        const legal = state.wallsRemaining[mySeat] > 0 && canPlaceQuoridorWall(state, { row, col, orientation }).ok;
-        items.push({ row, col, orientation, legal });
-      }
-    }
-    return items;
-  }, [mode, mySeat, state]);
-  const firstLegalWallIndex = wallCandidates.findIndex((wall) => wall.legal);
-  const rovingWallIndex = wallCandidates[wallFocusIndex]?.legal ? wallFocusIndex : firstLegalWallIndex;
-  const wallDescription = state.walls.length === 0
-    ? '当前尚未放置墙。'
-    : `已放置 ${state.walls.length} 面墙：${state.walls.map((wall) => `${wall.orientation === 'H' ? '横墙' : '竖墙'}锚点第 ${wall.row + 1} 行第 ${wall.col + 1} 列`).join('；')}。`;
-
-  function moveCellFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const row = Math.floor(index / 9);
-    const col = index % 9;
-    let next = index;
-    if (event.key === 'ArrowUp' && row > 0) next -= 9;
-    else if (event.key === 'ArrowDown' && row < 8) next += 9;
-    else if (event.key === 'ArrowLeft' && col > 0) next -= 1;
-    else if (event.key === 'ArrowRight' && col < 8) next += 1;
-    else if ((event.key === 'Enter' || event.key === ' ') && legalMoveKeys.has(`${row},${col}`) && myTurn) {
-      event.preventDefault();
-      void onAction({ type: 'move', row, col });
-      return;
-    } else return;
-    event.preventDefault();
-    setCellFocusIndex(next);
-    cellButtons.current[next]?.focus();
-  }
-
-  function moveWallFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let rowStep = 0;
-    let colStep = 0;
-    if (event.key === 'ArrowUp') rowStep = -1;
-    else if (event.key === 'ArrowDown') rowStep = 1;
-    else if (event.key === 'ArrowLeft') colStep = -1;
-    else if (event.key === 'ArrowRight') colStep = 1;
-    else if (event.key === 'Home') {
-      event.preventDefault();
-      if (firstLegalWallIndex >= 0) {
-        setWallFocusIndex(firstLegalWallIndex);
-        wallButtons.current[firstLegalWallIndex]?.focus();
-      }
-      return;
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      const last = wallCandidates.findLastIndex((wall) => wall.legal);
-      if (last >= 0) {
-        setWallFocusIndex(last);
-        wallButtons.current[last]?.focus();
-      }
-      return;
-    } else return;
-    event.preventDefault();
-    let row = Math.floor(index / 8) + rowStep;
-    let col = index % 8 + colStep;
-    while (row >= 0 && row < 8 && col >= 0 && col < 8) {
-      const next = row * 8 + col;
-      if (wallCandidates[next]?.legal) {
-        setWallFocusIndex(next);
-        wallButtons.current[next]?.focus();
-        return;
-      }
-      row += rowStep;
-      col += colStep;
-    }
-  }
-
-  return (
-    <section className="game-surface quoridor-surface" aria-label="路墙棋对局">
-      <div className="surface-title">
-        <div><span>目标：抵达棋盘{goal}</span><h2 aria-live="polite">{onlineGameHeading(state.phase === 'finished', '本局结束', availability, actionPending, state.turn === mySeat ? '轮到你行动' : '等待对手行动')}</h2></div>
-        <div className="wall-counts"><b>你 {state.wallsRemaining[mySeat]}</b><span>墙</span><b>对手 {state.wallsRemaining[mySeat === 0 ? 1 : 0]}</b></div>
-      </div>
-      <div className="ui-choice-grid quoridor-tools" role="toolbar" aria-label="行动方式">
-        <button className="ui-button" type="button" aria-pressed={mode === 'move'} onClick={() => setMode('move')}>移动棋子</button>
-        <button className="ui-button" type="button" aria-pressed={mode === 'H'} disabled={state.wallsRemaining[mySeat] === 0} onClick={() => setMode('H')}>放置横墙</button>
-        <button className="ui-button" type="button" aria-pressed={mode === 'V'} disabled={state.wallsRemaining[mySeat] === 0} onClick={() => setMode('V')}>放置竖墙</button>
-      </div>
-      <div className="quoridor-wrap">
-        <p className="sr-only" id="quoridor-wall-state">{wallDescription}</p>
-        <div className={`quoridor-board mode-${mode}`} style={{ gridTemplateColumns: track, gridTemplateRows: track }} role="grid" aria-label="9乘9路墙棋棋盘" aria-describedby="quoridor-wall-state">
-          {Array.from({ length: 81 }, (_, index) => {
-            const row = Math.floor(index / 9);
-            const col = index % 9;
-            const player = state.pawns.findIndex((pawn) => pawn.row === row && pawn.col === col);
-            const legal = mode === 'move' && myTurn && legalMoveKeys.has(`${row},${col}`);
-            return (
-              <button
-                ref={(element) => { cellButtons.current[index] = element; }}
-                className={`quoridor-cell ${legal ? 'is-legal' : ''}`}
-                style={{ gridColumn: 2 * col + 1, gridRow: 2 * row + 1 }}
-                key={`cell-${row}-${col}`}
-                type="button"
-                role="gridcell"
-                tabIndex={mode === 'move' && index === cellFocusIndex ? 0 : -1}
-                aria-label={`第 ${row + 1} 行第 ${col + 1} 列${player >= 0 ? `，${player === mySeat ? '你的棋子' : '对手棋子'}` : ''}${legal ? '，可移动' : ''}`}
-                aria-disabled={!legal}
-                onFocus={() => setCellFocusIndex(index)}
-                onKeyDown={(event) => moveCellFocus(event, index)}
-                onClick={() => { if (legal) void onAction({ type: 'move', row, col }); }}
-              >
-                {player >= 0 && <span className={`pawn player-${player} ${player === mySeat ? 'mine' : ''}`}><i>{player === mySeat ? '你' : '友'}</i></span>}
-              </button>
-            );
-          })}
-          {state.walls.map((wall, index) => (
-            <span
-              aria-hidden="true"
-              className={`placed-wall ${wall.orientation === 'H' ? 'horizontal' : 'vertical'}`}
-              key={`wall-${index}`}
-              style={wall.orientation === 'H'
-                ? { gridColumn: `${2 * wall.col + 1} / span 3`, gridRow: 2 * wall.row + 2 }
-                : { gridColumn: 2 * wall.col + 2, gridRow: `${2 * wall.row + 1} / span 3` }}
-            />
-          ))}
-          {mode !== 'move' && wallCandidates.map((wall, index) => (
-            <button
-              ref={(element) => { wallButtons.current[index] = element; }}
-              className={`wall-slot ${wall.orientation === 'H' ? 'horizontal' : 'vertical'} ${wall.legal ? 'is-legal' : ''}`}
-              key={`slot-${wall.orientation}-${wall.row}-${wall.col}`}
-              style={{ gridColumn: 2 * wall.col + 2, gridRow: 2 * wall.row + 2 }}
-              type="button"
-              disabled={!myTurn || !wall.legal}
-              tabIndex={myTurn && index === rovingWallIndex ? 0 : -1}
-              aria-label={`${wall.orientation === 'H' ? '横墙' : '竖墙'}，锚点第 ${wall.row + 1} 行第 ${wall.col + 1} 列${wall.legal ? '，可放置' : '，不可放置'}`}
-              onFocus={() => setWallFocusIndex(index)}
-              onKeyDown={(event) => moveWallFocus(event, index)}
-              onClick={() => { if (myTurn && wall.legal) void onAction({ type: 'placeWall', row: wall.row, col: wall.col, orientation: wall.orientation }); }}
-            />
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
+export { QuoridorGame } from './QuoridorGame';
 
 export function TwentyFourGame({ state, mySeat, active, serverNowMs, onAction }: { state: TwentyFourView; mySeat: Player; active: boolean; serverNowMs: number; onAction: ActionHandler }) {
   const [answerMode, setAnswerMode] = useState<AnswerMode>('cards');

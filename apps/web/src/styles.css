@@ -123,7 +123,7 @@ button, summary { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .58; }
 :where(:focus) { outline: none; }
 :where(:root:not([data-pointer-input])) :where(
-  button:not([role='gridcell'], .card-entry, .dots-edge, .wall-slot),
+  button:not([role='gridcell'], .card-entry, .dots-edge, .q-anchor-key),
   a[href], summary, select, textarea, input:not([type='radio'], [type='checkbox'])
 ):focus-visible { box-shadow: inset 0 -2px currentColor; }
 :where(:root:not([data-pointer-input])) label:has(:where(input:is([type='radio'], [type='checkbox'])):focus-visible) {

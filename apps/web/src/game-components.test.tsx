@@ -131,12 +131,12 @@ describe('game components', () => {
     expect(onAction).toHaveBeenCalledWith({ type: 'move', row: legal.row, col: legal.col });
   });
 
-  it('路墙棋棋子是两个独立的单体圆形元素', () => {
+  it('路墙棋两枚棋子独立于棋格，十个槽位显示余墙', () => {
     const view = quoridorDefinition.viewFor(createQuoridorState(0), 0, 0);
     const { container } = render(<QuoridorGame state={view} mySeat={0} active onAction={vi.fn()} />);
     expect(screen.getAllByRole('gridcell')).toHaveLength(81);
-    expect(container.querySelectorAll('.pawn')).toHaveLength(2);
-    expect(container.querySelectorAll('.pawn > i')).toHaveLength(2);
+    expect(container.querySelectorAll('.q-pawn')).toHaveLength(2);
+    expect(container.querySelectorAll('.q-rack > .q-filled')).toHaveLength(20);
   });
 
   it('路墙棋棋盘和放墙锚点使用方向键单焦点导航', () => {
@@ -159,6 +159,44 @@ describe('game components', () => {
     legalWalls.find((button) => button.tabIndex === 0)!.focus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     expect(document.activeElement).toHaveAccessibleName(/横墙.*第 1 行第 2 列.*可放置/);
+  });
+
+  it('路墙棋先选墙位再提交，取消和离线都清除预览，换边后双方目标与颜色一致', () => {
+    const onAction = vi.fn().mockResolvedValue(undefined);
+    const state = quoridorDefinition.viewFor(createQuoridorState(1), 1, 0);
+    const { container, rerender } = render(<QuoridorGame state={state} mySeat={1} active onAction={onAction} />);
+    const anchor = () => screen.getByRole('button', { name: /竖墙，锚点第 1 行第 2 列，可放置/ });
+    const confirm = () => screen.getByRole('button', { name: '落墙' });
+    const choose = () => {
+      fireEvent.click(screen.getByRole('button', { name: '放置竖墙' }));
+      expect(confirm()).toBeDisabled();
+      fireEvent.click(anchor());
+      expect(anchor()).toHaveAttribute('aria-pressed', 'true');
+      expect(container.querySelector('.q-ghost.q-locked')).toBeInTheDocument();
+      expect(confirm()).toHaveFocus();
+    };
+    expect(screen.getByRole('group', { name: /你，.*上边，余墙 10/ })).toHaveClass('q-teal');
+    choose();
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.keyDown(confirm(), { key: 'Escape' });
+    expect(anchor()).toHaveFocus();
+    expect(confirm()).toBeDisabled();
+    fireEvent.keyDown(anchor(), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '移动棋子', pressed: true })).toHaveFocus();
+    choose();
+    rerender(<QuoridorGame state={state} mySeat={1} active={false} availability="paused-peer" onAction={onAction} />);
+    expect(container.querySelector('.q-ghost')).toBeNull();
+    expect(screen.getByRole('button', { name: '放置竖墙' })).toBeDisabled();
+    expect(onAction).not.toHaveBeenCalled();
+    rerender(<QuoridorGame state={state} mySeat={1} active onAction={onAction} />);
+    choose();
+    fireEvent.click(confirm());
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledWith({ type: 'placeWall', row: 0, col: 1, orientation: 'V' });
+    expect(screen.getByRole('gridcell', { name: /你的棋子/ })).toHaveFocus();
+    rerender(<QuoridorGame state={state} mySeat={0} active onAction={onAction} />);
+    expect(screen.getByRole('group', { name: /你，.*下边，余墙 10/ })).toHaveClass('q-red');
+    expect(screen.getByRole('button', { name: '放置横墙' })).toBeDisabled();
   });
 
   it('24 点快捷键生成安全算式并提交', () => {

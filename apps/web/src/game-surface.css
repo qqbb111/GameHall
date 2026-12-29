@@ -82,3 +82,10 @@
     animation: none !important; transition: none !important; scroll-behavior: auto !important;
   }
 }
+
+@media (max-height: 540px), (max-width: 540px) {
+  .game-table .room-main > .pause-banner { padding: 5px 9px; gap: 8px; flex-wrap: nowrap; }
+  .game-table .pause-banner > div { gap: 1px; }
+  .game-table .pause-banner strong { font-size: 13px; }
+  .game-table .pause-banner span { font-size: 12px; }
+}

@@ -158,7 +158,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const fourMatch = room?.gameId === 'connect-four' && !waiting && game?.gameId === 'connect-four';
   const reversiMatch = room?.gameId === 'reversi' && !waiting && game?.gameId === 'reversi';
   const dotsMatch = room?.gameId === 'dots-and-boxes' && !waiting && game?.gameId === 'dots-and-boxes';
-  const tabletopMatch = fourMatch || reversiMatch || dotsMatch;
+  const wallMatch = room?.gameId === 'quoridor' && !waiting && game?.gameId === 'quoridor';
+  const tabletopMatch = fourMatch || reversiMatch || dotsMatch || wallMatch;
   const pokerMatch = room?.gameId === 'texas-holdem' && !waiting && game?.gameId === 'texas-holdem';
   const [waitingPokerRoom, setWaitingPokerRoom] = useState<string>();
   if (waiting && room?.gameId === 'texas-holdem' && room.roomId !== waitingPokerRoom) setWaitingPokerRoom(room.roomId);
@@ -674,7 +675,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const mobileResign = mobileMatch && confirmAction === 'resign';
   const tableClass = fourMatch || boardOpening === 'connect-four' ? 'tabletop-shell'
     : reversiMatch || boardOpening === 'reversi' ? 'tabletop-shell reversi-shell'
-    : dotsMatch || boardOpening === 'dots-and-boxes' ? 'tabletop-shell dots-shell' : waiting ? (boardOpening ? '' : 'cloud-waiting')
+    : dotsMatch || boardOpening === 'dots-and-boxes' ? 'tabletop-shell dots-shell'
+    : wallMatch ? 'tabletop-shell game-table surface-wall' : waiting ? (boardOpening ? '' : 'cloud-waiting')
     : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
@@ -829,7 +831,9 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
                 myName={me?.nickname} opponentName={opponent?.nickname} opponentLabel={boardBot ? '电脑' : '好友'}
                 opponentDetail={boardBot ? difficultyNames[boardBot.level] : opponent && !opponent.online ? '离线' : undefined}
                 actions={result ? resultAction : resign} />}
-              {room.gameId === 'quoridor' && <QuoridorGame state={game.view as QuoridorView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
+              {wallMatch && <QuoridorGame state={game.view as QuoridorView} mySeat={requireBinaryPlayer(room.mySeat)}
+                active={canSubmitGameAction} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
+                myName={me?.nickname} opponentName={opponent?.nickname} actions={result ? resultAction : resign} />}
               {room.gameId === 'twenty-four' && <TwentyFourGame state={game.view as TwentyFourView} mySeat={requireBinaryPlayer(room.mySeat)} active={canSubmitGameAction} serverNowMs={gameClockNow} onAction={submitRoomGameAction} />}
               {room.gameId === 'texas-holdem' && <TexasHoldemGame snapshotVersion={pokerPresentation.frame?.version ?? game.version} state={pokerPresentation.frame?.view ?? game.view as TexasHoldemView} mySeat={room.mySeat}
                 active={canSubmitGameAction && game.version === room.version} members={room.members} botSeats={room.botSeats} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending}
