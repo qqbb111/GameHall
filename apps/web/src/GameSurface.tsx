@@ -28,6 +28,20 @@ export function GameSheet({ title, onClose, children, className = '', initialFoc
   }, [initialFocus]);
 
   return <dialog ref={ref} className={`game-panel ${className}`} aria-labelledby={titleId}
+    onKeyDown={event => {
+      // Native modality blocks the page, but a browser may still transfer Tab to its toolbar.
+      if (event.key !== 'Tab' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+      const dialog = event.currentTarget;
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href], [tabindex]'))
+        .filter(node => node.tabIndex >= 0 && !node.matches(':disabled, input[type="radio"]:not(:checked)')
+          && !node.closest('[hidden], [inert]') && node.checkVisibility?.() !== false);
+      const first = items[0], last = items.at(-1);
+      if (!first || !last) { event.preventDefault(); return; }
+      if (document.activeElement === dialog || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => {
       if (event.target !== event.currentTarget) return;

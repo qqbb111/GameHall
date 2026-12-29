@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockGameDialogs } from './test-game-dialog';
 import { abortSplendorState, createSplendorState, splendorDefinition, createGomokuState, createGomokuRoomState, applyGomokuAction, type GomokuState, createQuoridorState, quoridorDefinition, createTwentyFourState, viewTwentyFourState, createConnectFourState, createReversiState, createDotsAndBoxesState, applyDotsAndBoxesAction, applyTexasHoldemAction, createTexasHoldemState, texasHoldemDefinition } from '@gamehall/game-core';
 import type { CommandAck, GameSnapshot, RoomSnapshot } from '@gamehall/protocol';
 import type { GameHallClient } from './gamehall-client';
@@ -11,6 +12,8 @@ import { LocalPracticeWaiting } from './LocalPracticeWaiting';
 vi.mock('./LobbyPointCloud', () => ({
   default: ({ game, waiting }: { game: string; waiting?: boolean }) => waiting ? <canvas data-testid="cloud" data-game={game} /> : null,
 }));
+
+mockGameDialogs();
 
 const state = createTwentyFourState([
   { id: 0, suit: 'S', rank: 1 },
@@ -129,7 +132,7 @@ describe('online game turn headings', () => {
     const client = playableClient(gameId);
     const original = client.game!.view as Record<string, unknown>;
     const rendered = render(<RoomPage client={client} />);
-    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : gameId === 'reversi' ? '.rv-readout h2' : gameId === 'dots-and-boxes' ? '.dots-readout h2' : gameId === 'quoridor' ? '.q-turn' : '.surface-title h2');
+    const heading = () => screen.getByLabelText(gameId === 'connect-four' ? '四子连线对局' : gameId === 'reversi' ? '黑白棋对局' : gameId === 'dots-and-boxes' ? '点格棋对局' : gameId === 'gomoku' ? '五子棋对局' : gameId === 'quoridor' ? '路墙棋对局' : gameId === 'splendor' ? '璀璨宝石对局' : '德州扑克牌桌').querySelector(gameId === 'gomoku' ? '[role="status"] h2' : gameId === 'texas-holdem' ? '.poker-action-status' : gameId === 'connect-four' ? '.four-readout h2' : gameId === 'reversi' ? '.rv-readout h2' : gameId === 'dots-and-boxes' ? '.dots-readout h2' : gameId === 'quoridor' ? '.q-turn' : '.gem-status h2');
     for (const turn of [0, 1] as const) {
       client.game = { ...client.game!, view: { ...original, turn } } as GameSnapshot;
       rendered.rerender(<RoomPage client={client} />);
@@ -407,10 +410,13 @@ describe('RoomPage result copy', () => {
     client.game = { gameId: 'splendor', roomId: 'room', status: 'finished', version: 8, mySeat: 0, view: splendorDefinition.viewFor(state, 0, 0), serverTimeMs: 1000 };
     rendered.rerender(<RoomPage client={client} />);
     expect(screen.getByText(/中止.*不计胜负/, { selector: '.room-result-status' })).toHaveAttribute('role', 'status');
-    const standings = screen.getByLabelText('本局分数');
+    const scoreboard = screen.getByRole('button', { name: '本局分数' });
+    scoreboard.focus();
+    fireEvent.click(scoreboard);
+    const standings = screen.getByRole('dialog', { name: '本局分数' });
     expect(standings).toHaveTextContent('0 分');
-    expect(standings).toHaveAttribute('popover', 'auto');
-    expect(screen.getByRole('button', { name: '本局分数' })).toHaveAttribute('popovertarget', standings.id);
+    fireEvent.click(within(standings).getByRole('button', { name: '关闭' }));
+    expect(scoreboard).toHaveFocus();
     const reopen = screen.getByRole('button', { name: '保留邀请码，返回等待房' });
     expect(screen.getByRole('main')).toContainElement(reopen);
     fireEvent.click(reopen);

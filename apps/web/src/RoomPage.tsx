@@ -160,7 +160,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const dotsMatch = room?.gameId === 'dots-and-boxes' && !waiting && game?.gameId === 'dots-and-boxes';
   const wallMatch = room?.gameId === 'quoridor' && !waiting && game?.gameId === 'quoridor';
   const cardsMatch = room?.gameId === 'twenty-four' && !waiting && game?.gameId === 'twenty-four';
-  const tabletopMatch = fourMatch || reversiMatch || dotsMatch || wallMatch || cardsMatch;
+  const gemMatch = room?.gameId === 'splendor' && !waiting && game?.gameId === 'splendor';
+  const tabletopMatch = fourMatch || reversiMatch || dotsMatch || wallMatch || cardsMatch || gemMatch;
   const pokerMatch = room?.gameId === 'texas-holdem' && !waiting && game?.gameId === 'texas-holdem';
   const [waitingPokerRoom, setWaitingPokerRoom] = useState<string>();
   if (waiting && room?.gameId === 'texas-holdem' && room.roomId !== waitingPokerRoom) setWaitingPokerRoom(room.roomId);
@@ -628,7 +629,7 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
   const heading = (
     <div className="room-heading-title">
       <h1 ref={roomHeadingRef} className={result && !gomokuMatch ? 'sr-only' : undefined} tabIndex={-1}>{gameNames[room.gameId]}</h1>
-      {!gomokuMatch && !cardsMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
+      {!gomokuMatch && !cardsMatch && !gemMatch && <div ref={resultStatusRef} className="room-result-status" role="status" tabIndex={-1}>{result}</div>}
     </div>
   );
   const resign = (
@@ -678,8 +679,9 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
     : reversiMatch || boardOpening === 'reversi' ? 'tabletop-shell reversi-shell'
     : dotsMatch || boardOpening === 'dots-and-boxes' ? 'tabletop-shell dots-shell'
     : wallMatch ? 'tabletop-shell game-table surface-wall'
-    : cardsMatch ? 'tabletop-shell game-table surface-cards' : waiting ? (boardOpening ? '' : 'cloud-waiting')
-    : room.gameId === 'splendor' ? 'splendor-room' : room.gameId === 'texas-holdem' ? 'poker-room' : '';
+    : cardsMatch ? 'tabletop-shell game-table surface-cards'
+    : gemMatch ? 'tabletop-shell game-table surface-gem' : waiting ? (boardOpening ? '' : 'cloud-waiting')
+    : room.gameId === 'texas-holdem' ? 'poker-room' : '';
   const voiceComposer = <RoomVoiceComposer recorder={recorder} player={player} disabled={!voiceAvailable} />;
 
   return (
@@ -778,7 +780,8 @@ export function RoomPage({ client, onPractice }: { client: GameHallClient; onPra
 
           {game && room.status !== 'waiting' && (
             <div key={gomokuMatch ? 'gomoku-table' : room.roomId} className="game-stage">
-              {room.gameId === 'splendor' && <SplendorGame key={game.version} state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
+              {gemMatch && <SplendorGame key={room.roomId} result={result} actions={result ? resultAction : resign} statusRef={resultStatusRef}
+                state={game.view as SplendorView} mySeat={room.mySeat} active={canSubmitGameAction} members={room.members} onAction={submitRoomGameAction} availability={availability} actionPending={gameActionPending} />}
               {room.gameId === 'gomoku' && <GomokuGame statusRef={resultStatusRef} table={{
                 matchId: room.roomId, heading, result,
                 review: review ? { position: review, onReturn: returnLive } : null,
